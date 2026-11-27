@@ -2,6 +2,28 @@
 
 Format: newest first. German version below each English block is a short summary in German.
 
+## Unreleased - Dashboard im neuen Designsystem
+
+- **The dashboard in the design of Plugwhen (user wish): tidy, graphics instead of text, lists and tables.** *Create dashboard*
+  now gives three tabs: **Today** (what is going on as one headline, this quarter hour with the main number, a bar with the target
+  and the limit and a status sign; the quarter hours of today with tiles; the next 24 hours; the latest interventions as a
+  timeline), **Week** (highest quarter hour per day, weekly profile, months with cost and savings, the weekly report as tiles) and
+  **Settings** (every setting and feature as before, forecast and weather, charge plan, sources, device check, feedback). The
+  paths `heute`, `statistik` and `waechter` stay, so links keep working. The graphics are drawn at the sensors (new attributes
+  `chart` and `chart_alt`, not recorded; 400 px wide, no text below 13 px, accent petrol, the building blocks shared with
+  Plugwhen) instead of in the template. A card without content is hidden or says "still learning". Entity ids and the control are
+  unchanged; the lines of 0.16.0 (effective limit, no notify service, wallbox paused by the guard) stay. No version change yet.
+  *Deutsch:* **Das Dashboard im Design von Plugwhen (Wunsch des Nutzers): aufgeräumt, Grafiken statt Text, Listen und
+  Tabellen.** *Dashboard erstellen* liefert jetzt drei Reiter: **Heute** (was jetzt los ist als Überschrift, diese Viertelstunde mit
+  großer Zahl, Balken mit Ziel und Grenze und Statuszeichen; die Viertelstunden von heute mit Kacheln; die nächsten 24 Stunden; die
+  letzten Eingriffe als Zeitstrahl), **Woche** (höchste Viertelstunde je Tag, Wochenprofil, Monate mit Kosten und Ersparnis,
+  Wochenbericht als Kacheln) und **Einstellungen** (alle Einstellungen und Zusatzfunktionen wie bisher, Prognose und Wetter,
+  Ladeplan, Quellen, Geräte-Check, Rückmeldung). Die Pfade `heute`, `statistik` und `waechter` bleiben, Links funktionieren weiter.
+  Die Grafiken werden an den Sensoren gezeichnet (neue Attribute `chart` und `chart_alt`, nicht aufgezeichnet; 400 px breit, keine
+  Schrift unter 13 px, Akzent Petrol, dieselben Bausteine wie Plugwhen) statt im Template. Karten ohne Inhalt sind ausgeblendet oder
+  sagen „lernt noch“. Entity-IDs und Regelung unverändert; die Zeilen aus 0.16.0 (wirksame Grenze, kein Benachrichtigungsdienst,
+  vom Wächter pausierte Wallbox) bleiben. Noch keine neue Version.
+
 ## 0.16.0 - 2026-11-28
 
 - **Fixed: absurd "kW too much" at the end of a quarter hour.** In a quarter hour that was already over its budget, the allowed power
