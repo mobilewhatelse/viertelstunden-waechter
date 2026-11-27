@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
@@ -11,8 +12,34 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import WaechterEntry
+from . import dashboard_bilder as bilder
 from .const import STATUS_OPTIONS
 from .entity import WaechterEntity
+
+_LOGGER = logging.getLogger(__name__)
+CHART_ATTRS = frozenset({"chart", "chart_alt"})
+
+
+class ChartMixin:
+    """The graphic of the dashboard as the attributes `chart` (SVG) and `chart_alt` (its numbers as text); not recorded.
+    Drawn again only when its numbers change (the sensors are written every 20 s); a graphic that fails is left out, never
+    the sensor."""
+
+    def _chart(self, name: str, fn, *args, prefix: str = "chart") -> dict[str, Any]:
+        key = repr(args)
+        cache = self.__dict__.setdefault("_charts", {})
+        if name not in cache or cache[name][0] != key:
+            try:
+                svg, alt = fn(*args)
+            except Exception:  # noqa: BLE001 - display only
+                _LOGGER.debug("Graphic %s could not be drawn", name, exc_info=True)
+                svg, alt = None, None
+            cache[name] = (key, {prefix: svg, f"{prefix}_alt": alt})
+        return cache[name][1]
+
+    @property
+    def _lang(self) -> str:
+        return self.waechter.hass.config.language or "en"
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: WaechterEntry, add: AddEntitiesCallback) -> None:
@@ -41,10 +68,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: WaechterEntry, add: AddE
     ])
 
 
-class DeviceCheckSensor(WaechterEntity, SensorEntity):
+class DeviceCheckSensor(ChartMixin, WaechterEntity, SensorEntity):
     """Device check (0.15): ok / hint / warning / learning / no check / sharing off; per device what was found."""
 
-    _unrecorded_attributes = frozenset({"devices", "checked_at"})
+    _unrecorded_attributes = frozenset({"devices", "checked_at"}) | CHART_ATTRS
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = ["ok", "hint", "warn", "learning", "none", "sharing_off", "confirm"]
     _attr_icon = "mdi:stethoscope"
@@ -58,7 +85,11 @@ class DeviceCheckSensor(WaechterEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"checked_at": self.waechter.check.checked_at, "devices": self.waechter.check_devices()}
+        w = self.waechter
+        devices = w.check_devices()
+        shown = bool(w.check.checked_at) and w.check_state() not in ("sharing_off", "confirm")
+        return {"checked_at": w.check.checked_at, "devices": devices,
+                **self._chart("check", bilder.geraete, devices if shown else [], self._lang)}
 
 
 class StatusSensor(WaechterEntity, SensorEntity):
@@ -120,10 +151,10 @@ class ExplanationSensor(WaechterEntity, SensorEntity):
         return {k: v for k, v in self.waechter.explanation.items() if k in keep}
 
 
-class WeeklyReportSensor(WaechterEntity, SensorEntity):
+class WeeklyReportSensor(ChartMixin, WaechterEntity, SensorEntity):
     """The last weekly report: the state is the week, the attribute `text` the message."""
 
-    _unrecorded_attributes = frozenset({"text"})
+    _unrecorded_attributes = frozenset({"text"}) | CHART_ATTRS
     _attr_icon = "mdi:calendar-week"
 
     def __init__(self, w) -> None:
@@ -136,7 +167,8 @@ class WeeklyReportSensor(WaechterEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         keep = ("text", "peak_kw", "peak_day", "days_over", "days_with_data", "interventions", "observed", "unconfirmed", "sent", "partial")
-        return {k: v for k, v in self.waechter.weekly.items() if k in keep}
+        out = {k: v for k, v in self.waechter.weekly.items() if k in keep}
+        return {**out, **self._chart("week", bilder.wochenbericht, {**out, "week": self.waechter.weekly.get("week")}, self._lang)}
 
 
 class ValueSensor(WaechterEntity, SensorEntity):
@@ -160,9 +192,12 @@ class ValueSensor(WaechterEntity, SensorEntity):
         return self.waechter.guard.values.get("quarter") if self._value_key == "quarter_energy_kwh" else None
 
 
-class QuarterForecastSensor(ValueSensor):
+class QuarterForecastSensor(ChartMixin, ValueSensor):
     """Quarter-hour forecast: the projection of the guard, or with the display option *smooth at the quarter start* (0.15.1)
-    the smoothed value; then the attribute `projection_kw` keeps the projection itself."""
+    the smoothed value; then the attribute `projection_kw` keeps the projection itself. The graphic: this value against the
+    target and the effective limit."""
+
+    _unrecorded_attributes = CHART_ATTRS
 
     @property
     def native_value(self) -> float | None:
@@ -170,9 +205,12 @@ class QuarterForecastSensor(ValueSensor):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
-        if not self.waechter.forecast_smooth:
-            return None
-        return {"projection_kw": self.waechter.guard.values.get("forecast_kw")}
+        w = self.waechter
+        out = self._chart("now", bilder.jetzt, w.forecast_shown(), w.guard.values.get("target_kw"),
+                          round(w.effective_limit(dt_util.now()), 3), self._lang)
+        if not w.forecast_smooth:
+            return out
+        return {"projection_kw": w.guard.values.get("forecast_kw"), **out}
 
 
 PLAN_STATES = ["off", "no_vehicle", "no_data", "no_departure", "not_needed", "planned", "infeasible"]
@@ -219,8 +257,9 @@ class ChargePlanSensor(WaechterEntity, SensorEntity):
         }
 
 
-class ForecastNowSensor(WaechterEntity, SensorEntity):
-    _unrecorded_attributes = frozenset({"profile", "hours", "hours_house", "windows", "days", "months", "peaks_by_day", "today", "recent", "configuration", "text"})
+class ForecastNowSensor(ChartMixin, WaechterEntity, SensorEntity):
+    _unrecorded_attributes = frozenset({"profile", "hours", "hours_house", "windows", "days", "months", "peaks_by_day", "today", "recent", "configuration", "text",
+                                        "weather_chart", "weather_chart_alt"}) | CHART_ATTRS
     """Typical grid import for the running quarter hour, learned from the same weekday and time of day."""
 
     _attr_device_class = SensorDeviceClass.POWER
@@ -242,11 +281,13 @@ class ForecastNowSensor(WaechterEntity, SensorEntity):
         return {"high_kw": now.get("high"), "samples_here": now.get("n"), "samples_total": f.get("samples"),
                 "learned_slots": f.get("slots"), "history_read": self.waechter._bootstrapped,
                 "profile": f.get("profile", []), "weather": f.get("weather", {}), "car_plan": f.get("car_plan", {}),
-                "protocol_days": self.waechter.protokoll.days_count()}
+                "protocol_days": self.waechter.protokoll.days_count(),
+                **self._chart("profile", bilder.profil, f.get("profile", []), f.get("target"), self._lang),
+                **self._chart("weather", bilder.wetter, f.get("weather", {}), self._lang, prefix="weather_chart")}
 
 
-class ForecastPeakSensor(WaechterEntity, SensorEntity):
-    _unrecorded_attributes = frozenset({"profile", "hours", "hours_house", "windows", "days", "months", "peaks_by_day", "today", "recent", "configuration", "text"})
+class ForecastPeakSensor(ChartMixin, WaechterEntity, SensorEntity):
+    _unrecorded_attributes = frozenset({"profile", "hours", "hours_house", "windows", "days", "months", "peaks_by_day", "today", "recent", "configuration", "text"}) | CHART_ATTRS
     """Highest expected quarter hour in the next 24 hours; attributes: risk windows and hourly series."""
 
     _attr_device_class = SensorDeviceClass.POWER
@@ -264,11 +305,13 @@ class ForecastPeakSensor(WaechterEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         f = self.waechter.forecast
+        hours = [{"t": x["t"].isoformat(), "typical": x["typical"], "high": x["high"]} for x in f.get("hours", [])]
         return {
+            **self._chart("forecast", bilder.prognose, hours, f.get("target"), self._lang),
             "target_kw": f.get("target"),
             "windows": [{"start": x["start"].isoformat(), "end": x["end"].isoformat(),
                          "high_kw": x["high_kw"], "typical_kw": x["typical_kw"]} for x in f.get("windows", [])],
-            "hours": [{"t": x["t"].isoformat(), "typical": x["typical"], "high": x["high"]} for x in f.get("hours", [])],
+            "hours": hours,
             "hours_house": [{"t": x["t"].isoformat(), "typical": x["typical"], "high": x["high"]} for x in f.get("hours_house", [])],
         }
 
@@ -338,8 +381,8 @@ class SavingsYearSensor(WaechterEntity, SensorEntity):
         return {"months": {m: w.month_costs(m)["saving"] for m in sorted(w.months) if m.startswith(year)}}
 
 
-class LastQuarterSensor(WaechterEntity, SensorEntity):
-    _unrecorded_attributes = frozenset({"today_quarters"})
+class LastQuarterSensor(ChartMixin, WaechterEntity, SensorEntity):
+    _unrecorded_attributes = frozenset({"today_quarters"}) | CHART_ATTRS
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_device_class = SensorDeviceClass.POWER
     _attr_native_unit_of_measurement = UnitOfPower.KILO_WATT
@@ -354,11 +397,19 @@ class LastQuarterSensor(WaechterEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"today_quarters": self.waechter.today_quarters()}
+        w = self.waechter
+        now = dt_util.now()
+        qs = w.today_quarters()
+        mp = w.month_peak or {}
+        month = mp.get("kw") if mp.get("month") == now.strftime("%Y-%m") else None
+        today = w.day_peaks.get(now.strftime("%Y-%m-%d"), {}).get("kw")
+        ivs = int(w.counts.get(now.strftime("%Y-%m-%d"), {}).get("real", 0))
+        return {"today_quarters": qs, **self._chart("quarters", bilder.viertelstunden, qs, round(w.effective_limit(now), 3),
+                                                     self._lang, today, month, ivs)}
 
 
-class TodayPeakSensor(WaechterEntity, SensorEntity):
-    _unrecorded_attributes = frozenset({"profile", "hours", "hours_house", "windows", "days", "months", "peaks_by_day", "today", "recent", "configuration", "text"})
+class TodayPeakSensor(ChartMixin, WaechterEntity, SensorEntity):
+    _unrecorded_attributes = frozenset({"profile", "hours", "hours_house", "windows", "days", "months", "peaks_by_day", "today", "recent", "configuration", "text"}) | CHART_ATTRS
     """Highest quarter hour today; attribute `days` lists the peaks of the last 31 days (for a table or chart)."""
 
     _attr_device_class = SensorDeviceClass.POWER
@@ -377,12 +428,13 @@ class TodayPeakSensor(WaechterEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         w = self.waechter
         days = [{"date": d, **w.day_peaks[d]} for d in sorted(w.day_peaks, reverse=True)[:31]]
-        return {"days": days, "days_over_limit": sum(1 for x in days if x["kw"] > w.limit_kw),
-                "peaks_by_day": {d: v["kw"] for d, v in w.day_peaks.items()}}
+        peaks = {d: v["kw"] for d, v in w.day_peaks.items()}
+        return {"days": days, "days_over_limit": sum(1 for x in days if x["kw"] > w.limit_kw), "peaks_by_day": peaks,
+                **self._chart("daily", bilder.tagesspitzen, peaks, w.limit_kw, dt_util.now().date(), self._lang)}
 
 
-class MonthPeakSensor(WaechterEntity, SensorEntity):
-    _unrecorded_attributes = frozenset({"profile", "hours", "hours_house", "windows", "days", "months", "peaks_by_day", "today", "recent", "configuration", "text"})
+class MonthPeakSensor(ChartMixin, WaechterEntity, SensorEntity):
+    _unrecorded_attributes = frozenset({"profile", "hours", "hours_house", "windows", "days", "months", "peaks_by_day", "today", "recent", "configuration", "text"}) | CHART_ATTRS
     _attr_device_class = SensorDeviceClass.POWER
     _attr_native_unit_of_measurement = UnitOfPower.KILO_WATT
     _attr_suggested_display_precision = 2
@@ -406,11 +458,12 @@ class MonthPeakSensor(WaechterEntity, SensorEntity):
             c = w.month_costs(m)
             months.append({"month": m, "peak_kw": c["peak"], "peak_without_kw": c["peak_without"], "cost": c["cost"],
                            "cost_without": c["cost_without"], "saving": c["saving"]})
-        return {"month": w.month_peak.get("month"), "quarter_start": w.month_peak.get("at"), "months": months}
+        return {"month": w.month_peak.get("month"), "quarter_start": w.month_peak.get("at"), "months": months,
+                **self._chart("months", bilder.monate, months, w.limit_kw, self._lang)}
 
 
-class InterventionsTodaySensor(WaechterEntity, SensorEntity):
-    _unrecorded_attributes = frozenset({"profile", "hours", "hours_house", "windows", "days", "months", "peaks_by_day", "today", "recent", "configuration", "text"})
+class InterventionsTodaySensor(ChartMixin, WaechterEntity, SensorEntity):
+    _unrecorded_attributes = frozenset({"profile", "hours", "hours_house", "windows", "days", "months", "peaks_by_day", "today", "recent", "configuration", "text"}) | CHART_ATTRS
     _attr_icon = "mdi:counter"
 
     def __init__(self, w) -> None:
@@ -427,4 +480,5 @@ class InterventionsTodaySensor(WaechterEntity, SensorEntity):
         day = w.counts.get(dt_util.now().strftime("%Y-%m-%d"), {})
         days = [{"date": d, "real": int(w.counts[d].get("real", 0)), "observed": int(w.counts[d].get("shadow", 0))}
                 for d in sorted(w.counts, reverse=True)[:14]]
-        return {"observed": int(day.get("shadow", 0)), "days": days}
+        return {"observed": int(day.get("shadow", 0)), "days": days,
+                **self._chart("interventions", bilder.eingriffe, w.log_lines(6, today_only=True), self._lang)}
