@@ -2,7 +2,9 @@
 
 `build_views(ids, lang)` gets the entity ids of this installation (key -> entity id, resolved through the entity
 registry, so they are right whatever the language or the name of the device) and returns Lovelace views.
-Only standard cards are used (entities, tile, markdown, statistics-graph): no custom card needs to be installed.
+Only standard cards are used (heading, tile, markdown, entities): no custom card needs to be installed. The graphics are
+drawn at the sensors (dashboard_bilder.py, attribute `chart`) and shown as an image; the design is the one of Plugwhen
+(docs/MIGRATION_DASHBOARD.md).
 """
 
 from __future__ import annotations
@@ -172,39 +174,33 @@ TEXTS: dict[str, dict[str, str]] = {
 }
 
 
+TEXTS["de"].update({
+    "view_week": "Woche", "view_settings": "Einstellungen", "h_now": "Was jetzt los ist", "h_next24": "Die nächsten 24 Stunden",
+    "h_forecast": "Prognose und Wetter", "h_sources": "Quellen",
+    "hl_off": "Der Wächter ist aus", "hl_locked": "„Aktiv“ ist gesperrt", "hl_idle": "Nichts zu tun",
+    "hl_no_data": "Messwerte fehlen", "hl_observing": "Nur beobachten – alles im Rahmen",
+    "hl_would_intervene": "Würde jetzt eingreifen (nur beobachtet)", "hl_ready": "Alles im Rahmen", "hl_intervening": "Der Wächter greift ein",
+    "ln_quarters": "Lernt noch: die erste Viertelstunde von heute ist bald fertig.",
+    "ln_forecast": "Die Prognose lernt noch: sie braucht ein paar Tage Verlauf.",
+    "ln_fill": "Lernt noch: die Grafik füllt sich mit jeder Viertelstunde.",
+    "import_note": "Werte aus dem importierten Verlauf sind Stundenmittel (Untergrenze).",
+    "t_cost": "Kosten Monat", "t_saving": "Ersparnis Monat", "t_year": "Ersparnis Jahr",
+})
+TEXTS["en"].update({
+    "view_week": "Week", "view_settings": "Settings", "h_now": "What is going on", "h_next24": "The next 24 hours",
+    "h_forecast": "Forecast and weather", "h_sources": "Sources",
+    "hl_off": "The guard is off", "hl_locked": "\"Active\" is locked", "hl_idle": "Nothing to do",
+    "hl_no_data": "Measurements missing", "hl_observing": "Observing only – all within the limit",
+    "hl_would_intervene": "Would intervene now (observed only)", "hl_ready": "All within the limit", "hl_intervening": "The guard intervenes",
+    "ln_quarters": "Still learning: today's first quarter hour is finished soon.",
+    "ln_forecast": "The forecast is still learning: it needs a few days of history.",
+    "ln_fill": "Still learning: the graphic fills with every quarter hour.",
+    "import_note": "Values from imported history are hourly means (lower bound).",
+    "t_cost": "Cost month", "t_saving": "Savings month", "t_year": "Savings year",
+})
+
 def _t(lang: str) -> dict[str, str]:
     return TEXTS["de" if lang.startswith("de") else "en"]
-
-
-def _config_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
-    s = ids["status"]
-    return (
-        "{% set c = state_attr('" + s + "', 'configuration') %}"
-        "{% macro n(e) %}{% set st = states[e] if e else none %}{{ st.name if st else (e or '–') }}{% endmacro %}"
-        "{% if c %}**" + x["measure"] + "**\n"
-        "- " + x["grid"] + ": {{ n(c.get('grid_power')) }}\n"
-        "- " + x["counter"] + ": {{ n(c.get('grid_energy')) }}{% if c.get('lock') %}\n"
-        "- " + x["lock"] + ": {{ n(c.get('lock')) }}{% endif %}\n\n"
-        "| " + x["prio"] + " | " + x["device"] + " | " + x["action"] + " | " + x["controls"] + " |\n"
-        "|---:|---|---|---|\n"
-        "{% for d in c.get('devices', []) %}| {{ d.get('priority') }} | {{ d.get('name') }} | "
-        "{% set k = d.get('kind') %}"
-        "{% if k == 'wallbox' %}{{ d.get('max_current') }}→{{ d.get('min_current') }} A{{ ', " + x["wallbox"] + "' if d.get('one_phase_option') else '' }}"
-        "{% elif k == 'switch' %}" + x["when_on"] + " {{ d.get('min_power_w') | int(0) }} W"
-        "{% elif k == 'battery' %}" + x["battery"] + " {{ d.get('min_soc') | int(0) }} %"
-        "{% elif k == 'vehicle' %}" + x["plan"] + ""
-        "{% elif k == 'setting' %}" + x["setting"] + ""
-        "{% elif k == 'throttle' %}{{ d.get('max_value') }}→{{ d.get('min_value') }}, " + x["throttle"] + " {{ d.get('step') }}"
-        "{% else %}" + x["script"] + "{% endif %} | "
-        "{{ n(d.get('current_entity') or d.get('switch_entity') or d.get('value_entity') or d.get('release_entity_1') or d.get('on_script')) }} |\n"
-        "{% endfor %}\n"
-        "{% for d in c.get('devices', []) if d.get('allow_entity') or d.get('restore_entity') %}- {{ d.get('name') }}:"
-        "{% if d.get('allow_entity') %} " + x["if_only"] + " „{{ n(d.get('allow_entity')) }}“{% endif %}"
-        "{% if d.get('restore_entity') %} " + x["again_only"] + " „{{ n(d.get('restore_entity')) }}“{% endif %}\n"
-        "{% endfor %}\n"
-        "[" + x["change"] + "](/config/integrations/integration/viertelstunden_waechter)"
-        "{% else %}" + x["loading"] + "{% endif %}"
-    )
 
 
 def _explanation_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
@@ -255,38 +251,6 @@ def _check_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
     )
 
 
-def _recent_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
-    """The latest lines of today's log (phone view)."""
-    s = ids["status"]
-    return (
-        "{% set s = '" + s + "' %}{% set z = (state_attr(s, 'today') or [])[:6] %}"
-        "{% for l in z %}- {{ l }}\n{% else %}" + x["no_iv_today"] + "{% endfor %}"
-    )
-
-
-def _today_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
-    s = ids["status"]
-    return (
-        "{% set s = '" + s + "' %}{% set e = state_attr(s, 'interventions') or [] %}"
-        "**{{ state_translated(s) }}**{% if e %} · {{ e | join(', ') }}{% endif %}\n\n"
-        "**" + x["today"] + "**\n"
-        "{% for z in state_attr(s, 'today') or [] %}\n- {{ z }}\n{% else %}\n" + x["no_decisions"] + "\n{% endfor %}"
-    )
-
-
-def _forecast_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
-    s = ids["forecast_peak"]
-    return (
-        "{% set s = '" + s + "' %}{% set hours = state_attr(s, 'hours') or [] %}"
-        "{% set target = state_attr(s, 'target_kw') | float(10) %}"
-        "{% if hours %}**" + x["peak_label"] + ":** {{ states(s) }} kW · " + x["target"] + " {{ target }} kW\n\n"
-        "{% set w = state_attr(s, 'windows') or [] %}**" + x["windows"] + ":** "
-        "{% for a in w %}{{ a.get('start')[11:16] }}–{{ a.get('end')[11:16] }} ({{ '%.1f' | format(a.get('high_kw')) }} kW){{ ', ' if not loop.last }}"
-        "{% else %}" + x["none"] + "{% endfor %}"
-        "{% else %}" + x["no_forecast"] + "{% endif %}"
-    )
-
-
 def _weather_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
     s = ids["forecast_now"]
     return (
@@ -305,48 +269,6 @@ def _weather_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
     )
 
 
-def _profile_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
-    s = ids["forecast_now"]
-    days = x["days"]
-    return (
-        "{% set prof = state_attr('" + s + "', 'profile') or [] %}{% set blocks = '▁▂▃▄▅▆▇█' %}"
-        "{% set names = '" + days + "'.split(',') %}"
-        "{% set ns = namespace(vmax=1.0) %}"
-        "{% for d in prof %}{% for v in d.get('high') %}{% if v is not none and v > ns.vmax %}{% set ns.vmax = v %}{% endif %}{% endfor %}{% endfor %}"
-        "{% if prof %}" + x["profile_help"] + " (max. {{ '%.1f' | format(ns.vmax) }} kW)\n\n```\n"
-        "     ┬·····┬·····┬·····┬·····  0-6-12-18 h\n"
-        "{% for d in prof %}{{ names[d.get('day')] }} {% for v in d.get('typical') %}{{ '·' if v is none else blocks[((v / ns.vmax) * 7) | round(0) | int] }}{% endfor %}  " + x["typical"] + "\n"
-        "   {% for v in d.get('high') %}{{ '·' if v is none else blocks[((v / ns.vmax) * 7) | round(0) | int] }}{% endfor %}  " + x["highest"] + "\n{% endfor %}```\n"
-        "{% else %}" + x["no_forecast"] + "{% endif %}"
-    )
-
-
-def _peaks_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
-    s = ids["today_peak"]
-    return (
-        "{% set d = state_attr('" + s + "', 'days') or [] %}{% set g = states('" + ids["limit"] + "') | float(10) %}"
-        "{% if d %}| " + x["col_day"] + " | " + x["col_peak"] + " | " + x["col_at"] + " |\n|---|---:|---|\n"
-        "{% for r in d[:14] %}| {{ r.get('date')[8:10] }}.{{ r.get('date')[5:7] }}. | {{ '%.2f' | format(r.get('kw')) }} kW"
-        "{{ ' ⚠️' if r.get('kw') > g else '' }} | {{ r.get('at') }} |\n{% endfor %}{% else %}" + x["enough_data"] + "{% endif %}"
-    )
-
-
-def _weeks_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
-    s = ids["today_peak"]
-    return (
-        "{% set peaks = state_attr('" + s + "', 'peaks_by_day') or {} %}{% set g = states('" + ids["limit"] + "') | float(10) %}"
-        "{% set blocks = '▁▂▃▄▅▆▇█' %}{% set ns = namespace(vmax=g) %}"
-        "{% for k, v in peaks.items() %}{% if v > ns.vmax %}{% set ns.vmax = v %}{% endif %}{% endfor %}"
-        "{% set today = now().date() %}{% set monday = today - timedelta(days=today.weekday()) %}"
-        "{% if peaks %}" + x["weeks_help"] + " (max. {{ '%.1f' | format(ns.vmax) }} kW, {{ '%.1f' | format(g) }} kW)\n\n```\n"
-        "       " + x["day_letters"] + "\n"
-        "{% for w in range(9, -1, -1) %}{% set ws = monday - timedelta(weeks=w) %}{{ ws.strftime('%d.%m.') }} "
-        "{% for d in range(7) %}{% set day = ws + timedelta(days=d) %}{% set v = peaks.get(day.strftime('%Y-%m-%d')) %}"
-        "{{ '·' if v is none or day > today else ('▲' if v > g else blocks[((v / ns.vmax) * 7) | round(0) | int]) }}{% endfor %}\n{% endfor %}```\n"
-        "{% else %}" + x["enough_data"] + "{% endif %}"
-    )
-
-
 def _next_risk_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
     """The next risk window as text; the sensor has no value (shown as unknown) when there is none."""
     s = ids["next_risk"]
@@ -358,33 +280,6 @@ def _next_risk_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
         "{{ a.strftime('%H:%M') }}–{{ e.strftime('%H:%M') }}, " + x["risk_up_to"] + " "
         "{{ '%.1f' | format(state_attr(s, 'high_kw') | float(0)) }} kW"
         "{% else %}**" + x["next_risk"] + ":** " + x["risk_none"] + "{% endif %}"
-        # 0.15.1: how many days the local forecast log holds (nothing shown before the first day or while the sensor is away)
-        "{% set n = state_attr('" + ids["forecast_now"] + "', 'protocol_days') | int(0) %}"
-        "{% if n > 0 %}\n\n*" + x["protocol"] + ": {{ n }} " + x["protocol_days"] + "*{% endif %}"
-    )
-
-
-def _months_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
-    s = ids["month_peak"]
-    return (
-        "{% set m = state_attr('" + s + "', 'months') or [] %}"
-        "{% if m %}| " + x["col_month"] + " | " + x["col_peak"] + " | " + x["col_without"] + " | " + x["col_cost"] + " | " + x["col_saving"] + " |\n"
-        "|---|---:|---:|---:|---:|\n"
-        "{% for r in m | reverse %}| {{ r.get('month') }} | {{ '%.2f' | format(r.get('peak_kw') or 0) }} kW | "
-        "{{ '%.2f' | format(r.get('peak_without_kw') or 0) }} kW | "
-        "{{ '%.2f' | format(r.get('cost')) if r.get('cost') is not none else '–' }} | "
-        "{{ '%.2f' | format(r.get('saving')) if r.get('saving') is not none else '–' }} |\n{% endfor %}"
-        "{% else %}" + x["enough_data"] + "{% endif %}"
-    )
-
-
-def _interventions_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
-    s = ids["interventions_today"]
-    return (
-        "{% set d = state_attr('" + s + "', 'days') or [] %}"
-        "{% if d %}| " + x["col_day"] + " | " + x["col_real"] + " | " + x["col_observed"] + " |\n|---|---:|---:|\n"
-        "{% for r in d %}| {{ r.get('date')[8:10] }}.{{ r.get('date')[5:7] }}. | {{ r.get('real') }} | {{ r.get('observed') }} |\n{% endfor %}"
-        "{% else %}" + x["no_decisions"] + "{% endif %}"
     )
 
 
@@ -420,17 +315,6 @@ def _planner_markdown(plan: str, x: dict[str, str]) -> str:
         "{% elif st == 'not_needed' %}" + x["not_needed"] + "{% if dp %} · " + x["departure"] + " {{ wd[(dp | as_datetime | as_local).weekday()] }} {{ (dp | as_datetime | as_local).strftime('%H:%M') }}{% endif %}"
         "{% else %}**{{ state_translated(s) }}**{% endif %}"
         "{% if (state_attr(s, 'shortfall_kwh') or 0) > 0.1 %}\n\n⚠ " + x["missing"] + " {{ '%.1f' | format(state_attr(s, 'shortfall_kwh')) }} kWh{% endif %}"
-    )
-
-
-def _car_plan_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
-    """Whether the forecast includes a car plan (attribute `car_plan` of the forecast sensor)."""
-    return (
-        "{% set wd = '" + x["days"] + "'.split(',') %}"
-        "{% set c = state_attr('" + ids["forecast_now"] + "', 'car_plan') %}**" + x["car_plan"] + ":** "
-        "{% if not c or not c.configured %}" + x["car_plan_off"] + "{% elif c.used %}{{ c.windows }} " + x["car_plan_windows"] +
-        "{% if c.until %} " + x["until"] + " {{ wd[(c.until | as_datetime | as_local).weekday()] }} {{ (c.until | as_datetime | as_local).strftime('%H:%M') }}{% endif %}"
-        "{% else %}" + x["car_plan_unused"] + "{% endif %}"
     )
 
 
@@ -480,13 +364,13 @@ PLUGWHEN_TEXT = {
            "**Plugwhen** plant das Laden Ihres E-Autos: mit Sonne, nur so viel wie bis zur nächsten Abfahrt nötig und passend zum "
            "Kalender. Der Wächter findet es automatisch und rechnet das Auto dann nicht mehr als Last, sondern plant mit dessen "
            "Ladeplan.\n\n"
-           f"Kostenlos im [HACS-Marketplace]({PLUGWHEN_LINK}) · mehr auf [aiwhatelse.eu/plugwhen](https://www.aiwhatelse.eu/plugwhen/)\n\n"
+           f"Kostenlos im [Marketplace]({PLUGWHEN_LINK}) · mehr auf [aiwhatelse.eu/plugwhen](https://www.aiwhatelse.eu/plugwhen/)\n\n"
            "*Nach der Installation: Dashboard neu erstellen, dann verschwindet diese Karte.*"),
     "en": ("Goes well with: Plugwhen",
            "**Plugwhen** plans the charging of your electric car: with the sun, only as much as is needed by the next departure, "
            "and in line with your calendar. The guard finds it automatically and then no longer counts the car as load but plans "
            "with its charge plan.\n\n"
-           f"Free in the [HACS marketplace]({PLUGWHEN_LINK}) · more at [aiwhatelse.eu/plugwhen](https://www.aiwhatelse.eu/plugwhen/?lang=en)\n\n"
+           f"Free in the [Marketplace]({PLUGWHEN_LINK}) · more at [aiwhatelse.eu/plugwhen](https://www.aiwhatelse.eu/plugwhen/?lang=en)\n\n"
            "*After installing it: create the dashboard again, then this card disappears.*"),
 }
 
@@ -534,104 +418,170 @@ def _precaution_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
     )
 
 
+def _chart(entity: str, learning: str | None = None, attr: str = "chart", after: str = "") -> dict[str, Any]:
+    """A markdown card with the graphic a sensor draws (attribute `chart`, its numbers in `chart_alt` as the alt text). No
+    graphic: a short 'still learning' line while the sensor is there, otherwise nothing (`show_empty: false` hides the card)."""
+    c = ("{% set c = state_attr('" + entity + "', '" + attr + "') %}{% if c %}"
+         "![{{ (state_attr('" + entity + "', '" + attr + "_alt') or '') | string | replace('[', '(') | replace(']', ')') }}]"
+         "(data:image/svg+xml;utf8,{{ c | urlencode }})" + after)
+    if learning:
+        c += "{% elif states('" + entity + "') not in ['unknown', 'unavailable'] %}<small>" + learning + "</small>"
+    return {"type": "markdown", "show_empty": False, "content": c + "{% endif %}"}
+
+
+def _visible(cards: list[dict[str, Any]], entity: str) -> list[dict[str, Any]]:
+    """Cards shown only while a switch is on (for example the forecast graphics while the load forecast is switched off)."""
+    return [{**c, "visibility": [{"condition": "state", "entity": entity, "state": "on"}]} for c in cards]
+
+
+def _now_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
+    """What is going on now, as one headline from the status, and one small line: the mode, the effective limit (0.16.0) and a
+    wallbox paused by the guard (0.16.0). Without the status sensor (right after a restart): the loading line."""
+    s = ids["status"]
+    heads = "{" + ", ".join(f"'{k}': '{x['hl_' + k]}'" for k in (
+        "off", "locked", "idle", "no_data", "observing", "would_intervene", "ready", "intervening")) + "}"
+    return (
+        "{% set s = '" + s + "' %}{% set st = states(s) %}{% set hl = " + heads + " %}"
+        "{% if st in hl %}## {{ hl[st] }}"
+        "{% set e = state_attr(s, 'interventions') or [] %}{% if e and st in ['intervening', 'would_intervene'] %}\n{{ e | join(', ') }}{% endif %}"
+        "\n\n<small>" + x["mode"] + ": {{ state_translated('" + ids["mode"] + "') }}"
+        "{% set g = state_attr(s, 'effective_limit_kw') %}{% if g is not none %} · " + x["eff_limit"]
+        + " {{ '%.1f' | format(g | float(0)) }} kW{% endif %}</small>"
+        "{% set pz = state_attr(s, 'paused_by_guard') or [] %}{% if pz %}\n\n⏸️ **" + x["paused"] + ":** {{ pz | join(', ') }}{% endif %}"
+        "{% else %}" + x["loading"] + "{% endif %}"
+    )
+
+
+def _weather_card(ids: dict[str, str], x: dict[str, str]) -> str:
+    """The weather correction as a graphic (bar of the learned days, slopes as tiles); not set up or switched off: one sentence.
+    Below it how many days the local forecast log holds (0.15.1)."""
+    f = ids["forecast_now"]
+    return (
+        "{% set c = state_attr('" + f + "', 'weather_chart') %}{% if c %}"
+        "![{{ (state_attr('" + f + "', 'weather_chart_alt') or '') | string }}](data:image/svg+xml;utf8,{{ c | urlencode }})"
+        "{% else %}" + _weather_markdown(ids, x) + "{% endif %}"
+        "{% set n = state_attr('" + f + "', 'protocol_days') | int(0) %}"
+        "{% if n > 0 %}\n\n<small>" + x["protocol"] + ": {{ n }} " + x["protocol_days"] + "</small>{% endif %}"
+    )
+
+
 def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, Any]] | None = None,
                 evcc: bool = False, plugwhen: bool | None = None, precaution: bool = False) -> list[dict[str, Any]]:
-    """Three views: the daily overview, the compact view for the phone ("today") and statistics with forecast.
+    """Three tabs in the design of Plugwhen (docs/MIGRATION_DASHBOARD.md): Today (what is going on, this quarter hour, the
+    quarter hours of today, the next 24 hours, the latest interventions), Week (daily peaks, weekly profile, months with cost,
+    weekly report) and Settings (every setting and feature, forecast and weather, charge plan, sources, device check,
+    feedback). Graphics instead of text and tables: they are drawn at the sensors (dashboard_bilder.py). The paths stay
+    `heute`, `statistik` and `waechter`, so links keep working.
     `planners`: charge plans of a car planner (each {name, plan, ready}); then those are shown instead of the own plan.
     `plugwhen`: False = known not installed, then a quiet card points to it (True or None: no card).
-    `precaution`: a device has a start power (precautionary lock, draft): its card in the section "now" (else none)."""
+    `precaution`: a device has a start power (precautionary lock, draft): its card under sources (else none)."""
     x = _t(lang)
-    main = {
-        "title": x["view_main"], "path": "waechter", "type": "sections", "max_columns": 3,
-        "sections": [
-            {"type": "grid", "cards": [
-                {"type": "heading", "heading": x["view_main"], "icon": "mdi:shield-half-full"},
-                # one full-width tile per setting: on a phone the names in an entities row were cut off (field 17.11.2026)
-                {"type": "heading", "heading": x["settings"], "heading_style": "subtitle"},
-                *[_setting(ids[k], x[n]) for k, n in (("mode", "mode"), ("strategy", "strategy"), ("limit", "limit"), ("margin", "margin"))],
-                {"type": "heading", "heading": x["features"], "heading_style": "subtitle"},
-                *[_setting(ids[k], x[n]) for k, n in (("paid_peak", "paid_peak"), ("notify_intervention", "notify"))],
-                {"type": "markdown", "content": _limit_markdown(ids, x)},   # 0.16.0: the effective limit and why
-                *[_setting(ids[k], x[n]) for k, n in (
-                    ("costs_enabled", "costs_on"),
-                    ("forecast_enabled", "forecast_on"), ("predictive", "predictive"), ("battery_reserve", "reserve_on"),
-                    ("ai_explainer", "ai_on"), ("prewarn", "prewarn"), ("forecast_smooth", "smooth_on"),
-                    ("weekly_report_enabled", "weekly_on"),
-                    ("price_low", "price_low"), ("price_high", "price_high"), ("price_threshold", "threshold"))],
-            ]},
-            {"type": "grid", "cards": [
-                {"type": "heading", "heading": x["now"], "icon": "mdi:timer-outline"},
-                _tile(ids["status"], x["status"]), *_grid_now(ids, x), _tile(ids["forecast"], x["prognosis"]),
-                _tile(ids["today_peak"], x["peak_today"]), _tile(ids["month_peak"], x["peak_month"]),
-                _tile(ids["interventions_today"], x["iv_today"]),
-            ] + ([{"type": "markdown", "content": charts.sources(ids, x["src_title"], x["src_own"], x["src_evcc"], x["src_counts"],
-                                                            x["src_reserve"], x["src_differ"], x["src_twice"], x["src_down"])}] if evcc else [])
-              + ([{"type": "markdown", "title": x["pc_title"], "content": _precaution_markdown(ids, x)}] if precaution else [])},
-            {"type": "grid", "cards": [
-                {"type": "heading", "heading": x["costs"], "icon": "mdi:currency-eur"},
-                _tile(ids["cost_month"], x["cost_month"]),
-                _tile(ids["savings_month"], x["saving_month"]), _tile(ids["savings_year"], x["saving_year"]),
-            ]},
-            *([plugwhen_section(lang)] if plugwhen is False and not planners else []),
-            feedback_section(ids, lang),
-        ],
-    }
+    half = {"grid_options": {"columns": 6}}
+    third = {"grid_options": {"columns": 4}}
     today = {
-        "title": x["view_today"], "path": "heute", "type": "sections", "max_columns": 1,
+        "title": x["view_today"], "path": "heute", "icon": "mdi:shield-check-outline", "type": "sections", "max_columns": 2,
         "sections": [
             {"type": "grid", "cards": [
-                {"type": "heading", "heading": x["now_title"], "icon": "mdi:shield-half-full"},
-                _tile(ids["status"], x["status"]), *_grid_now(ids, x),
-                {"type": "markdown", "content": charts.now_bar(ids, x["now_of"], x["legend_now"])},
-                _setting(ids["mode"], x["mode_title"]),
-                _tile(ids["today_peak"], x["peak_today"]), _tile(ids["month_peak"], x["peak_month"]),
-                _tile(ids["interventions_today"], x["iv_today"]),
+                {"type": "heading", "heading": x["h_now"], "icon": "mdi:shield-check-outline"},
+                {"type": "markdown", "content": _now_markdown(ids, x)},
+                {**_tile(ids["status"], x["status"]), **half}, *[{**c, **half} for c in _grid_now(ids, x)],
+                _chart(ids["forecast"]),
             ]},
             {"type": "grid", "cards": [
                 {"type": "heading", "heading": x["quarters_title"], "icon": "mdi:chart-bar"},
-                {"type": "markdown", "content": charts.today_quarters(ids, x["limit_label"], x["legend_quarters"], x["enough_data"])},
-                {"type": "heading", "heading": x["last_iv"], "icon": "mdi:counter"},
-                {"type": "markdown", "content": _recent_markdown(ids, x)},
+                _chart(ids["last_quarter"], x["ln_quarters"]),
+            ]},
+            {"type": "grid", "cards": _visible([
+                {"type": "heading", "heading": x["h_next24"], "icon": "mdi:chart-timeline-variant"},
+                {"type": "markdown", "content": _next_risk_markdown(ids, x)},
+                _chart(ids["forecast_peak"], x["ln_forecast"]),
+            ], ids["forecast_enabled"])},
+            {"type": "grid", "cards": [
+                {"type": "heading", "heading": x["last_iv"], "icon": "mdi:message-text-clock-outline"},
+                _chart(ids["interventions_today"], x["no_iv_today"]),
                 {"type": "conditional", "conditions": [{"condition": "state", "entity": ids["ai_explainer"], "state": "on"}],
                  "card": {"type": "markdown", "title": x["ai_title"], "content": _explanation_markdown(ids, x)}},
             ]},
+            *([plugwhen_section(lang)] if plugwhen is False and not planners else []),
         ],
     }
-    stats = {
-        "title": x["view_stats"], "path": "statistik", "type": "sections", "max_columns": 3,
+    report = ids["weekly_report"]
+    week = {
+        "title": x["view_week"], "path": "statistik", "icon": "mdi:calendar-week", "type": "sections", "max_columns": 2,
         "sections": [
             {"type": "grid", "cards": [
-                {"type": "heading", "heading": x["forecast"], "icon": "mdi:chart-timeline-variant"},
-                {"type": "markdown", "content": _next_risk_markdown(ids, x)},
-                {"type": "markdown", "content": charts.forecast(ids, x["target_label"], x["legend_forecast"], x["no_forecast"])},
-                {"type": "heading", "heading": x["weather"], "icon": "mdi:weather-partly-cloudy"},
-                _setting(ids["weather_enabled"], x["weather_on"]),
-                {"type": "markdown", "content": _weather_markdown(ids, x)},
-            ]},
-            _plan_section(ids, x, planners),
-            {"type": "grid", "cards": [
-                {"type": "heading", "heading": x["check_title"], "icon": "mdi:stethoscope"},
-                _tile(ids["device_check"], x["check_state"]),
-                {"type": "markdown", "content": _check_markdown(ids, x)},
-                _setting(ids["share_usage"], x["check_share"]),
-            ]},
-            {"type": "grid", "cards": [
-                {"type": "heading", "heading": x["profile"], "icon": "mdi:calendar-week"},
-                {"type": "markdown", "content": charts.profile(ids, x["days"], x["hour_label"], x["legend_profile"], x["no_forecast"])},
-            ]},
-            {"type": "grid", "cards": [
                 {"type": "heading", "heading": x["daily"], "icon": "mdi:chart-bar"},
-                {"type": "markdown", "content": charts.daily(ids, x["limit_label"], x["legend_daily"], x["enough_data"])},
+                _chart(ids["today_peak"], x["ln_fill"], after="\n\n<small>" + x["import_note"] + "</small>"),
             ]},
+            {"type": "grid", "cards": _visible([
+                {"type": "heading", "heading": x["profile"], "icon": "mdi:calendar-week"},
+                _chart(ids["forecast_now"], x["ln_forecast"]),
+            ], ids["forecast_enabled"])},
             {"type": "grid", "cards": [
                 {"type": "heading", "heading": x["months"], "icon": "mdi:calendar-range"},
-                {"type": "markdown", "content": charts.months(ids, x["limit_label"], x["legend_months"], x["enough_data"])},
-                {"type": "heading", "heading": x["weekly"], "icon": "mdi:calendar-week"},
-                {"type": "markdown", "content": "{% set r = state_attr('" + ids["weekly_report"] + "', 'text') %}{{ (r | replace('\n', '  \n')) if r else '" + x["no_report"] + "' }}"},
+                _chart(ids["month_peak"], x["ln_fill"]),
+                *_visible([
+                    {"type": "heading", "heading": x["costs"], "heading_style": "subtitle", "icon": "mdi:currency-eur"},
+                    {**_tile(ids["cost_month"], x["t_cost"]), **third}, {**_tile(ids["savings_month"], x["t_saving"]), **third},
+                    {**_tile(ids["savings_year"], x["t_year"]), **third},
+                    {"type": "markdown", "content": "<small>" + x["estimate"] + "</small>"},
+                ], ids["costs_enabled"]),
+            ]},
+            {"type": "grid", "cards": [
+                {"type": "heading", "heading": x["weekly"], "icon": "mdi:email-newsletter"},
+                {"type": "markdown", "content": (
+                    "{% set c = state_attr('" + report + "', 'chart') %}{% set r = state_attr('" + report + "', 'text') %}"
+                    "{% if c %}![{{ (state_attr('" + report + "', 'chart_alt') or '') | string }}](data:image/svg+xml;utf8,{{ c | urlencode }})\n\n{% endif %}"
+                    "{% if r %}<small>{{ r | replace('\n', '<br>') }}</small>{% else %}" + x["no_report"] + "{% endif %}")},
             ]},
         ],
     }
-    return [main, today, stats]
+    settings_cards = [
+        {"type": "heading", "heading": x["settings"], "icon": "mdi:tune"},
+        # one full-width tile per setting: on a phone the names in an entities row were cut off (field 17.11.2026)
+        *[_setting(ids[k], x[n]) for k, n in (("mode", "mode"), ("strategy", "strategy"), ("limit", "limit"), ("margin", "margin"))],
+        {"type": "heading", "heading": x["features"], "heading_style": "subtitle"},
+        *[_setting(ids[k], x[n]) for k, n in (("paid_peak", "paid_peak"), ("notify_intervention", "notify"))],
+        {"type": "markdown", "content": _limit_markdown(ids, x)},   # 0.16.0: the effective limit and why, the notify hint
+        *[_setting(ids[k], x[n]) for k, n in (
+            ("costs_enabled", "costs_on"),
+            ("forecast_enabled", "forecast_on"), ("predictive", "predictive"), ("battery_reserve", "reserve_on"),
+            ("ai_explainer", "ai_on"), ("prewarn", "prewarn"), ("forecast_smooth", "smooth_on"),
+            ("weekly_report_enabled", "weekly_on"),
+            ("price_low", "price_low"), ("price_high", "price_high"), ("price_threshold", "threshold"))],
+    ]
+    sources = ([{"type": "markdown", "content": charts.sources(ids, x["src_title"], x["src_own"], x["src_evcc"], x["src_counts"],
+                                                              x["src_reserve"], x["src_differ"], x["src_twice"], x["src_down"])}] if evcc else [])
+    sources += [{"type": "markdown", "title": x["pc_title"], "content": _precaution_markdown(ids, x)}] if precaution else []
+    check = ids["device_check"]
+    settings = {
+        "title": x["view_settings"], "path": "waechter", "icon": "mdi:tune", "type": "sections", "max_columns": 2,
+        "sections": [
+            {"type": "grid", "cards": settings_cards},
+            {"type": "grid", "cards": [
+                {"type": "heading", "heading": x["h_forecast"], "icon": "mdi:weather-partly-cloudy"},
+                _setting(ids["weather_enabled"], x["weather_on"]),
+                {"type": "markdown", "content": _weather_card(ids, x)},
+            ]},
+            _plan_section(ids, x, planners),
+            *([{"type": "grid", "cards": [{"type": "heading", "heading": x["h_sources"], "icon": "mdi:source-branch"}, *sources]}]
+              if sources else []),
+            {"type": "grid", "cards": [
+                {"type": "heading", "heading": x["check_title"], "icon": "mdi:stethoscope"},
+                _tile(check, x["check_state"]),
+                {"type": "markdown", "content": (
+                    "{% set c = state_attr('" + check + "', 'chart') %}{% if c %}"
+                    "![{{ (state_attr('" + check + "', 'chart_alt') or '') | string | replace('[', '(') | replace(']', ')') }}]"
+                    "(data:image/svg+xml;utf8,{{ c | urlencode }})"
+                    "{% set t = state_attr('" + check + "', 'checked_at') %}{% if t %}\n\n<small>" + x["check_last"]
+                    + ": {{ t[8:10] }}.{{ t[5:7] }}. {{ t[11:16] }}</small>{% endif %}"
+                    "{% else %}" + _check_markdown(ids, x) + "{% endif %}")},
+                _setting(ids["share_usage"], x["check_share"]),
+            ]},
+            feedback_section(ids, lang),
+        ],
+    }
+    return [today, week, settings]
 
 
 ENTITY_KEYS: dict[str, str] = {

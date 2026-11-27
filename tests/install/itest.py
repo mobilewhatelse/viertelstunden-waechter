@@ -419,7 +419,8 @@ def main():
         log(bool(sv) and sv[0].get("success"), "Konfiguration als Administrator in das Test-Dashboard gespeichert", str(sv[0].get("error")) if sv else "")
         cfg = call({"type": "lovelace/config", "url_path": "waechter-test"})[0].get("result") or {}
         views = cfg.get("views", [])
-        log([v.get("path") for v in views] == ["waechter", "heute", "statistik"], "Dashboard hat die Ansichten Waechter, Heute (Handy), Statistik", str([v.get("path") for v in views]))
+        # since the design of Plugwhen: Heute, Woche, Einstellungen; the paths of before stay (links keep working)
+        log([v.get("path") for v in views] == ["heute", "statistik", "waechter"], "Dashboard hat die Reiter Heute, Woche (statistik), Einstellungen (waechter)", str([v.get("path") for v in views]))
         cards = [c for v in views for sec in v.get("sections", []) for c in sec.get("cards", []) if c.get("type") == "markdown"]
         cards += [c["card"] for v in views for sec in v.get("sections", []) for c in sec.get("cards", [])
                   if c.get("type") == "conditional" and (c.get("card") or {}).get("type") == "markdown"]   # the explanation of the day
@@ -429,7 +430,8 @@ def main():
             res = m[-1]
             if res.get("type") == "result" and not res.get("success"):
                 bad.append(f"{c['content'][:60]!r}: {res.get('error')}")
-            elif res.get("type") == "event" and not str(res["event"].get("result", "x")).strip():
+            elif res.get("type") == "event" and not str(res["event"].get("result", "x")).strip() and c.get("show_empty") is not False:
+                # a graphic card (show_empty: false) may be empty while its sensor is not there: the card is hidden then
                 bad.append(f"{c['content'][:60]!r}: leer")
         log(len(cards) >= 8 and not bad, f"Alle {len(cards)} Markdown-Karten des Dashboards rendern ohne Fehler (strenger Modus)", "; ".join(bad)[:300])
         ws.close()

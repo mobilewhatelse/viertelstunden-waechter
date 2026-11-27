@@ -70,7 +70,7 @@ class ExplainTests(unittest.TestCase):
 class DashboardTests(unittest.TestCase):
     def test_settings_show_the_effective_limit(self):
         for lang, word in (("de", "Wirksame Grenze"), ("en", "Effective limit")):
-            main = build_views(IDS, lang)[0]
+            main = [v for v in build_views(IDS, lang) if v["path"] == "waechter"][0]   # the settings tab
             cards = [c for s in main["sections"] for c in s["cards"]]
             md = [c["content"] for c in cards if c.get("type") == "markdown" and "effective_limit_kw" in c.get("content", "")]
             self.assertEqual(len(md), 1, lang)
@@ -84,7 +84,7 @@ class DashboardTests(unittest.TestCase):
         except ImportError:
             self.skipTest("jinja2 not installed")
 
-        main = build_views(IDS, "de")[0]
+        main = [v for v in build_views(IDS, "de") if v["path"] == "waechter"][0]   # the settings tab
         md = next(c["content"] for s in main["sections"] for c in s["cards"]
                   if c.get("type") == "markdown" and "effective_limit_kw" in c.get("content", ""))
         env = jinja2.Environment()
@@ -99,7 +99,7 @@ class DashboardTests(unittest.TestCase):
 
     def test_new_switch_label_short_enough(self):
         for lang in ("de", "en"):
-            tile = next(c for s in build_views(IDS, lang)[0]["sections"] for c in s["cards"] if c.get("entity") == IDS["paid_peak"])
+            tile = next(c for s in [v for v in build_views(IDS, lang) if v["path"] == "waechter"][0]["sections"] for c in s["cards"] if c.get("entity") == IDS["paid_peak"])
             self.assertIn("Grenze" if lang == "de" else "limit", tile["name"])
             self.assertLessEqual(len(tile["name"]), 32)
 

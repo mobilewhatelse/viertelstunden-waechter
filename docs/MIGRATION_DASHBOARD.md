@@ -7,7 +7,7 @@ Grundlage: `plugwhen/docs/DESIGN_DASHBOARD.md`, Abschnitt 8 („Migration Wächt
 
 - Aktion `viertelstunden_waechter.create_dashboard`: antwortet weiter nur mit `{"views": [...]}`, schreibt in kein Dashboard,
   dieselbe Meldung in der Glocke. `__init__.py` bleibt unverändert.
-- Entity-IDs, `ENTITY_KEYS`, Verhalten der Regelung: unverändert. Neu sind nur Attribute `chart` und `chart_alt` an sechs
+- Entity-IDs, `ENTITY_KEYS`, Verhalten der Regelung: unverändert. Neu sind nur Attribute `chart` und `chart_alt` an neun
   Sensoren (nicht aufgezeichnet, `_unrecorded_attributes`).
 - **Reiterpfade bleiben** `waechter`, `heute`, `statistik` (Lesezeichen und Links am Handy funktionieren weiter). Sie werden
   dem passenden Inhalt zugeordnet (siehe unten); die Reihenfolge wird Heute, Woche, Einstellungen.
@@ -38,13 +38,13 @@ Reiter mit den Einstellungen oben.
    (`<small>`: Betriebsart, wirksame Grenze, pausierte Wallbox). Darunter die Kacheln Status und Netzbezug jetzt (nur mit
    eigenem Sensor) und die Grafik **Diese Viertelstunde** (bisher `now_bar`): Hauptzahl groß, `fortschritt` mit Zielmarke,
    Grenze gestrichelt, Farbe nach Status plus Zeichen (✓ / ⚠ / ✕).
-2. **Die Viertelstunden von heute** (bisher `today_quarters`): oben vier Kennzahl-Kacheln (Spitze heute, Spitze im Monat,
-   Eingriffe heute, letzte Viertelstunde), darunter 96 Säulen 0–24 Uhr in Petrol, über der Grenze rot, Grenze gestrichelt.
-   Vor der ersten fertigen Viertelstunde: „lernt noch“.
+2. **Die Viertelstunden von heute** (bisher `today_quarters`): oben drei Kennzahl-Kacheln (Spitze heute, Spitze im Monat,
+   Eingriffe heute; vier Kacheln wurden am Handy abgeschnitten), darunter 96 Säulen 0–24 Uhr in Petrol, über der Grenze rot,
+   Grenze gestrichelt. Vor der ersten fertigen Viertelstunde: „lernt noch“.
 3. **Die nächsten 24 Stunden** (bisher Reiter Statistik, `forecast`): nächstes Risiko als Satz, Säulen je Stunde (typisch
    voll, höchstens hell, nur der Teil über dem Ziel rot), Ziel gestrichelt. Nur bei eingeschalteter Lastprognose.
-4. **Letzte Eingriffe**: Anzahl heute und die letzten sechs Zeilen des Protokolls; die Erklärung des Tages nur mit
-   eingeschaltetem KI-Erklärer.
+4. **Letzte Eingriffe**: die letzten sechs Eingriffe von heute als Zeitstrahl (Uhrzeit, Marke voll = geschaltet,
+   gestrichelt = nur beobachtet); die Erklärung des Tages nur mit eingeschaltetem KI-Erklärer.
 5. **Passt dazu: Plugwhen** (nur ohne Plugwhen, wie bei Plugwhen am Ende der Übersicht).
 
 ### Woche
@@ -55,7 +55,8 @@ Reiter mit den Einstellungen oben.
    (wenig) bis Gelb (viel), über dem Ziel rot. Nur mit Lastprognose.
 3. **Monate** (bisher `months`): Säulen je Monat mit Wert, gestrichelter Umriss = Schätzung ohne Wächter, über der Grenze
    rot mit ✕; darunter **Kosten und Ersparnis** als drei Kacheln, nur bei eingeschalteter Kostenberechnung.
-4. **Letzter Wochenbericht**: der Text; vorher ein Satz, wann der erste kommt.
+4. **Letzter Wochenbericht**: drei Kacheln (höchste Viertelstunde, Tage über der Grenze, Eingriffe), der Text klein
+   darunter; vorher ein Satz, wann der erste kommt.
 
 ### Einstellungen
 
@@ -63,11 +64,34 @@ Reiter mit den Einstellungen oben.
    Preise“: Erreichte Spitze als Grenze, Meldung bei Eingriff, darunter wirksame Grenze, Hinweis Benachrichtigungsdienst und
    Pause (wie 0.16.0), dann Kosten, Lastprognose, Vorausschauend, Akku-Reserve, KI-Erklärer, Vorwarnung, Glätten,
    Wochenbericht, Leistungspreise und Schwelle. Alles als Kachel über die ganze Breite (Feldtest 17.11.2026).
-2. **Prognose und Wetter**: Schalter Wetterkorrektur, Stand der Wetterkorrektur (lernt noch / aktiv).
+2. **Prognose und Wetter**: Schalter Wetterkorrektur, Wetterkorrektur als Grafik (Balken „x von 14 Tagen“,
+   Außentemperatur, gelernte Werte als Kacheln); nicht eingerichtet oder aus: ein Satz. Darunter klein das Prognose-Protokoll.
 3. **Ladeplan fürs Auto** (eigener Plan mit seinen zwei Schaltern) oder **Ladeplan vom Auto-Planer**.
 4. **Quellen** (nur mit evcc oder Anlaufleistung): Quellen im Vergleich, vorsorgliche Sperre.
-5. **Geräte-Check**: Status, Liste je Gerät mit Statuszeichen, Schalter „Anonyme Daten teilen“.
+5. **Geräte-Check**: Status-Kachel, je Gerät eine Zeile mit Status-Pille (✓ / ⚠ / ⓘ), beim Lernen ein Balken „3 von 15
+   Ladehüben“, Befunde mit Zeichen; ohne Teilen oder vor der ersten Prüfung der bisherige Satz. Schalter „Anonyme Daten teilen“.
 6. **Rückmeldung**: Text, Senden, Fehlerbericht, Anonyme Daten teilen.
+
+## Was wird Grafik statt Text
+
+Ergänzung des Nutzers (27.11.2026): aufgeräumt wie Plugwhen, mehr Grafiken als Texte und Listen; Text nur als kurze
+Beschriftung.
+
+| Bisher | Jetzt |
+|---|---|
+| Status-Kachel und Zeilen „Wirksame Grenze …“ oben | Aussage als Überschrift („Alles im Rahmen“), eine kleine Zeile, Grafik mit großer Zahl |
+| Balken „Prognose / Ziel“ mit Legende als Satz | Hauptzahl 30 px, Balken mit Zielmarke (Dreieck), Grenze gestrichelt, Ampel mit Zeichen |
+| Kacheln Spitze heute, Spitze im Monat, Eingriffe heute (zweimal) | drei Kennzahl-Kacheln in der Grafik der Viertelstunden |
+| Liste „Letzte Eingriffe“ (Text) | Zeitstrahl |
+| Legenden als lange Sätze unter jeder Grafik | Legende mit Formen in der Grafik, höchstens zwei Zeilen |
+| Wetterkorrektur als Textabsatz mit Zahlen | Balken bis 14 Tage, Kacheln Heizen / Kühlen / Güte |
+| Geräte-Check als Aufzählung | Zeile je Gerät mit Status-Pille und Lernbalken |
+| Wochenbericht als Text | drei Kacheln, Text klein darunter |
+| Monate, Tagesspitzen als Tabellen (früher) | Säulen mit Werten, Überschreitung rot mit ✕ |
+
+Text bleibt, wo er etwas erklärt, das keine Zahl ist: nächstes Risiko (ein Satz), Hinweis zur Grenze, Hinweis
+Benachrichtigungsdienst, Ladeplan, Quellen im Vergleich (Grafik plus Warnsätze), vorsorgliche Sperre (Entwurf),
+Erklärung des Tages, Rückmeldung.
 
 ## Was wegfällt
 
@@ -90,6 +114,10 @@ Reiter mit den Einstellungen oben.
 | Wochenprofil | `forecast_now` | `chart`, `chart_alt` |
 | Höchste Viertelstunde je Tag | `today_peak` | `chart`, `chart_alt` |
 | Monate | `month_peak` | `chart`, `chart_alt` |
+| Letzte Eingriffe | `interventions_today` | `chart`, `chart_alt` |
+| Wetterkorrektur | `forecast_now` | `weather_chart`, `weather_chart_alt` |
+| Geräte-Check | `device_check` | `chart`, `chart_alt` |
+| Wochenbericht | `weekly_report` | `chart`, `chart_alt` |
 
 Fehlen Daten, ist `chart` `None`: die Karte (`show_empty: false`) sagt „lernt noch“ oder bleibt weg. Ein Fehler beim
 Zeichnen lässt nur die Grafik weg, nie den Sensor. Die Grafik wird nur neu gezeichnet, wenn sich ihre Werte ändern.
@@ -102,4 +130,6 @@ Zeichnen lässt nur die Grafik weg, nie den Sensor. Die Grafik wird nur neu geze
   XML, `<title>` und Alternativtext, nichts ragt über den Rand.
 - `tests/test_dashboard.py` angepasst: Reiterpfade, alle Entitäten, alle Einstellkacheln, Jinja rendert gegen Beispielzustände
   (auch ohne Sensoren), Karten ohne Inhalt werden ausgeblendet, keine Tabelle, 0.16.0-Zeilen.
+- `tests/install/coord_dashboard_test.py` (Docker, mit den Koordinatortests): jeder Sensor liefert seine Grafik, ohne
+  Daten keine, nur neu gezeichnet bei neuen Zahlen, ein Fehler bricht den Sensor nicht, Grafiken werden nicht aufgezeichnet.
 - `tests/install/itest.py` (läuft später): erwartete Pfade neu, eine Karte mit `show_empty: false` darf leer rendern.

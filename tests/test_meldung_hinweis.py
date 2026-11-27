@@ -45,7 +45,7 @@ class NotifyHintTests(unittest.TestCase):
 
 class DashboardTests(unittest.TestCase):
     def _md(self, lang: str) -> str:
-        main = build_views(IDS, lang)[0]
+        main = [v for v in build_views(IDS, lang) if v["path"] == "waechter"][0]   # the settings tab
         return next(c["content"] for s in main["sections"] for c in s["cards"]
                     if c.get("type") == "markdown" and "notify_hint" in c.get("content", ""))
 

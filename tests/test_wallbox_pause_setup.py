@@ -139,7 +139,7 @@ class EngineDictTests(unittest.TestCase):
 
 class ShownTests(unittest.TestCase):
     def _md(self, lang):
-        main = build_views(IDS, lang)[0]
+        main = [v for v in build_views(IDS, lang) if v["path"] == "waechter"][0]   # the settings tab
         return next(c["content"] for s in main["sections"] for c in s["cards"]
                     if c.get("type") == "markdown" and "paused_by_guard" in c.get("content", ""))
 

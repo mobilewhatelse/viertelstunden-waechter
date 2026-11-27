@@ -1,4 +1,5 @@
-"""Tests for the generated dashboard (structure and template syntax, no Home Assistant needed)."""
+"""Tests for the generated dashboard (structure, template syntax and rendering against sample states, no Home Assistant
+needed). The graphics themselves are tested in test_dashboard_bilder.py."""
 
 from __future__ import annotations
 
@@ -20,12 +21,68 @@ def _cards(views):
             yield from s["cards"]
 
 
+def _view(views, path):
+    return next(v for v in views if v["path"] == path)
+
+
+def _markdowns(views):
+    """Every markdown card, also inside a conditional card."""
+    for c in _cards(views):
+        if c.get("type") == "markdown":
+            yield c
+        elif c.get("type") == "conditional" and c.get("card", {}).get("type") == "markdown":
+            yield c["card"]
+
+
+def _env():
+    try:
+        import jinja2
+    except ImportError:  # the templates are checked against Home Assistant in the installation test
+        raise unittest.SkipTest("jinja2 not installed")
+    return jinja2.Environment(undefined=jinja2.StrictUndefined)   # like the strict mode of Home Assistant
+
+
+SVG = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 40' width='400'><title>t</title></svg>"
+
+
+def _render(content, state="unavailable", attrs=None):
+    """Render one card with sample states: `attrs` per attribute name (the same for every entity)."""
+    from datetime import datetime, timezone
+
+    attrs = attrs or {}
+    env = _env()
+    env.filters["as_local"] = lambda d: d
+    env.globals.update(
+        # the next risk is a timestamp sensor: a timestamp or unknown, never another state
+        states=lambda e: (state if state in ("unknown", "unavailable") or "T" in state else "2026-11-27T17:00:00+00:00")
+        if e.endswith("next_risk") else state,
+        state_attr=lambda e, a: attrs.get(a), state_translated=lambda e: "Aktiv",
+        is_state=lambda e, s: state == s, now=lambda: datetime(2026, 11, 27, 12, 0, tzinfo=timezone.utc),
+        as_datetime=lambda v: datetime.fromisoformat(v))
+    return env.from_string(content).render()
+
+
 class DashboardTests(unittest.TestCase):
-    def test_three_views_in_both_languages(self):
-        for lang in ("de", "en", "de_AT"):
+    def test_three_tabs_in_the_order_today_week_settings_with_the_old_paths(self):
+        """Three tabs like Plugwhen; the paths of before stay so that links keep working (docs/MIGRATION_DASHBOARD.md)."""
+        for lang, titles in (("de", ["Heute", "Woche", "Einstellungen"]), ("en", ["Today", "Week", "Settings"]),
+                             ("de_AT", ["Heute", "Woche", "Einstellungen"])):
             views = build_views(IDS, lang)
-            self.assertEqual([v["path"] for v in views], ["waechter", "heute", "statistik"])
+            self.assertEqual([v["path"] for v in views], ["heute", "statistik", "waechter"])
+            self.assertEqual([v["title"] for v in views], titles)
+            for v in views:
+                self.assertEqual(v["type"], "sections")
+                self.assertLessEqual(v["max_columns"], 2)
+                self.assertTrue(v["icon"].startswith("mdi:"))
             json.dumps(views)  # must be serialisable for the storage
+
+    def test_few_cards_on_today(self):
+        """Today: at most five sections (with the Plugwhen card), each with few cards."""
+        for kwargs in ({}, {"plugwhen": False}, {"evcc": True, "precaution": True}):
+            today = build_views({**IDS, "grid_power_sensor": "sensor.grid"}, "de", **kwargs)[0]
+            self.assertLessEqual(len(today["sections"]), 5)
+            for s in today["sections"]:
+                self.assertLessEqual(len(s["cards"]), 6)
 
     def test_every_entity_is_used_and_nothing_else_is_referenced(self):
         """Every entity except the intermediate values left out on purpose (fewer cards, graphics first)."""
@@ -42,80 +99,127 @@ class DashboardTests(unittest.TestCase):
         used = set(re.findall(r"\b(?:sensor|number|select|switch)\.[a-z0-9_]+", text))
         self.assertLessEqual(used, set(IDS.values()))
 
-    def test_grid_import_now_right_below_the_status_in_both_views(self):
+    def test_grid_import_now_right_below_the_status(self):
         """Feedback 13.11.2026: the current grid import was missing. With the measured sensor it is a tile after the status."""
         for lang, name in (("de", "Netzbezug jetzt"), ("en", "Grid import now")):
             views = build_views({**IDS, "grid_power_sensor": "sensor.netz"}, lang)
-            for path in ("waechter", "heute"):
-                cards = [c for v in views if v["path"] == path for sec in v["sections"] for c in sec["cards"]]
-                ents = [c.get("entity") for c in cards]
-                self.assertIn("sensor.netz", ents, path)
-                i = ents.index("sensor.netz")
-                self.assertEqual(ents[i - 1], IDS["status"], path)
-                self.assertEqual(cards[i]["name"], name)
+            cards = [c for sec in _view(views, "heute")["sections"] for c in sec["cards"]]
+            ents = [c.get("entity") for c in cards]
+            i = ents.index("sensor.netz")
+            self.assertEqual(ents[i - 1], IDS["status"])
+            self.assertEqual(cards[i]["name"], name)
+            self.assertEqual(cards[i]["grid_options"], {"columns": 6})   # side by side with the status
         without = json.dumps(build_views(IDS, "de"))
         self.assertNotIn("Netzbezug jetzt", without)   # no sensor (only evcc): no empty tile
 
     def test_markdown_templates_parse(self):
-        try:
-            import jinja2
-        except ImportError:  # the templates are checked against Home Assistant after the update
-            self.skipTest("jinja2 not installed")
-        env = jinja2.Environment()
-        for card in _cards(build_views(IDS, "de")):
-            if card["type"] == "markdown":
+        env = _env()
+        for planners in (None, [{"name": "Car", "plan": "sensor.car_charge_plan", "ready": None}]):
+            for card in _markdowns(build_views({**IDS, "grid_power_sensor": "sensor.g"}, "de", planners, evcc=True,
+                                               plugwhen=False, precaution=True)):
                 env.parse(card["content"])
 
-    def test_charts_are_svg_images_without_unresolved_placeholders(self):
+    def test_graphics_come_from_the_sensors(self):
+        """Graphics instead of tables: every graphic is an attribute of a sensor (drawn in Python), the card only shows it."""
+        views = build_views(IDS, "de")
+        want = {"heute": ("forecast", "last_quarter", "forecast_peak", "interventions_today"),
+                "statistik": ("today_peak", "forecast_now", "month_peak", "weekly_report"),
+                "waechter": ("device_check",)}
+        for path, keys in want.items():
+            charts = [c["content"] for s in _view(views, path)["sections"] for c in s["cards"]
+                      if c.get("type") == "markdown" and "'chart')" in c["content"]]
+            for k in keys:
+                self.assertTrue([c for c in charts if f"state_attr('{IDS[k]}', 'chart')" in c], (path, k))
+        text = json.dumps(build_views(IDS, "de", evcc=True), ensure_ascii=False)
+        self.assertIn("'weather_chart'", text)
+        self.assertNotIn("|---", text)                     # no markdown table any more
+        self.assertNotIn("viewBox='0 0 720", text)         # the old 720 px template graphics are gone
+        self.assertNotIn("```", text)                      # no block-character graphics either
+
+    def test_cards_without_content_are_hidden_or_say_still_learning(self):
+        views = build_views(IDS, "de")
+        charts = [c for c in _cards(views) if c.get("type") == "markdown" and "'chart')" in c["content"]
+                  and "device_check" not in c["content"] and "weekly_report" not in c["content"]]
+        self.assertGreaterEqual(len(charts), 7)
+        for c in charts:
+            self.assertIs(c["show_empty"], False)
+            self.assertEqual(_render(c["content"], "unavailable").strip(), "", c["content"][:80])   # sensor away: nothing
+            out = _render(c["content"], "3.2")                                                       # no graphic yet
+            self.assertNotIn("None", out)
+            self.assertNotIn("data:image", out)
+            out = _render(c["content"], "3.2", {"chart": SVG, "chart_alt": "Zahlen [1]"})
+            self.assertIn("![Zahlen (1)](data:image/svg+xml;utf8,%3Csvg", out)
+        learning = [c for c in charts if "<small>" in c["content"]]
+        self.assertGreaterEqual(len(learning), 5)
+        for c in learning:
+            self.assertRegex(_render(c["content"], "3.2"), "Lernt noch|lernt noch|noch keine Eingriffe")
+
+    def test_forecast_cards_only_with_the_load_forecast(self):
+        views = build_views(IDS, "de")
+        for c in _cards(views):
+            if "forecast_peak', 'chart'" in json.dumps(c) or "forecast_now', 'chart')" in json.dumps(c):
+                self.assertEqual(c["visibility"], [{"condition": "state", "entity": IDS["forecast_enabled"], "state": "on"}])
+        costs = [c for c in _cards(views) if c.get("entity") in (IDS["cost_month"], IDS["savings_month"], IDS["savings_year"])]
+        self.assertEqual(len(costs), 3)
+        for c in costs:
+            self.assertEqual(c["visibility"][0]["entity"], IDS["costs_enabled"])
+
+    def test_every_card_renders_with_and_without_sensors(self):
+        """Strict mode, like the installation test: no error, no 'None', with an empty and with a filled installation."""
+        full = {"chart": SVG, "chart_alt": "a", "weather_chart": SVG, "weather_chart_alt": "w", "effective_limit_kw": 9.7,
+                "limit_note": "Wirksam 9,7 kW", "notify_hint": "kein Dienst", "paused_by_guard": ["eGolf"],
+                "interventions": ["Wallbox"], "text": "Woche\nZeile", "checked_at": "2026-11-27T08:05", "devices": [],
+                "protocol_days": 3, "until": "2026-11-27T19:00:00+00:00", "high_kw": 11.0, "weather": {}, "today": [],
+                "precaution": [], "windows": [], "configuration": None}
+        views = build_views({**IDS, "grid_power_sensor": "sensor.g"}, "de", evcc=False, plugwhen=False, precaution=True)
+        for card in _markdowns(views):
+            for state, attrs in (("unavailable", {}), ("unknown", {}), ("intervening", full), ("2026-11-27T17:00:00+00:00", full)):
+                try:
+                    out = _render(card["content"], state, attrs)
+                except Exception as err:  # noqa: BLE001
+                    self.fail(f"{card['content'][:80]!r} with {state}: {err}")
+                self.assertNotIn("None", out, card["content"][:80])
+
+    def test_now_says_what_is_going_on(self):
+        card = next(c for c in _markdowns(build_views(IDS, "de")) if "'hl" not in c["content"] and "## {{ hl[st] }}" in c["content"])
+        out = _render(card["content"], "intervening", {"interventions": ["Wallbox"], "effective_limit_kw": 9.7,
+                                                       "paused_by_guard": ["eGolf"]})
+        self.assertIn("## Der Wächter greift ein", out)
+        self.assertIn("Wallbox", out)
+        self.assertIn("Wirksame Grenze 9.7 kW", out)
+        self.assertIn("vom Wächter pausiert", out)
+        self.assertIn("## Alles im Rahmen", _render(card["content"], "ready", {}))
+        self.assertIn("lädt noch", _render(card["content"], "unavailable", {}))
+
+    def test_no_font_below_13_px_in_the_template_graphic(self):
+        import re
+
+        text = json.dumps(build_views({**IDS, "grid_power_sensor": "sensor.g"}, "de", evcc=True), ensure_ascii=False)
+        sizes = [float(x) for x in re.findall(r"font-size='([0-9.]+)'", text)]
+        self.assertTrue(sizes)
+        self.assertGreaterEqual(min(sizes), 13)
+        self.assertIn("viewBox='0 0 400 84' width='400'", text)
+
+    def test_sources_graphic_without_unresolved_placeholders(self):
         import re
 
         import dashboard_charts as charts
 
-        cards = [
-            charts.forecast(IDS, "Target", "legend", "none"),
-            charts.profile(IDS, "Mo,Tu,We,Th,Fr,Sa,Su", "Typical|Highest|Hour", "legend", "none"),
-            charts.daily(IDS, "Limit", "legend", "none"),
-            charts.months(IDS, "Limit", "legend", "none"),
-            charts.now_bar(IDS, "Forecast / target", "legend"),
-            charts.today_quarters(IDS, "Limit", "legend", "none"),
-        ]
-        for content in cards:
-            self.assertIn("data:image/svg+xml", content)
-            self.assertIsNone(re.search(r"@[A-Z0-9]+@", content), content[:200])
-        try:
-            import jinja2
-        except ImportError:
-            return
-        env = jinja2.Environment()
-        for content in cards:
-            env.parse(content)
-
-    def test_statistics_view_contains_the_charts(self):
-        for lang in ("de", "en"):
-            views = {v["path"]: v for v in build_views(IDS, lang)}
-            self.assertEqual(json.dumps(views["statistik"]).count("data:image/svg+xml"), 4)
-            # the compact view for the phone: status, forecast bar and the quarter hours of today
-            heute = json.dumps(views["heute"])
-            self.assertEqual(heute.count("data:image/svg+xml"), 2)
-            self.assertEqual(views["heute"]["max_columns"], 1)
-            for key in ("status", "mode", "today_peak", "month_peak", "interventions_today", "last_quarter", "ai_explanation"):
-                self.assertIn(IDS[key], heute, key)
+        content = charts.sources({**IDS, "grid_power_sensor": "sensor.g"}, "T", "Own", "evcc", "counts", "reserve", "d", "t", "x")
+        self.assertIn("data:image/svg+xml", content)
+        self.assertIsNone(re.search(r"@[A-Z0-9]+@", content), content[:200])
+        _env().parse(content)
 
     def test_with_a_car_planner_its_plan_is_shown_and_the_own_plan_steps_back(self):
         planners = [{"name": "Car", "plan": "sensor.car_charge_plan", "ready": "sensor.car_ready"}]
         for lang in ("de", "en"):
-            views = {v["path"]: v for v in build_views(IDS, lang, planners)}
-            stats = json.dumps(views["statistik"], ensure_ascii=False)
-            self.assertIn("sensor.car_charge_plan", stats)
-            self.assertNotIn("sensor.car_ready", stats)                         # readiness is on the planner's own dashboard
-            self.assertNotIn(f'"entity": "{IDS["charge_plan"]}"', stats)       # the own plan tile is gone
-            self.assertNotIn(IDS["charge_plan_enabled"], stats)                 # no own plan, no own plan switches: either the planner or the guard
-            self.assertNotIn(IDS["charge_plan_execute"], stats)
-        try:
-            import jinja2
-        except ImportError:
-            return
-        env = jinja2.Environment()
+            settings = json.dumps(_view(build_views(IDS, lang, planners), "waechter"), ensure_ascii=False)
+            self.assertIn("sensor.car_charge_plan", settings)
+            self.assertNotIn("sensor.car_ready", settings)                         # readiness is on the planner's own dashboard
+            self.assertNotIn(f'"entity": "{IDS["charge_plan"]}"', settings)       # the own plan tile is gone
+            self.assertNotIn(IDS["charge_plan_enabled"], settings)                 # either the planner or the guard
+            self.assertNotIn(IDS["charge_plan_execute"], settings)
+        env = _env()
         for card in _cards(build_views(IDS, "de", planners + [{"name": "Two", "plan": "sensor.two_plan", "ready": None}])):
             if card["type"] == "markdown":
                 env.parse(card["content"])
@@ -126,12 +230,14 @@ class DashboardTests(unittest.TestCase):
 
     def test_settings_are_full_width_tiles_so_the_names_are_not_cut_off(self):
         """Field 17.11.2026 (phone): in entities rows the names were cut off ('Leistungspreis bis z…'). Now one full-width tile per
-        setting with a short name; numbers with +/-, selections with their options, switches toggle on a tap."""
+        setting with a short name; numbers with +/-, selections with their options, switches toggle on a tap. All settings
+        stay, now in the tab Settings."""
         keys = ("mode", "strategy", "limit", "margin", "paid_peak", "notify_intervention", "costs_enabled", "forecast_enabled",
                 "predictive", "battery_reserve", "ai_explainer", "prewarn", "forecast_smooth", "weekly_report_enabled", "price_low", "price_high",
                 "price_threshold", "weather_enabled", "share_usage", "charge_plan_enabled", "charge_plan_execute")
         for lang in ("de", "en"):
-            cards = list(_cards(build_views(IDS, lang)))
+            views = build_views(IDS, lang)
+            cards = list(_cards([_view(views, "waechter")]))
             for k in keys:
                 tiles = [c for c in cards if c.get("type") == "tile" and c.get("entity") == IDS[k]]
                 self.assertTrue(tiles, k)
@@ -145,10 +251,26 @@ class DashboardTests(unittest.TestCase):
                         self.assertEqual(t["features"][0]["type"], "select-options", k)
                     else:
                         self.assertEqual(t["tap_action"], {"action": "toggle"}, k)
+            # no setting in the other tabs: today and week only show
+            for path in ("heute", "statistik"):
+                for c in _cards([_view(views, path)]):
+                    self.assertNotEqual(c.get("grid_options"), {"columns": "full"}, (path, c.get("entity")))
             # the feedback card keeps its short list (text field, send buttons, sharing): a text field needs an entities row
             self.assertFalse([c for c in cards if c.get("type") == "entities"
                               and not any(e.get("entity", "").startswith("text.") for e in c.get("entities", []))
                               and any(e.get("entity") in [IDS[k] for k in keys] for e in c.get("entities", []))])
+
+    def test_the_0_16_lines_stay(self):
+        """0.16.0: the effective limit with its reason, the hint 'no notify service' right below that switch, the paused wallbox."""
+        settings = _view(build_views(IDS, "de"), "waechter")
+        cards = [c for s in settings["sections"] for c in s["cards"]]
+        i = next(n for n, c in enumerate(cards) if c.get("entity") == IDS["notify_intervention"])
+        self.assertIn("notify_hint", cards[i + 1]["content"])
+        for word in ("effective_limit_kw", "limit_note", "paused_by_guard"):
+            self.assertIn(word, cards[i + 1]["content"])
+        today = json.dumps(_view(build_views(IDS, "de"), "heute"), ensure_ascii=False)
+        self.assertIn("effective_limit_kw", today)
+        self.assertIn("paused_by_guard", today)
 
     def test_titled_entities_cards_have_no_header_toggle(self):
         """The header toggle of an entities card flips all its switches at once (it could switch on "carry out the plan")."""
@@ -156,9 +278,16 @@ class DashboardTests(unittest.TestCase):
             for card in _cards(build_views(IDS, "en", planners)):
                 if card["type"] == "entities" and card.get("title"):
                     self.assertIs(card.get("show_header_toggle"), False, card["title"])
+
     def test_german_text_in_german_installations(self):
-        self.assertEqual(build_views(IDS, "de")[0]["title"], "Wächter")
-        self.assertEqual(build_views(IDS, "en")[0]["title"], "Guard")
+        self.assertEqual(build_views(IDS, "de")[0]["title"], "Heute")
+        self.assertEqual(build_views(IDS, "en")[0]["title"], "Today")
+
+    def test_marketplace_never_the_other_word(self):
+        for lang in ("de", "en"):
+            text = json.dumps(build_views(IDS, lang, plugwhen=False), ensure_ascii=False)
+            self.assertIn("Marketplace", text)
+            self.assertNotIn("HACS", text)
 
 
 class MissingSensorTests(unittest.TestCase):
@@ -227,10 +356,11 @@ class PlugwhenHintTests(unittest.TestCase):
             for lang in ("de", "en"):
                 self.assertNotIn("Plugwhen", json.dumps(build_views(IDS, lang, **kwargs), ensure_ascii=False).replace("Plugwhen)", ""))
 
-    def test_the_card_sits_above_the_feedback(self):
-        sections = build_views(IDS, "de", plugwhen=False)[0]["sections"]
-        heads = [s["cards"][0].get("heading") for s in sections]
-        self.assertEqual(heads[-2:], ["Passt dazu: Plugwhen", "Rückmeldung"])
+    def test_the_card_sits_at_the_end_of_today_and_the_feedback_at_the_end_of_the_settings(self):
+        """Like Plugwhen: 'Goes well with' at the end of the first tab, the feedback at the end of the settings."""
+        views = build_views(IDS, "de", plugwhen=False)
+        self.assertEqual(views[0]["sections"][-1]["cards"][0].get("heading"), "Passt dazu: Plugwhen")
+        self.assertEqual(_view(views, "waechter")["sections"][-1]["cards"][0].get("heading"), "Rückmeldung")
 
 
 class CheckLearningTests(unittest.TestCase):
