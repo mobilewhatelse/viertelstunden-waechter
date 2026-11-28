@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta
 
 import sim  # noqa: F401  (puts the integration folder on sys.path)
 import dashboard_bilder as bilder
+import messages
 import ui_bausteine as ui
 from test_ui_bausteine import check_image
 
@@ -51,8 +52,10 @@ def months():
              "cost": None, "saving": None} for m in range(1, 12)]
 
 
-LOG = ["18:15:02  Wallbox Garage 16 → 10 A, Prognose 10,4 kW über dem Ziel 9,5 kW und noch ein langer Rest",
-       "17:00:10  beobachtet Poolpumpe aus", "16:45:00  Poolpumpe wieder an"]
+# in the real format of the log (coordinator.log_lines through messages.log_line): an observed line carries "(beobachtet)"
+LOG = [messages.log_line("18:15:02", "Wallbox Garage 16 → 10 A, Prognose 10,4 kW über dem Ziel 9,5 kW und noch ein langer Rest",
+                         False, "de"),
+       messages.log_line("17:00:10", "Poolpumpe aus", True, "de"), messages.log_line("16:45:00", "Poolpumpe wieder an", False, "de")]
 WEATHER = {"configured": True, "enabled": True, "active": True, "days": 20, "temperature_now": -3.4, "forecast_hours": 48,
            "heat_kw_per_k": 0.21, "cool_kw_per_k": 0.0, "r2": 0.61}
 DEVICES = [
@@ -223,6 +226,26 @@ class TextToGraphicTests(unittest.TestCase):
         self.assertIn("stroke-dasharray='3 2'", svg)        # the observed one: dashed mark
         self.assertIn("beobachtet", svg)
         self.assertIn("noch ein langer Rest", alt)           # whole in the alt text
+
+    def test_observed_lines_of_the_real_log_are_marked_observed(self):
+        """Review 28.11.2026: the log writes '(beobachtet)' / '(observed)' with brackets; such a line was shown as 'geschaltet'."""
+        for lang in ("de", "en"):
+            word = messages.MESSAGES[lang]["observed"]
+            line = f"17:00:10  {word} Poolpumpe aus"          # exactly as coordinator.log_lines writes it
+            self.assertEqual(line, messages.log_line("17:00:10", "Poolpumpe aus", True, lang))
+            svg, alt = bilder.eingriffe([line], lang)
+            self.assertIn(">" + bilder.T[lang]["iv_obs"] + "<", svg, lang)
+            self.assertNotIn(">" + bilder.T[lang]["iv_real"] + "<", svg, lang)
+            self.assertIn("stroke-dasharray='3 2'", svg, lang)
+            self.assertNotIn(word, svg.split("</title>", 1)[1], lang)   # the mark replaces the bracket word
+            self.assertIn("17:00 Poolpumpe aus", alt, lang)
+        # the shadow mark handed through (stamp, text, shadow) counts too, whatever the language of the line
+        svg, _ = bilder.eingriffe([("17:00:10", "Poolpumpe aus", True), ("16:45:00", "Poolpumpe an", False)], "de")
+        self.assertEqual(svg.count(">beobachtet<"), 1)
+        self.assertEqual(svg.count(">geschaltet<"), 1)
+        # a line written in the other language is still recognised
+        svg, _ = bilder.eingriffe([messages.log_line("17:00:10", "pool pump off", True, "en")], "de")
+        self.assertIn(">beobachtet<", svg)
 
     def test_weather_learning_and_working(self):
         svg, alt = bilder.wetter({"configured": True, "enabled": True, "active": False, "days": 5}, "de")

@@ -239,6 +239,15 @@ class Messages:
         return MESSAGES[self.lang][key].format(**values)
 
 
+def log_line(stamp: str, text: str, shadow: bool, lang: str | None) -> str:
+    """One line of the log for the entities: 'HH:MM:SS  text', an observed one with the word for observed in front."""
+    return f"{stamp}  {MESSAGES[language(lang)]['observed'] + ' ' if shadow else ''}{text}"
+
+
+# what an observed line starts with, in every language (a line keeps the language it was written in)
+OBSERVED_PREFIXES = tuple(MESSAGES[k]["observed"] + " " for k in MESSAGES)
+
+
 def _kw(lang: str, v: float) -> str:
     s = f"{v:.1f}"
     return s.replace(".", ",") if lang == "de" else s

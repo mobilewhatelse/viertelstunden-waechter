@@ -10,7 +10,7 @@ it returns `(None, None)`: the card then says "still learning" or stays away. Di
 * `tagesspitzen`: the highest quarter hour per day of the last six weeks.
 * `profil`: the usual week as two heat maps (typical, highest values).
 * `monate`: the peak per month, the estimate without the guard as an outline.
-* `eingriffe`: the latest interventions of today as a timeline (an observed one with a dashed mark).
+* `eingriffe`: the latest interventions of today as a timeline (an observed one with a dashed mark, from the `shadow` mark).
 * `wetter`: the weather correction: learned days as a bar to 14, the learned slopes as tiles.
 * `geraete`: the device check, one row per device with its status sign and what is still learned as a bar.
 * `wochenbericht`: the last weekly report as tiles (peak, days above the limit, interventions).
@@ -23,8 +23,10 @@ from typing import Any
 
 try:  # inside Home Assistant the module lives in a package, the tests import it flat
     from . import ui_bausteine as ui
+    from .messages import OBSERVED_PREFIXES
 except ImportError:  # pragma: no cover
     import ui_bausteine as ui
+    from messages import OBSERVED_PREFIXES
 
 W = ui.BREITE
 L = 30                     # room for the values on the left
@@ -494,18 +496,24 @@ def _split(text: str, size: float, room: float) -> tuple[str, str]:
 
 
 def eingriffe(lines: Any, lang: str | None, n: int = 6) -> tuple[str | None, str | None]:
-    """The latest lines of today's log ('HH:MM:SS  text'; an observed one starts with the word for observed) as a timeline."""
+    """The latest entries of today's log as a timeline. An entry is `(stamp, text, shadow)` (the sensor hands the `shadow`
+    mark of the log through) or a line as coordinator.log_lines writes it ('HH:MM:SS  text', an observed one with
+    '(beobachtet) ' / '(observed) ' in front, see messages.log_line)."""
     t = _t(lang)
-    obs_words = ("beobachtet", "observed")
     stages = []
     for line in (lines or [])[:n]:
-        stamp, _, text = str(line or "").partition("  ")
+        if isinstance(line, (tuple, list)) and len(line) == 3:
+            stamp, text, observed = str(line[0] or ""), str(line[1] or ""), bool(line[2])
+        else:
+            stamp, _, text = str(line or "").partition("  ")
+            observed = False
         if not text.strip() or len(stamp) < 5:
             continue
         text = text.strip()
-        observed = any(text.startswith(w + " ") for w in obs_words)
-        if observed:
-            text = text.split(" ", 1)[1]
+        for p in OBSERVED_PREFIXES:
+            if text.startswith(p):
+                observed, text = True, text[len(p):].strip()
+                break
         title, rest = _split(text, ui.S_TEXT + 1, ui.BREITE - 4 - 136 - 6)
         stages.append({"main": stamp[:5], "sub": t["iv_obs"] if observed else t["iv_real"], "title": title, "line": rest,
                        "colour": ui.TEXT_LEISE if observed else ui.AKZENT, "filled": not observed, "dashed": observed,

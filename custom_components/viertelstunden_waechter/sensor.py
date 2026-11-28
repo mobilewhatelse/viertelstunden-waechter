@@ -481,4 +481,4 @@ class InterventionsTodaySensor(ChartMixin, WaechterEntity, SensorEntity):
         days = [{"date": d, "real": int(w.counts[d].get("real", 0)), "observed": int(w.counts[d].get("shadow", 0))}
                 for d in sorted(w.counts, reverse=True)[:14]]
         return {"observed": int(day.get("shadow", 0)), "days": days,
-                **self._chart("interventions", bilder.eingriffe, w.log_lines(6, today_only=True), self._lang)}
+                **self._chart("interventions", bilder.eingriffe, w.log_entries(6, today_only=True), self._lang)}

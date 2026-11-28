@@ -34,7 +34,7 @@ from . import protokoll as pr
 from .evcc import (SOURCES_DIFFER_AFTER_S, EvccClient, GridDiffer, choose_grid, parse_grid_kw, parse_loadpoint, target_ceiling,
                    virtual_current)
 from .explain import build_instructions, extract_text, plain_summary
-from .messages import Messages, limit_note, notify_hint, notify_targets
+from .messages import Messages, limit_note, log_line, notify_hint, notify_targets
 from .export import days_csv, quarters_csv
 from .forecast import (
     MAX_PLAUSIBLE_KW, UNPLUGGED_HOUSE_ONLY_QUARTERS, LoadModel, WeatherCurve, add_running_charge, apply_car_plan, combine, quiet_until, running_charge_hours, splice, wallbox_total_w, fit_curve, parse_plan_windows, hourly, reserve_kw, reserve_window, risk_windows, weekly_profile, frozen_value, is_freeze, recharge_due,
@@ -2320,18 +2320,22 @@ class Waechter:
 
     # ---------- for the entities ----------
 
-    def log_lines(self, limit: int = 10, today_only: bool = False) -> list[str]:
+    def log_entries(self, limit: int = 10, today_only: bool = False) -> list[tuple[str, str, bool]]:
+        """The latest entries of the log as (stamp, text, observed): the dashboard graphic takes the `shadow` mark from here."""
         today = dt_util.now().strftime("%Y-%m-%d")
-        lines = []
+        out = []
         for x in self.log:
             if today_only and not x["t"].startswith(today):
                 continue
             t = dt_util.parse_datetime(x["t"])
             stamp = t.strftime("%H:%M:%S" if today_only else "%d.%m. %H:%M:%S") if t else x["t"]
-            lines.append(f"{stamp}  {self.t('observed') + ' ' if x.get('shadow') else ''}{x['text']}")
-            if len(lines) >= limit:
+            out.append((stamp, x["text"], bool(x.get("shadow"))))
+            if len(out) >= limit:
                 break
-        return lines
+        return out
+
+    def log_lines(self, limit: int = 10, today_only: bool = False) -> list[str]:
+        return [log_line(stamp, text, shadow, self.t.lang) for stamp, text, shadow in self.log_entries(limit, today_only)]
 
     def configuration(self) -> dict[str, Any]:
         """What is configured, for the status attribute, the dashboard and diagnostics."""
