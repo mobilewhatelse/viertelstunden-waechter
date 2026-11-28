@@ -705,9 +705,12 @@ only ever a suggestion.
 
 - **Advice** as tiles: ➜ *Suggestion* (something you can set) or ⓘ *Finding* (for information), with value, reason and number of
   days. Without advice yet the card says why (which data is still missing).
-- **Peak clock**: a 24-hour circle; each circle is one of your highest days, the direction shows the time of the peak, farther
-  out means higher. Filled = in the window that holds 60 % or more (⚠). Below that the clock still names the most frequent
-  6-hour window ("Most often between …, no clear cluster yet"), as a finding without advice.
+- **Peak clock**: a 24-hour circle (0 at the top), the ring coloured by time of day: *Night* 22-6, *Morning* 6-12, *Day* 12-18,
+  *Evening* 18-22. Each circle is one of your highest days, the direction shows the time of the peak; the higher the peak, the
+  redder, bigger and farther out. The most frequent 6-hour window is an arc in the accent colour, the middle names it with the
+  number of days in it. With 60 % or more in it (a clear cluster) the arc is strong, its days have a thick rim and the line
+  below starts with ➜. Below that the arc stays pale and the clock says "Most often between …, no clear cluster yet", as a
+  finding without advice.
 - **Test a limit**: choose a trial limit with *Test a limit (advisor)*. The graphic shows the daily peaks of the last 56 days
   (✕ = above the trial limit), the trial limit as a solid and your real limit as a dashed line, and the demand charge. It is
   worked out **with your past peaks, without working out the effect of the guard again**. The real limit stays as it is; after a

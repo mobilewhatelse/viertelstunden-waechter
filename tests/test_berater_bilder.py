@@ -4,6 +4,7 @@ allein (Zeichen oder Beschriftung dazu); ohne Daten keine Grafik oder ein Satz, 
 
 from __future__ import annotations
 
+import math
 import re
 import unittest
 from datetime import datetime, timedelta
@@ -23,6 +24,31 @@ def result(lang="de", **kw):
     return b.berater(peaks(56), episodes_log(6), {}, DEVICES, HEUTE, **args)
 
 
+def no_cluster():
+    """28 days spread over the whole day: no clear cluster (below 60 %), only the most frequent window."""
+    p = {(HEUTE - timedelta(days=i)).isoformat(): {"kw": 10.0 + i * 0.1, "at": f"{(i * 5) % 24:02d}:00"} for i in range(28)}
+    return b.zeit_muster(p, HEUTE)
+
+
+def texts(svg):
+    """(x, y, size, fill, text) of every <text> of an image."""
+    out = []
+    for attrs, s in re.findall(r"<text ([^>]*)>([^<]*)</text>", svg):
+        a = dict(re.findall(r"([\w-]+)='([^']*)'", attrs))
+        out.append((float(a["x"]), float(a["y"]), float(a.get("font-size", ui.MIN_SCHRIFT)), a.get("fill"), s))
+    return out
+
+
+def dots(svg):
+    """The circles of the days (inside the ring, not those of the legend): (fill, r, stroke-width, cx, cy)."""
+    out = []
+    for c in re.findall(r"<circle [^>]*/>", svg):
+        a = dict(re.findall(r"([\w-]+)='([^']*)'", c))
+        if a.get("fill") in bilder.UHR_HOEHE and math.dist((float(a["cx"]), float(a["cy"])), (bilder.UHR_CX, bilder.UHR_CY)) < bilder.UHR_R:
+            out.append((a["fill"], float(a["r"]), float(a.get("stroke-width", 0)), float(a["cx"]), float(a["cy"])))
+    return out
+
+
 class UhrTests(unittest.TestCase):
     def test_clock_with_the_window(self):
         for lang, words in (("de", ("Spitzen-Uhr", "zwischen 02:45 und 06:00", "14 von 14")),
@@ -31,35 +57,119 @@ class UhrTests(unittest.TestCase):
             check_image(self, svg)
             for w in words:
                 self.assertIn(w, alt, lang)
-            self.assertIn(ui.STATUS_ZEICHEN[ui.WARNUNG], svg)          # the critical time has a sign, not only a colour
+            self.assertIn("➜", svg)                                     # the clear cluster has a sign, not only a colour
             for h in (">0<", ">6<", ">12<", ">18<"):
                 self.assertIn(h, svg)
-            self.assertEqual(svg.count("<circle") >= 14, True)
+            self.assertEqual(len(dots(svg)), 14)
 
-    def test_without_cluster_the_points_are_rings_and_no_sign(self):
-        p = {(HEUTE - timedelta(days=i)).isoformat(): {"kw": 10.0 + i * 0.1, "at": f"{(i * 5) % 24:02d}:00"} for i in range(28)}
-        svg, alt = bilder.spitzen_uhr(b.zeit_muster(p, HEUTE), "de")
+    def test_without_cluster_no_sign(self):
+        svg, alt = bilder.spitzen_uhr(no_cluster(), "de")
         check_image(self, svg)
+        self.assertNotIn("➜", svg)
         self.assertNotIn(ui.STATUS_ZEICHEN[ui.WARNUNG], svg)
         self.assertIn("keine klare Häufung", alt)
 
-    def test_clock_explains_itself(self):
-        """Rückmeldung 28.11.2026: die Spitzen-Uhr war nicht verständlich."""
-        for lang, words, gone in (("de", ("Jeder Kreis ist einer deiner 14 höchsten Tage.",
-                                          "Die Richtung zeigt die Uhrzeit der Spitze, weiter außen heißt höher.",
-                                          "Spitze (je Tag)", "im Fenster"), "außerhalb"),
-                                  ("en", ("Each circle is one of your 14 highest days.",
-                                          "The direction shows the time of the peak, farther out means higher.",
-                                          "peak (per day)", "in the window"), "outside")):
+    def test_clock_explains_itself_in_three_short_lines(self):
+        """Rückmeldung 28.11.2026: die Spitzen-Uhr war nicht verständlich (zweimal). Statt eines langen Satzes drei kurze Zeilen."""
+        for lang, lines, gone in (("de", ("Kreis = einer deiner 14 höchsten Tage", "Richtung = Uhrzeit der Spitze (0 Uhr oben)",
+                                          "Farbe und Abstand = Höhe der Spitze"), "Jeder Kreis ist"),
+                                  ("en", ("Circle = one of your 14 highest days", "Direction = time of the peak (0 at the top)",
+                                          "Colour and distance = height of the peak"), "Each circle is")):
             svg, alt = bilder.spitzen_uhr(result(lang)["pattern"], lang)
             check_image(self, svg)
-            plain = " ".join(re.findall(r">([^<]+)</text>", svg))
-            for w in words[2:]:
-                self.assertIn(w, plain, lang)
-            self.assertNotIn(gone, plain)
-            self.assertIn(words[0], alt, lang)
-            self.assertIn(words[1], alt, lang)
-            self.assertIn(words[0].split()[0], plain)               # the sentence is on the image too (wrapped)
+            plain = [s for _, _, _, _, s in texts(svg)]
+            for ln in lines:
+                self.assertIn(ln, plain, lang)                          # each one a line of its own, never cut
+                self.assertIn(ln, alt, lang)
+            self.assertNotIn(gone, " ".join(plain))
+            ys = [y for _, y, _, _, s in texts(svg) if s in lines]
+            self.assertEqual(ys, sorted(ys))
+
+    def test_day_parts_on_the_ring(self):
+        """Rückmeldung 28.11.2026 „mehr Farbe“: Nacht, Morgen, Tag und Abend farbig auf dem Ring und beschriftet."""
+        for lang, names in (("de", ("Nacht", "Morgen", "Tag", "Abend")), ("en", ("Night", "Morning", "Day", "Evening"))):
+            svg, _ = bilder.spitzen_uhr(result(lang)["pattern"], lang)
+            plain = {s: size for _, _, size, _, s in texts(svg)}
+            for name in names:
+                self.assertIn(name, plain, lang)
+                self.assertGreaterEqual(plain[name], ui.MIN_SCHRIFT)
+            for _, von, bis, farbe in bilder.TAGESZEITEN:
+                self.assertIn(f"stroke='{farbe}'", svg)
+            self.assertEqual([(v, b2) for _, v, b2, _ in bilder.TAGESZEITEN], [(22, 6), (6, 12), (12, 18), (18, 22)])
+            self.assertEqual(len({f for *_, f in bilder.TAGESZEITEN}), 4)
+
+    def test_dots_coloured_and_sized_by_height(self):
+        """Niedrig gelb, hoch rot (Statusfarben), dazu größer: die Farbe trägt nie allein; weiter außen = höher bleibt."""
+        self.assertEqual(bilder.UHR_HOEHE[0], ui.WARNUNG)
+        self.assertEqual(bilder.UHR_HOEHE[-1], ui.FEHLER)
+        for m in (result("de")["pattern"], no_cluster()):
+            svg, _ = bilder.spitzen_uhr(m, "de")
+            d = dots(svg)
+            self.assertEqual(len(d), len(m["top"]))
+            stufe = {f: bilder.UHR_HOEHE.index(f) for f in bilder.UHR_HOEHE}
+            for f1, r1, _, x1, y1 in d:
+                for f2, r2, _, x2, y2 in d:
+                    if stufe[f1] < stufe[f2]:
+                        self.assertLess(r1, r2)                                  # redder = bigger
+                        self.assertLessEqual(math.dist((x1, y1), (bilder.UHR_CX, bilder.UHR_CY)),
+                                             math.dist((x2, y2), (bilder.UHR_CX, bilder.UHR_CY)) + 0.2)  # and farther out
+            self.assertIn(ui.FEHLER, {f for f, *_ in d})                       # the highest day is red
+        for lang, word in (("de", "höhere Spitze = röter, weiter außen"), ("en", "higher peak = redder, further out")):
+            svg, _ = bilder.spitzen_uhr(result(lang)["pattern"], lang)
+            self.assertIn(word, [s for *_, s in texts(svg)])
+
+    def test_window_as_an_arc_in_the_accent(self):
+        arc = r"<path d='M[^']*A[^']*' fill='none' stroke='" + re.escape(ui.AKZENT) + r"'([^>]*)/>"
+        for lang, mid in (("de", ("02:45–06:00", "14 von 14 Tagen")), ("en", ("02:45–06:00", "14 of 14 days"))):
+            svg, _ = bilder.spitzen_uhr(result(lang)["pattern"], lang)
+            m = re.search(arc, svg)
+            self.assertIsNotNone(m, lang)
+            self.assertNotIn("opacity", m.group(1))                           # a clear cluster: the arc in full colour
+            centre = [(s, size) for x, y, size, _, s in texts(svg)
+                      if math.dist((x, y), (bilder.UHR_CX, bilder.UHR_CY)) < 30]
+            self.assertEqual([s for s, _ in centre], list(mid), lang)         # two lines in the middle
+            self.assertTrue(all(size >= ui.MIN_SCHRIFT for _, size in centre))
+            inside = [sw for f, r, sw, *_ in dots(svg) if sw >= 2.5]
+            self.assertEqual(len(inside), 14)                                 # the days in the window: a thick rim
+            self.assertIn("➜", [s for *_, s in texts(svg) if "02:45" in s and "06:00" in s][-1])
+        m = no_cluster()
+        best = m["best"]
+        svg, _ = bilder.spitzen_uhr(m, "de")
+        a = re.search(arc, svg)
+        self.assertIsNotNone(a)
+        self.assertIn("stroke-opacity", a.group(1))                            # no clear cluster: neutral, but visible
+        centre = [s for x, y, _, _, s in texts(svg) if math.dist((x, y), (bilder.UHR_CX, bilder.UHR_CY)) < 30]
+        self.assertEqual(centre, [f"{best['start']}–{best['end']}", f"{best['n']} von {best['of']} Tagen"])
+        self.assertEqual([d for d in dots(svg) if d[2] >= 2.5], [])             # no window rim without a cluster
+
+    def test_no_text_on_the_coloured_ring(self):
+        """Die Ringfarben dürfen die Schrift nicht verschlucken: kein Text auf dem Ring."""
+        for m in (result("de")["pattern"], result("en")["pattern"], no_cluster()):
+            for lang in ("de", "en"):
+                svg, _ = bilder.spitzen_uhr(m, lang)
+                for x, y, size, _, s in texts(svg):
+                    for yy in (y, y - size * 0.7):                             # the baseline and the top of the letters
+                        dist = math.dist((x, yy), (bilder.UHR_CX, bilder.UHR_CY))
+                        self.assertFalse(bilder.UHR_R - 9 < dist < bilder.UHR_R + 9, (lang, s, x, y))
+
+    def test_texts_read_in_every_scheme(self):
+        from test_farbschema import KARTE, kontrast
+        for name, karte in KARTE.items():
+            with ui.im_farbschema(name):
+                for m in (result("de")["pattern"], no_cluster()):
+                    svg, _ = bilder.spitzen_uhr(m, "de")
+                    for _, _, _, fill, s in texts(svg):
+                        self.assertGreaterEqual(kontrast(fill, karte), 4.5, (name, s, fill))
+
+    def test_alt_describes_the_pattern(self):
+        m = result("de")["pattern"]
+        teile = {"Nacht": 0, "Morgen": 0, "Tag": 0, "Abend": 0}
+        for r in m["top"]:
+            h = r["slot"] // 4
+            teile["Nacht" if h >= 22 or h < 6 else "Morgen" if h < 12 else "Tag" if h < 18 else "Abend"] += 1
+        _, alt = bilder.spitzen_uhr(m, "de")
+        self.assertIn(", ".join(f"{k} {v}" for k, v in teile.items()), alt)
+        self.assertIn("Night 14", bilder.spitzen_uhr(result("en")["pattern"], "en")[1])
 
     def test_without_cluster_the_most_frequent_window_and_no_lone_dash(self):
         p = {(HEUTE - timedelta(days=i)).isoformat(): {"kw": 10.0 + i * 0.1, "at": f"{(i * 5) % 24:02d}:00"} for i in range(28)}

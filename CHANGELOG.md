@@ -41,12 +41,21 @@ Format: newest first. German version below each English block is a short summary
   heißen *nur Spitze*. Statt vier Hinweisen sagt ein Satz, was nicht gespeichert ist; Eingriffe eines Tages ohne Daten zeigen
   „–“ statt 0.
 
-- **Peak clock easier to read.** A sentence below it explains it ("Each circle is one of your 14 highest days. The direction
-  shows the time of the peak, farther out means higher."), the legend says *peak (per day)* and *in the window*, and without a
-  clear cluster the clock still names the most frequent 6-hour window in its middle and in a line (a finding, no advice).
-  *Deutsch:* **Spitzen-Uhr verständlicher.** Ein Satz darunter erklärt sie („Jeder Kreis ist einer deiner 14 höchsten Tage. Die
-  Richtung zeigt die Uhrzeit der Spitze, weiter außen heißt höher.“), die Legende sagt *Spitze (je Tag)* und *im Fenster*, und
-  ohne klare Häufung nennt die Uhr das häufigste 6-Stunden-Fenster in der Mitte und in einer Zeile (Befund, kein Rat).
+- **Peak clock easier to read, now in colour.** The ring shows the times of day in colour with their words (*Night* 22-6,
+  *Morning* 6-12, *Day* 12-18, *Evening* 18-22; 0/6/12/18 stay). Each circle is one of your highest days: the higher its peak,
+  the redder, bigger and farther out (legend: "higher peak = redder, further out"). The most frequent 6-hour window is an arc
+  in the accent colour; the middle says it in two lines ("02:45–06:00", "14 of 14 days"). A clear cluster (60 % or more) has a
+  strong arc, a thick rim around its days and ➜ in the line below; otherwise the arc is pale and the line says "Most often
+  between …, no clear cluster yet" (a finding, no advice). Three short lines explain it ("Circle = one of your 14 highest
+  days", "Direction = time of the peak", "Colour and distance = height of the peak"). Readable in every colour scheme.
+  *Deutsch:* **Spitzen-Uhr verständlicher und farbig.** Der Ring zeigt die Tageszeiten farbig mit ihrem Wort (*Nacht* 22–6,
+  *Morgen* 6–12, *Tag* 12–18, *Abend* 18–22; 0/6/12/18 bleiben). Jeder Kreis ist einer deiner höchsten Tage: je höher die
+  Spitze, desto röter, größer und weiter außen (Legende „höhere Spitze = röter, weiter außen“). Das häufigste 6-Stunden-Fenster
+  ist ein Bogen in der Akzentfarbe, die Mitte nennt es in zwei Zeilen („02:45–06:00“, „14 von 14 Tagen“). Eine klare Häufung
+  (ab 60 %) hat einen kräftigen Bogen, einen dicken Rand um ihre Tage und ➜ in der Zeile darunter; sonst ist der Bogen blass und
+  die Zeile sagt „Am häufigsten zwischen …, noch keine klare Häufung“ (Befund, kein Rat). Drei kurze Zeilen erklären sie („Kreis
+  = einer deiner 14 höchsten Tage“, „Richtung = Uhrzeit der Spitze“, „Farbe und Abstand = Höhe der Spitze“). In jedem
+  Farbschema lesbar.
 
 - **New option: colour scheme of the graphics (Configure).** The graphics are images and cannot follow the theme; in a dark
   theme the mid tones were too pale. *Mid tones* (default) stays exactly as before, *Dark theme* draws light text, *Light

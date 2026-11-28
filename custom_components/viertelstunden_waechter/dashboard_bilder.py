@@ -674,13 +674,14 @@ def wochenbericht(report: Any, lang: str | None) -> tuple[str | None, str | None
 
 TB = {
     "de": dict(
-        clock="Spitzen-Uhr", clock_sub="{n} höchste Tage", in_window="im Fenster", peak_day="Spitze (je Tag)",
-        clock_explain="Jeder Kreis ist einer deiner {n} höchsten Tage. Die Richtung zeigt die Uhrzeit der Spitze, weiter außen "
-                      "heißt höher.",
+        clock="Spitzen-Uhr", clock_sub="{n} höchste Tage", in_window="im Fenster", arc="häufigstes Fenster",
+        higher="höhere Spitze = röter, weiter außen", parts=("Nacht", "Morgen", "Tag", "Abend"),
+        clock_explain=("Kreis = einer deiner {n} höchsten Tage", "Richtung = Uhrzeit der Spitze (0 Uhr oben)",
+                       "Farbe und Abstand = Höhe der Spitze"),
         window_line="{n} von {of} Tagen zwischen {a} und {b}", no_cluster="keine klare Häufung",
         best_line="Am häufigsten zwischen {a} und {b} ({n} von {of} Tagen), noch keine klare Häufung.",
         clock_alt="Spitzen-Uhr: die {of} höchsten Tage der letzten {w} Wochen; {what}. Höchste: {kw} kW um {at}.",
-        clock_what="{n} von {of} zwischen {a} und {b}", clock_days="Tage",
+        clock_parts="Nach Tageszeit: {list}.", clock_what="{n} von {of} zwischen {a} und {b}", clock_mid="{n} von {of} Tagen",
         lt_title="Grenze testen", lt_over="über {v} kW", lt_days="Tage", lt_test="Test {v} kW", lt_limit="Grenze {v} kW",
         lt_same="Test = Grenze {v} kW", lt_of="von {n} Tagen",
         lt_cost="Leistungspreis, {m} Monate: {t} mit {x} kW statt {l} mit {g} kW ({d}).",
@@ -698,13 +699,14 @@ TB = {
         fleet_alt_data="Flotte Mitte {m} kW, mittlere Hälfte {a} bis {b} kW, aus {n} Haushalten", you="du",
     ),
     "en": dict(
-        clock="Peak clock", clock_sub="{n} highest days", in_window="in the window", peak_day="peak (per day)",
-        clock_explain="Each circle is one of your {n} highest days. The direction shows the time of the peak, farther out means "
-                      "higher.",
+        clock="Peak clock", clock_sub="{n} highest days", in_window="in the window", arc="most frequent window",
+        higher="higher peak = redder, further out", parts=("Night", "Morning", "Day", "Evening"),
+        clock_explain=("Circle = one of your {n} highest days", "Direction = time of the peak (0 at the top)",
+                       "Colour and distance = height of the peak"),
         window_line="{n} of {of} days between {a} and {b}", no_cluster="no clear cluster",
         best_line="Most often between {a} and {b} ({n} of {of} days), no clear cluster yet.",
         clock_alt="Peak clock: the {of} highest days of the last {w} weeks; {what}. Highest: {kw} kW at {at}.",
-        clock_what="{n} of {of} between {a} and {b}", clock_days="days",
+        clock_parts="By time of day: {list}.", clock_what="{n} of {of} between {a} and {b}", clock_mid="{n} of {of} days",
         lt_title="Test a limit", lt_over="above {v} kW", lt_days="days", lt_test="test {v} kW", lt_limit="limit {v} kW",
         lt_same="test = limit {v} kW", lt_of="of {n} days",
         lt_cost="Demand charge, {m} months: {t} with {x} kW instead of {l} with {g} kW ({d}).",
@@ -758,10 +760,38 @@ def _info_zeichen(y: float) -> str:
 
 # ------------------------------------------------------------------------------------------------------------- peak clock
 
+UHR_CX, UHR_CY, UHR_R = W / 2, 170.0, 112.0     # centre and radius of the coloured ring (no text is ever drawn on it)
+# the day parts on the ring (user 28.11.2026: "more colour, not quite clear"): index of the word, from, to (hours), colour.
+# Each part has its word next to it, the colour never stands alone.
+TAGESZEITEN = ((0, 22, 6, "#5c6bc0"), (1, 6, 12, "#9ccc65"), (2, 12, 18, ui.SONNE), (3, 18, 22, "#fb8c00"))
+# the height of a day: low yellow, middle orange, high red (the status colours), each step a bigger circle and farther out
+UHR_HOEHE = (ui.WARNUNG, "#ef712f", ui.FEHLER)
+UHR_GROESSE = (5.0, 6.5, 8.0)
+
+
+def _uhr_pt(slot: float, rad: float) -> tuple[float, float]:
+    """A point of the clock: slot 0 (00:00) at the top, clockwise, 96 quarter hours around."""
+    a = slot / 96 * 2 * math.pi - math.pi / 2
+    return UHR_CX + rad * math.cos(a), UHR_CY + rad * math.sin(a)
+
+
+def _bogen(a0: float, a1: float, rad: float) -> str:
+    """The path of an arc from slot a0 to slot a1 (a1 > a0, clockwise)."""
+    s, e = _uhr_pt(a0, rad), _uhr_pt(a1, rad)
+    return f"M{s[0]:.1f} {s[1]:.1f} A{rad:.1f} {rad:.1f} 0 {1 if a1 - a0 > 48 else 0} 1 {e[0]:.1f} {e[1]:.1f}"
+
+
+def _tageszeit(slot: int) -> int:
+    h = slot // 4
+    return next(k for k, von, bis, _ in TAGESZEITEN if (von <= h < bis if von < bis else h >= von or h < bis))
+
+
 def spitzen_uhr(pattern: Any, lang: str | None) -> tuple[str | None, str | None]:
-    """A 24-hour clock (0 at the top, clockwise): every one of the highest days a point at the time of its peak, farther out =
-    higher peak; the time window where most of them lie as a thick arc with a warning sign. In the window a filled point,
-    outside a ring (never colour alone)."""
+    """A 24-hour clock (0 at the top, clockwise) with the day parts in colour on its ring (night, morning, day, evening, each
+    with its word). Every one of the highest days is a circle at the time of its peak: higher = redder, bigger and farther out.
+    The most frequent 6-hour window is an arc in the accent inside the ring, in full colour with ➜ in the line when it is a
+    clear cluster (60 % or more; its days then get a thick rim), else pale. The middle names the window and how many days lie in
+    it; three short lines below say how to read it."""
     t, x = _t(lang), _tb(lang)
     p = pattern if isinstance(pattern, dict) else {}
     top = []
@@ -771,75 +801,93 @@ def spitzen_uhr(pattern: Any, lang: str | None) -> tuple[str | None, str | None]
     if not top:
         return None, None
     w = p.get("window") if isinstance(p.get("window"), dict) else None
-    cx, cy, rr = W / 2, 170.0, 112.0
-
-    def pt(slot: float, rad: float) -> tuple[float, float]:
-        a = slot / 96 * 2 * math.pi - math.pi / 2
-        return cx + rad * math.cos(a), cy + rad * math.sin(a)
+    bw = p.get("best") if isinstance(p.get("best"), dict) else None
+    fenster = w or bw                                     # the arc: the cluster, else the most frequent window
+    cx, cy, rr = UHR_CX, UHR_CY, UHR_R
 
     def inside(slot: int) -> bool:
         return bool(w) and (slot - int(w["from_slot"])) % 96 < int(w["slots"])
 
     body = [ui.text(4, 20, x["clock"], weight="700", size=ui.S_TITEL, fill=ui.TEXT_STARK),
-            ui.text(R, 20, x["clock_sub"].format(n=len(top)), "end"),
-            f"<circle cx='{cx:.1f}' cy='{cy:.1f}' r='{rr:.1f}' fill='none' stroke='{ui.FLAECHE}' stroke-opacity='0.25' stroke-width='14'/>",
-            f"<circle cx='{cx:.1f}' cy='{cy:.1f}' r='40' fill='none' stroke='{ui.FLAECHE}' stroke-opacity='0.25' stroke-width='1'/>"]
+            ui.text(R, 20, x["clock_sub"].format(n=len(top)), "end")]
+    # the day parts on the ring, their words outside it
+    for k, von, bis, farbe in TAGESZEITEN:
+        body.append(f"<path d='{_bogen(von * 4, bis * 4 + (96 if bis < von else 0), rr)}' fill='none' stroke='{farbe}' "
+                    f"stroke-width='10'/>")
+        mitte = ((von + bis + (24 if bis < von else 0)) / 2 % 24) * 4
+        px, py = _uhr_pt(mitte, rr + 22)
+        anchor = "start" if px > cx + 5 else "end" if px < cx - 5 else "middle"
+        body.append(ui.text(px, py + 5, x["parts"][k], anchor, weight="700", fill=ui.TEXT_STARK))
+    body.append(f"<circle cx='{cx:.1f}' cy='{cy:.1f}' r='54' fill='none' stroke='{ui.FLAECHE}' stroke-opacity='0.25' stroke-width='1'/>")
     for h in range(0, 24, 3):
-        a, b2 = pt(h * 4, rr - 7), pt(h * 4, rr + 7)
+        a, b2 = _uhr_pt(h * 4, rr - 7), _uhr_pt(h * 4, rr + 7)
         body.append(f"<line x1='{a[0]:.1f}' y1='{a[1]:.1f}' x2='{b2[0]:.1f}' y2='{b2[1]:.1f}' stroke='{ui.TEXT_LEISE}' stroke-width='1.5'/>")
     for h, anchor, dx, dy in ((0, "middle", 0, -14), (6, "start", 14, 5), (12, "middle", 0, 26), (18, "end", -14, 5)):
-        px, py = pt(h * 4, rr)
+        px, py = _uhr_pt(h * 4, rr)
         body.append(ui.text(px + dx, py + dy, str(h), anchor, weight="700", fill=ui.TEXT_STARK))
-    if w:
-        a0, a1 = int(w["from_slot"]), int(w["from_slot"]) + int(w["slots"])
-        s, e = pt(a0, rr), pt(a1, rr)
-        body.append(f"<path d='M{s[0]:.1f} {s[1]:.1f} A{rr:.1f} {rr:.1f} 0 {1 if a1 - a0 > 48 else 0} 1 {e[0]:.1f} {e[1]:.1f}' "
-                    f"fill='none' stroke='{ui.AKZENT}' stroke-width='14' stroke-linecap='round'/>")
-        mx, my = pt((a0 + a1) / 2, rr)
-        body.append(f"<circle cx='{mx:.1f}' cy='{my:.1f}' r='11' fill='{ui.WARNUNG}'/>"
-                    + ui.text(mx, my + 4.5, ui.STATUS_ZEICHEN[ui.WARNUNG], "middle", fill="#ffffff", weight="700"))
+    # the most frequent window as an arc inside the ring: a clear cluster in full colour, else pale (a finding)
+    if fenster:
+        a0 = int(fenster["from_slot"])
+        a1 = a0 + max(1, int(fenster["slots"]))
+        stil = "stroke-width='8'" if w else "stroke-width='6' stroke-opacity='0.5'"
+        body.append(f"<path d='{_bogen(a0, a1, rr - 15)}' fill='none' stroke='{ui.AKZENT}' {stil} stroke-linecap='round'/>")
+    # the days: colour, size and distance by the height (the highest ones drawn last, on top)
     kws = [k for _, k, _, _ in top]
     lo, hi = min(kws), max(kws)
-    for slot, kw, _, _ in sorted(top, key=lambda r: inside(r[0])):
-        px, py = pt(slot + 0.5, 50 + 44 * ((kw - lo) / (hi - lo) if hi > lo else 1.0))
-        if inside(slot):
-            body.append(f"<circle cx='{px:.1f}' cy='{py:.1f}' r='6' fill='{ui.AKZENT}' stroke='#ffffff' stroke-width='1'/>")
-        else:
-            body.append(f"<circle cx='{px:.1f}' cy='{py:.1f}' r='5' fill='none' stroke='{ui.TEXT_LEISE}' stroke-width='2'/>")
-    bw = p.get("best") if isinstance(p.get("best"), dict) else None
+    for slot, kw, _, _ in sorted(top, key=lambda r: (inside(r[0]), r[1])):
+        k = (kw - lo) / (hi - lo) if hi > lo else 1.0
+        st = 0 if k < 1 / 3 else 1 if k < 2 / 3 else 2
+        px, py = _uhr_pt(slot + 0.5, 64 + 20 * k)
+        rand = "stroke-width='2.5'" if inside(slot) else "stroke-width='1' stroke-opacity='0.6'"
+        body.append(f"<circle cx='{px:.1f}' cy='{py:.1f}' r='{UHR_GROESSE[st]:g}' fill='{UHR_HOEHE[st]}' stroke='{ui.TEXT_STARK}' {rand}/>")
+    # the middle: the window and how many days lie in it
+    if fenster:
+        body.append(ui.text(cx, cy - 3, f"{fenster['start']}–{fenster['end']}", "middle", weight="700", size=ui.S_TEXT,
+                            fill=ui.TEXT_STARK))
+        body.append(ui.text(cx, cy + 15, x["clock_mid"].format(n=fenster["n"], of=fenster["of"]), "middle", fill=ui.TEXT_STARK))
+    else:
+        body.append(ui.text(cx, cy + 8, "–", "middle", weight="700", size=ui.S_GROSS, fill=ui.TEXT_STARK))
+    # the line with the window (bold), the legend and three short lines how to read it
     y = cy + rr + 54
     if w:
-        body.append(ui.text(cx, cy + 2, f"{w['n']}/{w['of']}", "middle", weight="700", size=ui.S_GROSS, fill=ui.TEXT_STARK))
-        body.append(ui.text(cx, cy + 20, x["clock_days"], "middle"))
         what = x["clock_what"].format(n=w["n"], of=w["of"], a=w["start"], b=w["end"])
-        line = f"{ui.STATUS_ZEICHEN[ui.WARNUNG]} " + x["window_line"].format(n=w["n"], of=w["of"], a=w["start"], b=w["end"])
-        leg = [("kreis", ui.AKZENT, x["in_window"]), ("ring", ui.TEXT_LEISE, x["peak_day"])]
-        body.append(ui.text(4, y, ui.fit(line, ui.S_TEXT, R - 4, True), size=ui.S_TEXT, weight="700", fill=ui.TEXT_STARK))
+        line = "➜ " + x["window_line"].format(n=w["n"], of=w["of"], a=w["start"], b=w["end"])
+    elif bw:
+        line = x["best_line"].format(a=bw["start"], b=bw["end"], n=bw["n"], of=bw["of"])
+        what = line.rstrip(".")
     else:
-        # no cluster (below 60 %): the most frequent window as a finding, in the middle and in a line; a dash only without it
-        if bw:
-            body.append(ui.text(cx, cy - 2, f"{bw['start']}–", "middle", weight="700", size=ui.S_TITEL, fill=ui.TEXT_STARK))
-            body.append(ui.text(cx, cy + 16, bw["end"], "middle", weight="700", size=ui.S_TITEL, fill=ui.TEXT_STARK))
-            line = x["best_line"].format(a=bw["start"], b=bw["end"], n=bw["n"], of=bw["of"])
-            what = line.rstrip(".")
-        else:
-            body.append(ui.text(cx, cy + 8, "–", "middle", weight="700", size=ui.S_GROSS, fill=ui.TEXT_STARK))
-            line = what = x["no_cluster"]
-        leg = [("ring", ui.TEXT_LEISE, x["peak_day"])]
-        lines = _zeilen(line, ui.S_TEXT, R - 4, 2, True)
-        for k, ln in enumerate(lines):
-            body.append(ui.text(4, y + k * 20, ln, size=ui.S_TEXT, weight="700", fill=ui.TEXT_STARK))
-        y += (len(lines) - 1) * 20
-    lg, yl = _legend_y(y + 26, leg)
-    body.append(lg)
-    explain = x["clock_explain"].format(n=len(top))
+        line = what = x["no_cluster"]
+    lines = _zeilen(line, ui.S_TEXT, R - 4, 2, True)
+    for k, ln in enumerate(lines):
+        body.append(ui.text(4, y + k * 20, ln, size=ui.S_TEXT, weight="700", fill=ui.TEXT_STARK))
+    y += (len(lines) - 1) * 20 + 26
+    xx = 4.0
+    for farbe, r in zip(UHR_HOEHE, UHR_GROESSE):
+        body.append(f"<circle cx='{xx + r:.1f}' cy='{y - 4:.1f}' r='{r:g}' fill='{farbe}' stroke='{ui.TEXT_STARK}' "
+                    f"stroke-width='1' stroke-opacity='0.6'/>")
+        xx += 2 * r + 4
+    body.append(ui.text(xx + 2, y, ui.fit(x["higher"], ui.MIN_SCHRIFT, R - xx - 2)))
+    leg = []
+    if w:
+        leg = [("ring", ui.TEXT_STARK, x["in_window"]), ("quadrat", ui.AKZENT, x["arc"])]
+    elif fenster:
+        leg = [("quadrat", ui.AKZENT + "80", x["arc"])]
+    yl = y
+    if leg:
+        lg, yl = _legend_y(y + 22, leg)
+        body.append(lg)
+    explain = [ln.format(n=len(top)) for ln in x["clock_explain"]]
     yy = yl + 4
-    for ln in _zeilen(explain, ui.MIN_SCHRIFT, R - 4, 3):
+    for ln in explain:
         yy += 18
-        body.append(ui.text(4, yy, ln))
+        body.append(ui.text(4, yy, ui.fit(ln, ui.MIN_SCHRIFT, R - 4)))
+    teile = [0, 0, 0, 0]
+    for slot, _, _, _ in top:
+        teile[_tageszeit(slot)] += 1
     best = max(top, key=lambda r: r[1])
     alt = x["clock_alt"].format(of=len(top), w=int(_f(p.get("window_days")) or 56) // 7, what=what, kw=_n(best[1], t), at=best[2])
-    alt = alt + " " + explain
+    alt += " " + x["clock_parts"].format(list=", ".join(f"{x['parts'][k]} {n}" for k, n in enumerate(teile)))
+    alt += " " + ". ".join(explain) + "."
     return ui.svg(yy + 10, alt, "".join(body)), alt
 
 

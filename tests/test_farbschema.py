@@ -68,8 +68,19 @@ def fingerabdruck(items) -> str:
 
 
 # the graphics of bilder_alle() drawn with the colours in ALT: before the option was added (28.11.2026) the fingerprint was
-# 2174a7e7…; the peak clock then got its explanation and the most frequent window (same colours, new text), since then:
-VORHER = "aabca0abf96f9d566aee1c8df1654c5184f49a2db4edc161d9b2e49ba4bd8178"
+# 2174a7e7…; the peak clock then got its explanation and the most frequent window (same colours, new text): aabca0ab…
+# (aabca0abf96f9d566aee1c8df1654c5184f49a2db4edc161d9b2e49ba4bd8178). The peak clock then got its colours (day parts on the
+# ring, dots yellow to red, the window as an arc; user 28.11.2026 "more colour"): it was deliberately set anew, all the other
+# graphics stay exactly as they were (OHNE_UHR, unchanged since aabca0ab…).
+VORHER = "cb909a258c0874c28e073312e1df2e86e42668a7555fc2728ea2369d3dc35240"
+OHNE_UHR = "6d99af0fbbaa688efb2048c37ff2f676201d4034a42f0c5c5b387b164777d78d"
+# the peak clock alone (before its colours: ca1121b96dfb03f46a06d447f78b0ba35fc4baa4e9f532f7b1291f7577dbcc41)
+UHR = "e90e2b1611b5b058caa9147981a97a4fc2be1bfbe7a3b0bb62190e6f0f187e81"
+UHR_INDEX = 12                                                                      # its place in bilder_alle()
+
+
+def ohne_uhr(items):
+    return items[:UHR_INDEX] + items[UHR_INDEX + 1:]
 
 
 class StandardTests(unittest.TestCase):
@@ -81,14 +92,24 @@ class StandardTests(unittest.TestCase):
 
     def test_mittel_draws_exactly_as_before(self):
         with ui.im_farbschema("mittel"):
-            self.assertEqual(fingerabdruck(bilder_alle()), VORHER)
+            items = bilder_alle()
+            self.assertEqual(fingerabdruck(items), VORHER)
+            self.assertEqual(fingerabdruck(ohne_uhr(items)), OHNE_UHR)
         self.assertEqual(fingerabdruck(bilder_alle()), VORHER)        # without any scheme set: the same
+
+    def test_the_clock_is_at_its_place(self):
+        r = result("de", shared=True)
+        self.assertEqual(bilder_alle()[UHR_INDEX], bilder.spitzen_uhr(r["pattern"], "de"))
+        self.assertEqual(fingerabdruck([bilder_alle()[UHR_INDEX]]), UHR)
 
     def test_mittel_uses_only_the_old_colours(self):
         allowed = {c.lower() for c in (*ALT.values(), *STATUS, "#ffffff", "#fafafa")}
-        for svg, _ in bilder_alle():
+        uhr = {c.lower() for c in (*bilder.UHR_HOEHE, *(f for *_, f in bilder.TAGESZEITEN))}
+        for i, (svg, _) in enumerate(bilder_alle()):
             if svg:
-                self.assertLessEqual({c.lower() for c in re.findall(r"#[0-9a-fA-F]{6}", svg)}, allowed, svg[:120])
+                # only the peak clock has the colours of the day parts and of the height (and the others never)
+                self.assertLessEqual({c.lower() for c in re.findall(r"#[0-9a-fA-F]{6}", svg)},
+                                     allowed | uhr if i == UHR_INDEX else allowed, svg[:120])
 
     def test_after_another_scheme_mittel_is_back(self):
         with ui.im_farbschema("dunkel"):
