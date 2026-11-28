@@ -18,21 +18,37 @@ from .entity import WaechterEntity
 
 _LOGGER = logging.getLogger(__name__)
 CHART_ATTRS = frozenset({"chart", "chart_alt"})
+_WARNED: set[str] = set()   # graphics whose failure was logged as a warning (once; afterwards debug, the sensors run every 20 s)
+
+
+def _chart_failed(name: str) -> None:
+    if name in _WARNED:
+        _LOGGER.debug("Graphic %s of the dashboard could not be drawn", name, exc_info=True)
+        return
+    _WARNED.add(name)
+    _LOGGER.warning("Graphic %s of the dashboard could not be drawn; the card is shown without it (logged once)", name,
+                    exc_info=True)
 
 
 class ChartMixin:
     """The graphic of the dashboard as the attributes `chart` (SVG) and `chart_alt` (its numbers as text); not recorded.
     Drawn again only when its numbers change (the sensors are written every 20 s); a graphic that fails is left out, never
-    the sensor."""
+    the sensor. `make` gathers the numbers inside the guard as well (a failing number leaves out the graphic only)."""
 
-    def _chart(self, name: str, fn, *args, prefix: str = "chart") -> dict[str, Any]:
+    def _chart(self, name: str, fn, *args, prefix: str = "chart", make=None) -> dict[str, Any]:
+        if make is not None:
+            try:
+                args = tuple(make())
+            except Exception:  # noqa: BLE001 - display only
+                _chart_failed(name)
+                return {prefix: None, f"{prefix}_alt": None}
         key = repr(args)
         cache = self.__dict__.setdefault("_charts", {})
         if name not in cache or cache[name][0] != key:
             try:
                 svg, alt = fn(*args)
             except Exception:  # noqa: BLE001 - display only
-                _LOGGER.debug("Graphic %s could not be drawn", name, exc_info=True)
+                _chart_failed(name)
                 svg, alt = None, None
             cache[name] = (key, {prefix: svg, f"{prefix}_alt": alt})
         return cache[name][1]
@@ -206,8 +222,8 @@ class QuarterForecastSensor(ChartMixin, ValueSensor):
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
         w = self.waechter
-        out = self._chart("now", bilder.jetzt, w.forecast_shown(), w.guard.values.get("target_kw"),
-                          round(w.effective_limit(dt_util.now()), 3), self._lang)
+        out = self._chart("now", bilder.jetzt, make=lambda: (w.forecast_shown(), w.guard.values.get("target_kw"),
+                                                             round(w.effective_limit(dt_util.now()), 3), self._lang))
         if not w.forecast_smooth:
             return out
         return {"projection_kw": w.guard.values.get("forecast_kw"), **out}
@@ -398,14 +414,17 @@ class LastQuarterSensor(ChartMixin, WaechterEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         w = self.waechter
-        now = dt_util.now()
         qs = w.today_quarters()
-        mp = w.month_peak or {}
-        month = mp.get("kw") if mp.get("month") == now.strftime("%Y-%m") else None
-        today = w.day_peaks.get(now.strftime("%Y-%m-%d"), {}).get("kw")
-        ivs = int(w.counts.get(now.strftime("%Y-%m-%d"), {}).get("real", 0))
-        return {"today_quarters": qs, **self._chart("quarters", bilder.viertelstunden, qs, round(w.effective_limit(now), 3),
-                                                     self._lang, today, month, ivs)}
+
+        def numbers() -> tuple:
+            now = dt_util.now()
+            mp = w.month_peak or {}
+            month = mp.get("kw") if mp.get("month") == now.strftime("%Y-%m") else None
+            today = w.day_peaks.get(now.strftime("%Y-%m-%d"), {}).get("kw")
+            ivs = int(w.counts.get(now.strftime("%Y-%m-%d"), {}).get("real", 0))
+            return qs, round(w.effective_limit(now), 3), self._lang, today, month, ivs
+
+        return {"today_quarters": qs, **self._chart("quarters", bilder.viertelstunden, make=numbers)}
 
 
 class TodayPeakSensor(ChartMixin, WaechterEntity, SensorEntity):
@@ -430,7 +449,9 @@ class TodayPeakSensor(ChartMixin, WaechterEntity, SensorEntity):
         days = [{"date": d, **w.day_peaks[d]} for d in sorted(w.day_peaks, reverse=True)[:31]]
         peaks = {d: v["kw"] for d, v in w.day_peaks.items()}
         return {"days": days, "days_over_limit": sum(1 for x in days if x["kw"] > w.limit_kw), "peaks_by_day": peaks,
-                **self._chart("daily", bilder.tagesspitzen, peaks, w.limit_kw, dt_util.now().date(), self._lang)}
+                # against the effective limit, like the quarter hours and the top of the dashboard (review 28.11.2026)
+                **self._chart("daily", bilder.tagesspitzen, make=lambda: (
+                    peaks, round(w.effective_limit(dt_util.now()), 3), dt_util.now().date(), self._lang))}
 
 
 class MonthPeakSensor(ChartMixin, WaechterEntity, SensorEntity):
@@ -459,7 +480,7 @@ class MonthPeakSensor(ChartMixin, WaechterEntity, SensorEntity):
             months.append({"month": m, "peak_kw": c["peak"], "peak_without_kw": c["peak_without"], "cost": c["cost"],
                            "cost_without": c["cost_without"], "saving": c["saving"]})
         return {"month": w.month_peak.get("month"), "quarter_start": w.month_peak.get("at"), "months": months,
-                **self._chart("months", bilder.monate, months, w.limit_kw, self._lang)}
+                **self._chart("months", bilder.monate, make=lambda: (months, round(w.effective_limit(dt_util.now()), 3), self._lang))}
 
 
 class InterventionsTodaySensor(ChartMixin, WaechterEntity, SensorEntity):
