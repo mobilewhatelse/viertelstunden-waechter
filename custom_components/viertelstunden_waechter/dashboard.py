@@ -425,7 +425,7 @@ def _chart(entity: str, learning: str | None = None, attr: str = "chart", after:
          "![{{ (state_attr('" + entity + "', '" + attr + "_alt') or '') | string | replace('[', '(') | replace(']', ')') }}]"
          "(data:image/svg+xml;utf8,{{ c | urlencode }})" + after)
     if learning:
-        c += "{% elif states('" + entity + "') not in ['unknown', 'unavailable'] %}<small>" + learning + "</small>"
+        c += "{% elif states('" + entity + "') not in ['unknown', 'unavailable'] %}*" + learning + "*"
     return {"type": "markdown", "show_empty": False, "content": c + "{% endif %}"}
 
 
@@ -444,9 +444,9 @@ def _now_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
         "{% set s = '" + s + "' %}{% set st = states(s) %}{% set hl = " + heads + " %}"
         "{% if st in hl %}## {{ hl[st] }}"
         "{% set e = state_attr(s, 'interventions') or [] %}{% if e and st in ['intervening', 'would_intervene'] %}\n{{ e | join(', ') }}{% endif %}"
-        "\n\n<small>" + x["mode"] + ": {{ state_translated('" + ids["mode"] + "') }}"
+        "\n\n" + x["mode"] + ": {{ state_translated('" + ids["mode"] + "') }}"
         "{% set g = state_attr(s, 'effective_limit_kw') %}{% if g is not none %} · " + x["eff_limit"]
-        + " {{ '%.1f' | format(g | float(0)) }} kW{% endif %}</small>"
+        + " {{ '%.1f' | format(g | float(0)) }} kW{% endif %}"
         "{% set pz = state_attr(s, 'paused_by_guard') or [] %}{% if pz %}\n\n⏸️ **" + x["paused"] + ":** {{ pz | join(', ') }}{% endif %}"
         "{% else %}" + x["loading"] + "{% endif %}"
     )
@@ -461,7 +461,7 @@ def _weather_card(ids: dict[str, str], x: dict[str, str]) -> str:
         "![{{ (state_attr('" + f + "', 'weather_chart_alt') or '') | string }}](data:image/svg+xml;utf8,{{ c | urlencode }})"
         "{% else %}" + _weather_markdown(ids, x) + "{% endif %}"
         "{% set n = state_attr('" + f + "', 'protocol_days') | int(0) %}"
-        "{% if n > 0 %}\n\n<small>" + x["protocol"] + ": {{ n }} " + x["protocol_days"] + "</small>{% endif %}"
+        "{% if n > 0 %}\n\n*" + x["protocol"] + ": {{ n }} " + x["protocol_days"] + "*{% endif %}"
     )
 
 
@@ -511,7 +511,7 @@ def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, 
         "sections": [
             {"type": "grid", "cards": [
                 {"type": "heading", "heading": x["daily"], "icon": "mdi:chart-bar"},
-                _chart(ids["today_peak"], x["ln_fill"], after="\n\n<small>" + x["import_note"] + "</small>"),
+                _chart(ids["today_peak"], x["ln_fill"], after="\n\n*" + x["import_note"] + "*"),
             ]},
             {"type": "grid", "cards": _visible([
                 {"type": "heading", "heading": x["profile"], "icon": "mdi:calendar-week"},
@@ -524,7 +524,7 @@ def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, 
                     {"type": "heading", "heading": x["costs"], "heading_style": "subtitle", "icon": "mdi:currency-eur"},
                     {**_tile(ids["cost_month"], x["t_cost"]), **third}, {**_tile(ids["savings_month"], x["t_saving"]), **third},
                     {**_tile(ids["savings_year"], x["t_year"]), **third},
-                    {"type": "markdown", "content": "<small>" + x["estimate"] + "</small>"},
+                    {"type": "markdown", "content": x["estimate"]},
                 ], ids["costs_enabled"]),
             ]},
             {"type": "grid", "cards": [
@@ -532,7 +532,7 @@ def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, 
                 {"type": "markdown", "content": (
                     "{% set c = state_attr('" + report + "', 'chart') %}{% set r = state_attr('" + report + "', 'text') %}"
                     "{% if c %}![{{ (state_attr('" + report + "', 'chart_alt') or '') | string }}](data:image/svg+xml;utf8,{{ c | urlencode }})\n\n{% endif %}"
-                    "{% if r %}<small>{{ r | replace('\n', '<br>') }}</small>{% else %}" + x["no_report"] + "{% endif %}")},
+                    "{% if r %}{{ r | replace('\n', '  \n') }}{% else %}" + x["no_report"] + "{% endif %}")},
             ]},
         ],
     }
@@ -573,8 +573,8 @@ def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, 
                     "{% set c = state_attr('" + check + "', 'chart') %}{% if c %}"
                     "![{{ (state_attr('" + check + "', 'chart_alt') or '') | string | replace('[', '(') | replace(']', ')') }}]"
                     "(data:image/svg+xml;utf8,{{ c | urlencode }})"
-                    "{% set t = state_attr('" + check + "', 'checked_at') %}{% if t %}\n\n<small>" + x["check_last"]
-                    + ": {{ t[8:10] }}.{{ t[5:7] }}. {{ t[11:16] }}</small>{% endif %}"
+                    "{% set t = state_attr('" + check + "', 'checked_at') %}{% if t %}\n\n*" + x["check_last"]
+                    + ": {{ t[8:10] }}.{{ t[5:7] }}. {{ t[11:16] }}*{% endif %}"
                     "{% else %}" + _check_markdown(ids, x) + "{% endif %}")},
                 _setting(ids["share_usage"], x["check_share"]),
             ]},

@@ -149,7 +149,7 @@ class DashboardTests(unittest.TestCase):
             self.assertNotIn("data:image", out)
             out = _render(c["content"], "3.2", {"chart": SVG, "chart_alt": "Zahlen [1]"})
             self.assertIn("![Zahlen (1)](data:image/svg+xml;utf8,%3Csvg", out)
-        learning = [c for c in charts if "<small>" in c["content"]]
+        learning = [c for c in charts if "{% elif" in c["content"]]
         self.assertGreaterEqual(len(learning), 5)
         for c in learning:
             self.assertRegex(_render(c["content"], "3.2"), "Lernt noch|lernt noch|noch keine Eingriffe")
@@ -199,6 +199,25 @@ class DashboardTests(unittest.TestCase):
         self.assertTrue(sizes)
         self.assertGreaterEqual(min(sizes), 13)
         self.assertIn("viewBox='0 0 400 84' width='400'", text)
+
+    def test_no_small_text_in_any_markdown_card(self):
+        """Review 28.11.2026: `<small>` makes the text smaller than 13 px on a phone. Italic or plain text instead."""
+        import re
+
+        for lang in ("de", "en", "fr"):
+            for kwargs in ({}, {"evcc": True, "precaution": True, "plugwhen": False},
+                           {"planners": [{"name": "Car", "plan": "sensor.car_charge_plan", "ready": None}]}):
+                for card in _markdowns(build_views({**IDS, "grid_power_sensor": "sensor.g"}, lang, **kwargs)):
+                    self.assertIsNone(re.search(r"<\s*/?\s*small\b", card["content"], re.I), (lang, card["content"][:120]))
+
+    def test_weekly_report_keeps_its_markdown_lists(self):
+        """Review 28.11.2026: with `<br>` instead of line breaks the lists of the report were lost (0.16.0: two spaces and a
+        line break)."""
+        report = IDS["weekly_report"]
+        card = next(c for c in _markdowns(build_views(IDS, "de")) if f"state_attr('{report}', 'text')" in c["content"])
+        out = _render(card["content"], "2026-W47", {"text": "Woche 47\n- Spitze 9,1 kW\n- 4 Eingriffe"})
+        self.assertIn("Woche 47  \n- Spitze 9,1 kW  \n- 4 Eingriffe", out)
+        self.assertNotIn("<br>", out)
 
     def test_sources_graphic_without_unresolved_placeholders(self):
         import re
