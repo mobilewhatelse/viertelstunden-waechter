@@ -725,7 +725,7 @@ where a charging current was lowered in amperes the advisor works out amperes ×
 Interventions in *Observe only* are counted apart from real ones.
 
 **Privacy:** the advisor works only inside your Home Assistant and sends nothing. The **fleet comparison** is only there with
-*Share anonymous data* switched on (tab *Settings* → card *Feedback* or *Device check* → switch *Share anonymous data*, or in the
+*Share anonymous data* switched on (tab *Settings* → card *Feedback and data sharing* or *Device check* → switch *Share anonymous data*, or in the
 last step of the setup). Until there is enough data it says "Comparison follows once there is enough data". Without sharing
 the card shows how to switch it on instead; your advice stays either way.
 

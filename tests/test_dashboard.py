@@ -435,7 +435,57 @@ class PlugwhenHintTests(unittest.TestCase):
         """Like Plugwhen: 'Goes well with' at the end of the first tab, the feedback at the end of the settings."""
         views = build_views(IDS, "de", plugwhen=False)
         self.assertEqual(views[0]["sections"][-1]["cards"][0].get("heading"), "Passt dazu: Plugwhen")
-        self.assertEqual(_view(views, "waechter")["sections"][-1]["cards"][0].get("heading"), "Rückmeldung")
+        self.assertEqual(_view(views, "waechter")["sections"][-2]["cards"][0].get("heading"), "Rückmeldung und Daten teilen")
+        self.assertEqual(_view(views, "waechter")["sections"][-1]["cards"][0].get("heading"), "Fehlerbericht")
+
+
+class FeedbackLikePlugwhenTests(unittest.TestCase):
+    """Wunsch 28.11.2026: die Rückmeldung sieht aus wie in Plugwhen. Zwei Abschnitte am Ende der Einstellungen: „Rückmeldung und
+    Daten teilen“ (Erklärung, Text, Senden, Anonyme Daten teilen) und „Fehlerbericht“ (eine Karte mit Fehlerbericht senden)."""
+
+    HEADS = {"de": ("Rückmeldung und Daten teilen", "Fehlerbericht", "Text", "Senden", "Anonyme Daten teilen", "Fehlerbericht senden"),
+             "en": ("Feedback and data sharing", "Bug report", "Text", "Send", "Share anonymous data", "Send bug report")}
+
+    def test_two_sections_in_the_order_of_plugwhen(self):
+        for lang, (h1, h2, n_text, n_send, n_share, n_report) in self.HEADS.items():
+            sections = _view(build_views(IDS, lang), "waechter")["sections"]
+            fb, bug = sections[-2]["cards"], sections[-1]["cards"]
+            self.assertEqual(fb[0], {"type": "heading", "heading": h1, "icon": "mdi:message-text-outline"}, lang)
+            self.assertEqual([c["type"] for c in fb], ["heading", "markdown", "entities"], lang)
+            self.assertEqual(fb[2]["entities"], [{"entity": IDS["feedback_text"], "name": n_text},
+                                                 {"entity": IDS["feedback_send"], "name": n_send},
+                                                 {"entity": IDS["share_usage"], "name": n_share}], lang)
+            self.assertEqual(bug[0], {"type": "heading", "heading": h2, "icon": "mdi:bug-outline"}, lang)
+            self.assertEqual(bug[1:], [{"type": "entities", "show_header_toggle": False,
+                                        "entities": [{"entity": IDS["feedback_report"], "name": n_report}]}], lang)
+
+    def test_the_text_explains_sending_and_sharing(self):
+        for lang, words in {"de": ("was gesendet wurde", "*Anonyme Daten teilen*", "Entitäts-IDs"),
+                            "en": ("what was sent", "*Share anonymous data*", "entity ids")}.items():
+            text = _view(build_views(IDS, lang), "waechter")["sections"][-2]["cards"][1]["content"]
+            for w in words:
+                self.assertIn(w, text, lang)
+            self.assertNotIn("HACS", text)
+
+    def test_without_the_report_button_no_bug_report_section(self):
+        ids = {k: v for k, v in IDS.items() if k != "feedback_report"}
+        sections = _view(build_views(ids, "de"), "waechter")["sections"]
+        self.assertEqual(sections[-1]["cards"][0]["heading"], "Rückmeldung und Daten teilen")
+        self.assertNotIn("Fehlerbericht", [s["cards"][0].get("heading") for s in sections])
+
+    def test_the_device_check_keeps_its_switch_and_every_entity_stays(self):
+        views = build_views(IDS, "de")
+        check = next(s for s in _view(views, "waechter")["sections"] if s["cards"][0].get("icon") == "mdi:stethoscope")
+        self.assertIn(IDS["share_usage"], json.dumps(check))
+        dump = json.dumps(views)
+        not_shown = {"allowed", "cost_without", "quarter_energy", "saved_now"}   # never on the dashboard (as before)
+        self.assertEqual({k for k, eid in IDS.items() if eid not in dump}, not_shown)
+        self.assertEqual([v["path"] for v in views], ["heute", "statistik", "waechter"])
+
+    def test_the_fleet_hint_names_the_new_heading(self):
+        import dashboard
+        self.assertIn("*Rückmeldung und Daten teilen*", dashboard.TEXTS["de"]["adv_fleet_hint"])
+        self.assertIn("*Feedback and data sharing*", dashboard.TEXTS["en"]["adv_fleet_hint"])
 
 
 class CheckLearningTests(unittest.TestCase):

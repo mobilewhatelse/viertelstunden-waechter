@@ -718,7 +718,7 @@ wurde ein Ladestrom in Ampere gesenkt, rechnet der Berater Ampere × Phasen × S
 Modus *Nur beobachten* werden getrennt von echten gezählt.
 
 **Datenschutz:** Der Berater rechnet ausschließlich in deinem Home Assistant; er sendet nichts. Den **Flotten-Vergleich** gibt es
-nur, wenn du *Anonyme Daten teilen* eingeschaltet hast (Reiter *Einstellungen* → Karte *Rückmeldung* oder *Geräte-Check* →
+nur, wenn du *Anonyme Daten teilen* eingeschaltet hast (Reiter *Einstellungen* → Karte *Rückmeldung und Daten teilen* oder *Geräte-Check* →
 Schalter *Anonyme Daten teilen*, oder im letzten Schritt der Einrichtung). Bis genug Daten da sind, steht dort „Vergleich folgt,
 sobald genug Daten da sind“. Ohne Teilen zeigt die Karte stattdessen, wie man es einschaltet; die Ratschläge bleiben so oder so.
 

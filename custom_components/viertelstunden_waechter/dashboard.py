@@ -212,7 +212,7 @@ TEXTS["de"].update({
     "adv_day": "Dein Tag im Detail", "adv_day_tile": "Tag wählen", "adv_day_learning": "Noch keine Tagesspitze gespeichert: lernt noch.",
     "adv_fleet": "Flotten-Vergleich",
     "adv_fleet_hint": "**Ohne geteilte Daten siehst du den Flotten-Vergleich nicht. So schaltest du es ein:** Reiter *Einstellungen* → "
-                      "Karte *Rückmeldung* (oder *Geräte-Check*) → Schalter *Anonyme Daten teilen* einschalten.\n\n"
+                      "Karte *Rückmeldung und Daten teilen* (oder *Geräte-Check*) → Schalter *Anonyme Daten teilen* einschalten.\n\n"
                       "Dann sendet der Wächter einmal pro Woche eine anonyme Nutzungsstatistik und einmal am Tag Messwerte für den "
                       "Geräte-Check, nie Namen, Kennwörter oder Entitäts-IDs ([Datenschutz]({url})). Deine Ratschläge oben bleiben "
                       "so oder so in deinem Home Assistant.",
@@ -227,7 +227,7 @@ TEXTS["en"].update({
     "adv_day": "Your day in detail", "adv_day_tile": "Choose a day", "adv_day_learning": "No daily peak stored yet: still learning.",
     "adv_fleet": "Fleet comparison",
     "adv_fleet_hint": "**Without shared data you do not see the fleet comparison. To switch it on:** tab *Settings* → card "
-                      "*Feedback* (or *Device check*) → switch on *Share anonymous data*.\n\n"
+                      "*Feedback and data sharing* (or *Device check*) → switch on *Share anonymous data*.\n\n"
                       "Then the guard sends an anonymous usage statistic once a week and measured values for the device check once "
                       "a day, never names, passwords or entity ids ([privacy]({url})). Your advice above stays in your Home "
                       "Assistant either way.",
@@ -674,7 +674,7 @@ def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, 
                     "{% else %}" + _check_markdown(ids, x) + "{% endif %}")},
                 _setting(ids["share_usage"], x["check_share"]),
             ]},
-            feedback_section(ids, lang),
+            *feedback_section(ids, lang),
         ],
     }
     return [today, week, settings]
@@ -697,14 +697,28 @@ ENTITY_KEYS: dict[str, str] = {
 FEEDBACK_TEXT = {'de': ('Rückmeldung', 'Etwas funktioniert nicht, fehlt oder gefällt Ihnen? Text eingeben, Enter, dann bei *Rückmeldung senden* auf *Drücken*. Sie geht an den Autor; mitgesendet wird nur eine Übersicht der Einrichtung, keine Namen oder Messwerte. Greift der Wächter falsch oder gar nicht ein, *Fehlerbericht senden* drücken (Text optional): Er enthält, was zur Fehlersuche nötig ist, ohne Namen und Entitäts-IDs; die Glocke zeigt danach genau, was gesendet wurde.', 'Text', 'Senden', 'Anonyme Daten teilen', 'Fehlerbericht senden'), 'en': ('Feedback', 'Something does not work, is missing or you like it? Type it, press Enter, then *Press* at *Send feedback*. It goes to the author; only an overview of the setup goes along, no names or measurements. If the guard acts wrongly or not at all, press *Send bug report* (text optional): it holds what is needed to find the error, without names and entity ids; the bell then shows exactly what was sent.', 'Text', 'Send', 'Share anonymous data', 'Send bug report')}
 
 
-def feedback_section(ids: dict[str, str], lang: str | None) -> dict:
-    """The card 'Feedback': text field, button and the switch of the voluntary usage statistics."""
-    head, text, f_text, f_send, f_share, f_report = FEEDBACK_TEXT["de" if str(lang or "").lower().startswith("de") else "en"]
-    report = [{"entity": ids["feedback_report"], "name": f_report}] if ids.get("feedback_report") else []
-    return {"type": "grid", "cards": [
-        {"type": "heading", "heading": head, "icon": "mdi:message-text-outline"},
-        {"type": "markdown", "content": text},
+# what *Share anonymous data* sends (the same as the hint of the fleet comparison): one sentence below the feedback text
+SHARE_TEXT = {"de": "*Anonyme Daten teilen* sendet einmal pro Woche eine anonyme Nutzungsstatistik und einmal am Tag Messwerte "
+                    "für den Geräte-Check, nie Namen, Kennwörter oder Entitäts-IDs.",
+              "en": "*Share anonymous data* sends an anonymous usage statistic once a week and measured values for the device "
+                    "check once a day, never names, passwords or entity ids."}
+
+
+def feedback_section(ids: dict[str, str], lang: str | None) -> list[dict]:
+    """Like Plugwhen: the group 'Feedback and data sharing' (text, text field, button, the switch of the voluntary usage
+    statistics) and the group 'Bug report' (its button), a group of its own: found at once when something does not work."""
+    de = str(lang or "").lower().startswith("de")
+    head, text, f_text, f_send, f_share, f_report = FEEDBACK_TEXT["de" if de else "en"]
+    out = [{"type": "grid", "cards": [
+        {"type": "heading", "heading": head + (" und Daten teilen" if de else " and data sharing"), "icon": "mdi:message-text-outline"},
+        {"type": "markdown", "content": text + "\n\n" + SHARE_TEXT["de" if de else "en"]},
         {"type": "entities", "show_header_toggle": False, "entities": [
-            {"entity": ids["feedback_text"], "name": f_text}, {"entity": ids["feedback_send"], "name": f_send}, *report,
+            {"entity": ids["feedback_text"], "name": f_text}, {"entity": ids["feedback_send"], "name": f_send},
             {"entity": ids["share_usage"], "name": f_share}]},
-    ]}
+    ]}]
+    if ids.get("feedback_report"):
+        out.append({"type": "grid", "cards": [
+            {"type": "heading", "heading": "Fehlerbericht" if de else "Bug report", "icon": "mdi:bug-outline"},
+            {"type": "entities", "show_header_toggle": False, "entities": [{"entity": ids["feedback_report"], "name": f_report}]},
+        ]})
+    return out

@@ -66,6 +66,15 @@ Format: newest first. German version below each English block is a short summary
   Hinweis blau, Warnung bernstein, Fehler rot, lernt noch petrol, kein Check mittelgrau) mit weißer oder sehr dunkler Schrift und
   Zeichen (Kontrast mindestens 4,5:1). *Mittel* (Standard) bleibt genau wie bisher. Die Zeichen bleiben, nie Farbe allein.
 
+- **Feedback laid out like in Plugwhen.** At the end of *Settings* there are now two groups: **Feedback and data sharing** (the
+  text, one sentence on what *Share anonymous data* sends, the text field, *Send* and *Share anonymous data*) and **Bug report**
+  (its own card *Send bug report*). Entity ids, paths and the other cards are unchanged; the switch in the device check stays.
+  Create the dashboard again to see it.
+  *Deutsch:* **Rückmeldung aufgebaut wie in Plugwhen.** Am Ende von *Einstellungen* stehen jetzt zwei Gruppen: **Rückmeldung und
+  Daten teilen** (der Text, ein Satz, was *Anonyme Daten teilen* sendet, Textfeld, *Senden* und *Anonyme Daten teilen*) und
+  **Fehlerbericht** (eine eigene Karte *Fehlerbericht senden*). Entitäts-IDs, Pfade und die anderen Karten bleiben; der Schalter im
+  Geräte-Check bleibt. Dashboard neu erstellen, um es zu sehen.
+
 - **The dashboard in the design of Plugwhen (user wish): tidy, graphics instead of text, lists and tables.** *Create dashboard*
   now gives three tabs: **Today** (what is going on as one headline, this quarter hour with the main number, a bar with the target
   and the limit and a status sign; the quarter hours of today with tiles; the next 24 hours; the latest interventions as a
