@@ -180,7 +180,7 @@ TEXTS["de"].update({
     "hl_off": "Der Wächter ist aus", "hl_locked": "„Aktiv“ ist gesperrt", "hl_idle": "Nichts zu tun",
     "hl_no_data": "Messwerte fehlen", "hl_observing": "Nur beobachten – alles im Rahmen",
     "hl_would_intervene": "Würde jetzt eingreifen (nur beobachtet)", "hl_ready": "Alles im Rahmen", "hl_intervening": "Der Wächter greift ein",
-    "ln_quarters": "Lernt noch: die erste Viertelstunde von heute ist bald fertig.",
+    "ln_quarters": "Noch keine fertige Viertelstunde heute: die erste ist bald fertig.",
     "ln_forecast": "Die Prognose lernt noch: sie braucht ein paar Tage Verlauf.",
     "ln_fill": "Lernt noch: die Grafik füllt sich mit jeder Viertelstunde.",
     "import_note": "Werte aus dem importierten Verlauf sind Stundenmittel (Untergrenze).",
@@ -192,7 +192,7 @@ TEXTS["en"].update({
     "hl_off": "The guard is off", "hl_locked": "\"Active\" is locked", "hl_idle": "Nothing to do",
     "hl_no_data": "Measurements missing", "hl_observing": "Observing only – all within the limit",
     "hl_would_intervene": "Would intervene now (observed only)", "hl_ready": "All within the limit", "hl_intervening": "The guard intervenes",
-    "ln_quarters": "Still learning: today's first quarter hour is finished soon.",
+    "ln_quarters": "No finished quarter hour today yet: the first one will be finished soon.",
     "ln_forecast": "The forecast is still learning: it needs a few days of history.",
     "ln_fill": "Still learning: the graphic fills with every quarter hour.",
     "import_note": "Values from imported history are hourly means (lower bound).",
@@ -270,11 +270,13 @@ def _weather_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
 
 
 def _next_risk_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
-    """The next risk window as text; the sensor has no value (shown as unknown) when there is none."""
+    """The next risk window as text; the sensor has no value (shown as unknown) when there is none. While the forecast still
+    learns (the expected peak has no value yet) nothing: 'none' would be misleading, the graphic below says it is learning."""
     s = ids["next_risk"]
     return (
         "{% set s = '" + s + "' %}{% set st = states(s) %}{% set names = '" + x["days"] + "'.split(',') %}"
-        "{% if st not in ['unknown', 'unavailable', 'none', ''] and state_attr(s, 'until') %}"
+        "{% if states('" + ids["forecast_peak"] + "') in ['unknown', 'unavailable'] %}"
+        "{% elif st not in ['unknown', 'unavailable', 'none', ''] and state_attr(s, 'until') %}"
         "{% set a = as_datetime(st) | as_local %}{% set e = as_datetime(state_attr(s, 'until')) | as_local %}"
         "**" + x["next_risk"] + ":** {{ '" + x["risk_today"] + "' if a.date() == now().date() else names[a.weekday()] }} "
         "{{ a.strftime('%H:%M') }}–{{ e.strftime('%H:%M') }}, " + x["risk_up_to"] + " "
@@ -420,12 +422,14 @@ def _precaution_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
 
 def _chart(entity: str, learning: str | None = None, attr: str = "chart", after: str = "") -> dict[str, Any]:
     """A markdown card with the graphic a sensor draws (attribute `chart`, its numbers in `chart_alt` as the alt text). No
-    graphic: a short 'still learning' line while the sensor is there, otherwise nothing (`show_empty: false` hides the card)."""
+    graphic: a short 'still learning' line while the sensor is there, otherwise nothing (`show_empty: false` hides the card).
+    'There' means not unavailable: while it learns a sensor is exactly `unknown` (the forecast, the last quarter hour of a new
+    installation), and then the line is needed most (review 28.11.2026)."""
     c = ("{% set c = state_attr('" + entity + "', '" + attr + "') %}{% if c %}"
          "![{{ (state_attr('" + entity + "', '" + attr + "_alt') or '') | string | replace('[', '(') | replace(']', ')') }}]"
          "(data:image/svg+xml;utf8,{{ c | urlencode }})" + after)
     if learning:
-        c += "{% elif states('" + entity + "') not in ['unknown', 'unavailable'] %}*" + learning + "*"
+        c += "{% elif states('" + entity + "') != 'unavailable' %}*" + learning + "*"
     return {"type": "markdown", "show_empty": False, "content": c + "{% endif %}"}
 
 
@@ -493,7 +497,7 @@ def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, 
             ]},
             {"type": "grid", "cards": _visible([
                 {"type": "heading", "heading": x["h_next24"], "icon": "mdi:chart-timeline-variant"},
-                {"type": "markdown", "content": _next_risk_markdown(ids, x)},
+                {"type": "markdown", "show_empty": False, "content": _next_risk_markdown(ids, x)},
                 _chart(ids["forecast_peak"], x["ln_forecast"]),
             ], ids["forecast_enabled"])},
             {"type": "grid", "cards": [

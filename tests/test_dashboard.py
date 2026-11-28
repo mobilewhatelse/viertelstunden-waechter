@@ -152,7 +152,27 @@ class DashboardTests(unittest.TestCase):
         learning = [c for c in charts if "{% elif" in c["content"]]
         self.assertGreaterEqual(len(learning), 5)
         for c in learning:
-            self.assertRegex(_render(c["content"], "3.2"), "Lernt noch|lernt noch|noch keine Eingriffe")
+            self.assertRegex(_render(c["content"], "3.2"), "Lernt noch|lernt noch|noch keine Eingriffe|Noch keine fertige")
+
+    def test_still_learning_while_the_sensor_has_no_value_yet(self):
+        """Review 28.11.2026: a new installation showed only the headings of 'The next 24 hours' and 'Typical weekly profile':
+        while the forecast learns, forecast_now and forecast_peak are exactly `unknown`. The same for the last quarter hour
+        before the first one is finished. And 'Next risk: none' must not stand there while there is no forecast yet."""
+        for lang, words in (("de", {"forecast_peak": "Die Prognose lernt noch", "forecast_now": "Die Prognose lernt noch",
+                                    "last_quarter": "Noch keine fertige Viertelstunde heute"}),
+                            ("en", {"forecast_peak": "The forecast is still learning", "forecast_now": "The forecast is still learning",
+                                    "last_quarter": "No finished quarter hour today yet"})):
+            views = build_views(IDS, lang)
+            for key, word in words.items():
+                card = next(c for c in _cards(views) if c.get("type") == "markdown"
+                            and f"state_attr('{IDS[key]}', 'chart')" in c["content"])
+                for attrs in ({}, {"samples_total": 0, "learned_slots": 0}):
+                    self.assertIn(word, _render(card["content"], "unknown", attrs), (lang, key))
+                self.assertEqual(_render(card["content"], "unavailable").strip(), "", (lang, key))
+            risk = next(c for c in _markdowns(views) if f"'{IDS['next_risk']}'" in c["content"])
+            out = _render(risk["content"], "unknown")
+            self.assertNotIn("keines" if lang == "de" else "none in", out, lang)
+            self.assertIn("17:00", _render(risk["content"], "9.1", {"until": "2026-11-27T19:00:00+00:00", "high_kw": 11.0}))
 
     def test_forecast_cards_only_with_the_load_forecast(self):
         views = build_views(IDS, "de")
