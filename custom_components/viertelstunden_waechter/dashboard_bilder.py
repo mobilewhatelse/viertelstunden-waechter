@@ -14,18 +14,23 @@ it returns `(None, None)`: the card then says "still learning" or stays away. Di
 * `wetter`: the weather correction: learned days as a bar to 14, the learned slopes as tiles.
 * `geraete`: the device check, one row per device with its status sign and what is still learned as a bar.
 * `wochenbericht`: the last weekly report as tiles (peak, days above the limit, interventions).
+* advisor (berater.py): `spitzen_uhr` (the highest days on a 24-hour clock), `grenze_test` (what-if for a limit),
+  `tag_im_detail` (the chosen day), `ratschlaege` (one tile per advice) and `flotte` (the fleet comparison, only when sharing).
 """
 
 from __future__ import annotations
 
+import math
 from datetime import date, timedelta
 from typing import Any
 
 try:  # inside Home Assistant the module lives in a package, the tests import it flat
     from . import ui_bausteine as ui
+    from .berater import text as btext
     from .messages import OBSERVED_PREFIXES
 except ImportError:  # pragma: no cover
     import ui_bausteine as ui
+    from berater import text as btext
     from messages import OBSERVED_PREFIXES
 
 W = ui.BREITE
@@ -661,3 +666,434 @@ def wochenbericht(report: Any, lang: str | None) -> tuple[str | None, str | None
              (str(int(i)) if i is not None else None, "", t["r_iv"])]
     alt = t["r_alt"].format(w=r.get("week") or "", p=_n(p, t), o=int(o or 0), i=int(i or 0)).replace("  ", " ")
     return ui.svg(66, alt, ui.kacheln(4, tiles)), alt
+
+
+# ================================================================================================ advisor (Spitzen-Berater, stage 1)
+# The numbers come from berater.py (pure functions); here they are only drawn. Display only, nothing decides or switches.
+
+TB = {
+    "de": dict(
+        clock="Spitzen-Uhr", clock_sub="{n} höchste Tage", in_window="im Zeitfenster", outside="außerhalb",
+        farther="weiter außen = höhere Spitze", window_line="{n} von {of} Tagen zwischen {a} und {b}", no_cluster="keine klare Häufung",
+        clock_alt="Spitzen-Uhr: die {of} höchsten Tage der letzten {w} Wochen; {what}. Höchste: {kw} kW um {at}.",
+        clock_what="{n} von {of} zwischen {a} und {b}", clock_days="Tage",
+        lt_title="Grenze testen", lt_over="über {v} kW", lt_days="Tage", lt_test="Test {v} kW", lt_limit="Grenze {v} kW",
+        lt_same="Test = Grenze {v} kW", lt_of="von {n} Tagen",
+        lt_cost="Leistungspreis, {m} Monate: {t} mit {x} kW statt {l} mit {g} kW ({d}).",
+        lt_year="Aufs Jahr hochgerechnet geschätzt {d}.", lt_none_cost="Ohne Leistungspreise (Einstellungen) keine Kosten.",
+        lt_alt="Grenze testen: an {o} von {n} Tagen über {x} kW, mit der eingestellten Grenze {g} kW an {ol} Tagen.",
+        day_title="Dein Tag: {d}", day_peak="Spitze", day_at="Spitze um {at}", day_real="echt", day_obs="beobachtet",
+        day_iv="Eingriffe", day_proto="Prognose-Protokoll {at}: nach 5 Min. {m5}, typisch {typ}, hoch {hoch}, Ende {ende} kW",
+        day_proto_some="Prognose-Protokoll: {n} Viertelstunden, {k} mit Eingriff",
+        day_alt="Dein Tag {d}: Spitze {kw} kW{at}, {r} echte und {o} beobachtete Eingriffe", obs_prefix="(beobachtet)",
+        adv_sugg="Vorschlag", adv_info="Befund", adv_setting="Einstellung: {s}", adv_none="Noch kein Rat", adv_alt="Berater: {list}",
+        fleet_title="Flotten-Vergleich", fleet_you="deine Monatsspitze", fleet_wait="Vergleich folgt, sobald genug Daten da sind.",
+        fleet_follows="Flotte: folgt", fleet_mid="Mitte {v} kW", fleet_band="mittlere Hälfte der Flotte", fleet_from="aus {n} Haushalten",
+        fleet_alt="Flotten-Vergleich: deine Monatsspitze {y} kW; {rest}",
+        fleet_alt_data="Flotte Mitte {m} kW, mittlere Hälfte {a} bis {b} kW, aus {n} Haushalten", you="du",
+    ),
+    "en": dict(
+        clock="Peak clock", clock_sub="{n} highest days", in_window="in the time window", outside="outside",
+        farther="farther out = higher peak", window_line="{n} of {of} days between {a} and {b}", no_cluster="no clear cluster",
+        clock_alt="Peak clock: the {of} highest days of the last {w} weeks; {what}. Highest: {kw} kW at {at}.",
+        clock_what="{n} of {of} between {a} and {b}", clock_days="days",
+        lt_title="Test a limit", lt_over="above {v} kW", lt_days="days", lt_test="test {v} kW", lt_limit="limit {v} kW",
+        lt_same="test = limit {v} kW", lt_of="of {n} days",
+        lt_cost="Demand charge, {m} months: {t} with {x} kW instead of {l} with {g} kW ({d}).",
+        lt_year="Projected over a year, estimated {d}.", lt_none_cost="Without demand charges (Settings) no cost.",
+        lt_alt="Test a limit: on {o} of {n} days above {x} kW, with the set limit {g} kW on {ol} days.",
+        day_title="Your day: {d}", day_peak="Peak", day_at="Peak at {at}", day_real="real", day_obs="observed",
+        day_iv="Interventions", day_proto="Forecast log {at}: after 5 min {m5}, typical {typ}, high {hoch}, end {ende} kW",
+        day_proto_some="Forecast log: {n} quarter hours, {k} with an intervention",
+        day_alt="Your day {d}: peak {kw} kW{at}, {r} real and {o} observed interventions", obs_prefix="(observed)",
+        adv_sugg="Suggestion", adv_info="Finding", adv_setting="Setting: {s}", adv_none="No advice yet", adv_alt="Advisor: {list}",
+        fleet_title="Fleet comparison", fleet_you="your month peak", fleet_wait="Comparison follows once there is enough data.",
+        fleet_follows="Fleet: follows", fleet_mid="middle {v} kW", fleet_band="middle half of the fleet", fleet_from="from {n} households",
+        fleet_alt="Fleet comparison: your month peak {y} kW; {rest}",
+        fleet_alt_data="fleet middle {m} kW, middle half {a} to {b} kW, from {n} households", you="you",
+    ),
+}
+
+
+def _tb(lang: str | None) -> dict[str, str]:
+    return TB["de" if (lang or "").lower().startswith("de") else "en"]
+
+
+def _zeilen(s: str, size: float, room: float, n: int = 3, bold: bool = False) -> list[str]:
+    """A text in up to `n` lines by words; the last one cut with … when there is more (the whole text is in the alt text)."""
+    out, rest = [], str(s or "").strip()
+    while rest and len(out) < n:
+        line, rest = _split(rest, size, room, bold)
+        if not line:                       # one word longer than the line
+            line, rest = rest, ""
+        if len(out) == n - 1 and rest:
+            line, rest = line + " " + rest, ""
+        out.append(ui.fit(line, size, room, bold))
+    return out
+
+
+def _signed(v: float, t: dict[str, Any], cur: str) -> str:
+    return f"{'+' if v > 0 else '−' if v < 0 else '±'}{_n(abs(v), t, 2)} {cur}"
+
+
+def _cur(currency: str | None) -> str:
+    return "€" if (currency or "EUR").upper() == "EUR" else str(currency)
+
+
+def _info_zeichen(y: float) -> str:
+    """The info sign in front of a line (baseline y): a circle with ⓘ, never colour alone."""
+    return (f"<circle cx='12' cy='{y - 5:.1f}' r='8' fill='{ui.INFO}' fill-opacity='0.85'/>"
+            + ui.text(12, y - 0.5, ui.STATUS_ZEICHEN[ui.INFO], "middle", fill="#ffffff", weight="700"))
+
+
+# ------------------------------------------------------------------------------------------------------------- peak clock
+
+def spitzen_uhr(pattern: Any, lang: str | None) -> tuple[str | None, str | None]:
+    """A 24-hour clock (0 at the top, clockwise): every one of the highest days a point at the time of its peak, farther out =
+    higher peak; the time window where most of them lie as a thick arc with a warning sign. In the window a filled point,
+    outside a ring (never colour alone)."""
+    t, x = _t(lang), _tb(lang)
+    p = pattern if isinstance(pattern, dict) else {}
+    top = []
+    for r in (p.get("top") if isinstance(p.get("top"), list) else []):
+        if isinstance(r, dict) and isinstance(r.get("slot"), int) and 0 <= r["slot"] < 96 and _f(r.get("kw")) is not None:
+            top.append((r["slot"], max(0.0, _f(r["kw"])), str(r.get("at") or ""), str(r.get("date") or "")))
+    if not top:
+        return None, None
+    w = p.get("window") if isinstance(p.get("window"), dict) else None
+    cx, cy, rr = W / 2, 170.0, 112.0
+
+    def pt(slot: float, rad: float) -> tuple[float, float]:
+        a = slot / 96 * 2 * math.pi - math.pi / 2
+        return cx + rad * math.cos(a), cy + rad * math.sin(a)
+
+    def inside(slot: int) -> bool:
+        return bool(w) and (slot - int(w["from_slot"])) % 96 < int(w["slots"])
+
+    body = [ui.text(4, 20, x["clock"], weight="700", size=ui.S_TITEL, fill=ui.TEXT_STARK),
+            ui.text(R, 20, x["clock_sub"].format(n=len(top)), "end"),
+            f"<circle cx='{cx:.1f}' cy='{cy:.1f}' r='{rr:.1f}' fill='none' stroke='{ui.FLAECHE}' stroke-opacity='0.25' stroke-width='14'/>",
+            f"<circle cx='{cx:.1f}' cy='{cy:.1f}' r='40' fill='none' stroke='{ui.FLAECHE}' stroke-opacity='0.25' stroke-width='1'/>"]
+    for h in range(0, 24, 3):
+        a, b2 = pt(h * 4, rr - 7), pt(h * 4, rr + 7)
+        body.append(f"<line x1='{a[0]:.1f}' y1='{a[1]:.1f}' x2='{b2[0]:.1f}' y2='{b2[1]:.1f}' stroke='{ui.TEXT_LEISE}' stroke-width='1.5'/>")
+    for h, anchor, dx, dy in ((0, "middle", 0, -14), (6, "start", 14, 5), (12, "middle", 0, 26), (18, "end", -14, 5)):
+        px, py = pt(h * 4, rr)
+        body.append(ui.text(px + dx, py + dy, str(h), anchor, weight="700", fill=ui.TEXT_STARK))
+    if w:
+        a0, a1 = int(w["from_slot"]), int(w["from_slot"]) + int(w["slots"])
+        s, e = pt(a0, rr), pt(a1, rr)
+        body.append(f"<path d='M{s[0]:.1f} {s[1]:.1f} A{rr:.1f} {rr:.1f} 0 {1 if a1 - a0 > 48 else 0} 1 {e[0]:.1f} {e[1]:.1f}' "
+                    f"fill='none' stroke='{ui.AKZENT}' stroke-width='14' stroke-linecap='round'/>")
+        mx, my = pt((a0 + a1) / 2, rr)
+        body.append(f"<circle cx='{mx:.1f}' cy='{my:.1f}' r='11' fill='{ui.WARNUNG}'/>"
+                    + ui.text(mx, my + 4.5, ui.STATUS_ZEICHEN[ui.WARNUNG], "middle", fill="#ffffff", weight="700"))
+    kws = [k for _, k, _, _ in top]
+    lo, hi = min(kws), max(kws)
+    for slot, kw, _, _ in sorted(top, key=lambda r: inside(r[0])):
+        px, py = pt(slot + 0.5, 50 + 44 * ((kw - lo) / (hi - lo) if hi > lo else 1.0))
+        if inside(slot):
+            body.append(f"<circle cx='{px:.1f}' cy='{py:.1f}' r='6' fill='{ui.AKZENT}' stroke='#ffffff' stroke-width='1'/>")
+        else:
+            body.append(f"<circle cx='{px:.1f}' cy='{py:.1f}' r='5' fill='none' stroke='{ui.TEXT_LEISE}' stroke-width='2'/>")
+    if w:
+        body.append(ui.text(cx, cy + 2, f"{w['n']}/{w['of']}", "middle", weight="700", size=ui.S_GROSS, fill=ui.TEXT_STARK))
+        body.append(ui.text(cx, cy + 20, x["clock_days"], "middle"))
+        what = x["clock_what"].format(n=w["n"], of=w["of"], a=w["start"], b=w["end"])
+        line = f"{ui.STATUS_ZEICHEN[ui.WARNUNG]} " + x["window_line"].format(n=w["n"], of=w["of"], a=w["start"], b=w["end"])
+        leg = [("kreis", ui.AKZENT, x["in_window"]), ("ring", ui.TEXT_LEISE, x["outside"])]
+    else:
+        body.append(ui.text(cx, cy + 8, "–", "middle", weight="700", size=ui.S_GROSS, fill=ui.TEXT_STARK))
+        line = what = x["no_cluster"]
+        leg = [("ring", ui.TEXT_LEISE, x["outside"])]
+    y = cy + rr + 54
+    body.append(ui.text(4, y, ui.fit(line, ui.S_TEXT, R - 4, True), size=ui.S_TEXT, weight="700", fill=ui.TEXT_STARK))
+    lg, yl = _legend_y(y + 26, leg)
+    body.append(lg)
+    body.append(ui.text(4, yl + 22, x["farther"]))
+    best = max(top, key=lambda r: r[1])
+    alt = x["clock_alt"].format(of=len(top), w=int(_f(p.get("window_days")) or 56) // 7, what=what, kw=_n(best[1], t), at=best[2])
+    return ui.svg(yl + 32, alt, "".join(body)), alt
+
+
+# ------------------------------------------------------------------------------------------------------------- limit test
+
+def grenze_test(limit_test: Any, lang: str | None, currency: str | None = "EUR") -> tuple[str | None, str | None]:
+    """What-if for a limit: tiles (days above the test limit, days above the set one), the daily peaks of the last 8 weeks as bars
+    (above the test limit red with a cross), the test limit as a solid line and the set one dashed, each with its label; below
+    it the demand charge and the note how it was counted."""
+    t, x = _t(lang), _tb(lang)
+    g = limit_test if isinstance(limit_test, dict) else {}
+    xt, lim = _f(g.get("test_kw")), _f(g.get("limit_kw"))
+    if not g.get("enough") or xt is None:
+        return None, None
+    rows = []
+    for r in g.get("series") or []:
+        try:
+            rows.append((str(r[0]), max(0.0, _f(r[1]) or 0.0)))
+        except (TypeError, IndexError):
+            continue
+    if not rows:
+        return None, None
+    n, o, ol = len(rows), int(_f(g.get("over_test")) or 0), g.get("over_limit")
+    tiles = [(str(o), x["lt_days"], x["lt_over"].format(v=_n(xt, t)))]
+    if lim is not None and ol is not None:
+        tiles.append((str(int(ol)), x["lt_days"], x["lt_over"].format(v=_n(lim, t))))
+    body = [ui.text(4, 20, x["lt_title"], weight="700", size=ui.S_TITEL, fill=ui.TEXT_STARK),
+            ui.text(R, 20, x["lt_of"].format(n=n), "end"), ui.kacheln(32, tiles)]
+    top, ph = 124.0, 110.0
+    vmax = _vmax([v for _, v in rows], xt, lim)
+    body.append(_scale(top, ph, vmax, t))
+    bw = (R - L) / n
+    for i, (_, v) in enumerate(rows):
+        hh, red, bx = max(2.0, v / vmax * ph), v > xt, L + i * bw
+        body.append(f"<rect x='{bx + 0.5:.1f}' y='{top + ph - hh:.1f}' width='{max(1.0, bw - 1.5):.1f}' height='{hh:.1f}' rx='1.5' "
+                    f"fill='{ui.FEHLER if red else ui.AKZENT}'/>")
+        if red:
+            body.append(ui.text(bx + bw / 2, top + ph - hh - 4, "✕", "middle", fill=ui.FEHLER, weight="700"))
+    yx = top + ph - xt / vmax * ph
+    body.append(f"<line x1='{L}' y1='{yx:.1f}' x2='{R}' y2='{yx:.1f}' stroke='{ui.TEXT_STARK}' stroke-width='2.5'/>")
+    same = lim is None or abs(lim - xt) < 0.05
+    if not same:
+        body.append(_dashed(L, R, top + ph - lim / vmax * ph))
+    # the two lines named below the plot (a label on the plot would cover the bars): solid = test, dashed = the set limit
+    y = top + ph + 40
+    xx = 4.0
+    lab = x["lt_same"].format(v=_n(xt, t)) if lim is not None and same else x["lt_test"].format(v=_n(xt, t))
+    body.append(f"<line x1='{xx:.1f}' y1='{y - 4:.1f}' x2='{xx + 18:.1f}' y2='{y - 4:.1f}' stroke='{ui.TEXT_STARK}' stroke-width='2.5'/>")
+    body.append(ui.text(xx + 24, y, lab, weight="700", fill=ui.TEXT_STARK))
+    xx += 24 + ui.breite_von(lab, ui.MIN_SCHRIFT, True) + 16
+    if not same:
+        body.append(f"<line x1='{xx:.1f}' y1='{y - 4:.1f}' x2='{xx + 18:.1f}' y2='{y - 4:.1f}' stroke='{ui.TEXT_STARK}' "
+                    f"stroke-width='1.5' stroke-dasharray='3 2'/>")
+        body.append(ui.text(xx + 24, y, ui.fit(x["lt_limit"].format(v=_n(lim, t)), ui.MIN_SCHRIFT, R - xx - 24), fill=ui.TEXT_STARK))
+    lg, y = _legend_y(y + 24, [("quadrat", ui.AKZENT, t["day_peak"]), ("quadrat", ui.FEHLER, "✕ " + x["lt_over"].format(v=_n(xt, t)))])
+    body.append(lg)
+    y += 30
+    cost = g.get("cost") if isinstance(g.get("cost"), dict) else None
+    cur = _cur(currency)
+    lines: list[str] = []
+    if cost and lim is not None:
+        lines.append(x["lt_cost"].format(m=cost.get("months"), t=f"{_n(_f(cost.get('test')), t, 2)} {cur}", x=_n(xt, t),
+                                         l=f"{_n(_f(cost.get('limit')), t, 2)} {cur}", g=_n(lim, t),
+                                         d=_signed(_f(cost.get("difference")) or 0.0, t, cur)))
+        if _f(cost.get("per_year")) is not None:
+            lines.append(x["lt_year"].format(d=_signed(_f(cost["per_year"]), t, cur)))
+    elif not cost:
+        lines.append(x["lt_none_cost"])
+    for s in lines:
+        for ln in _zeilen(s, ui.MIN_SCHRIFT, R - 4, 2):
+            body.append(ui.text(4, y, ln, fill=ui.TEXT_STARK))
+            y += 18
+    note = btext(lang, "lt_note")
+    y += 6
+    body.append(_info_zeichen(y))
+    for ln in _zeilen(note, ui.MIN_SCHRIFT, R - 28, 2):
+        body.append(ui.text(26, y, ln))
+        y += 18
+    alt = x["lt_alt"].format(o=o, n=n, x=_n(xt, t), g=_n(lim, t) if lim is not None else "–", ol=ol if ol is not None else "–")
+    alt = " ".join([alt, *lines, note])
+    return ui.svg(y, alt, "".join(body)), alt
+
+
+# ------------------------------------------------------------------------------------------------------------- one day
+
+def tag_im_detail(day: Any, lang: str | None) -> tuple[str | None, str | None]:
+    """The chosen day: tiles (peak, real and observed interventions), its quarter hours as bars (above the limit red, the peak
+    with a cross), up to four lines of the log of that day, the forecast log at the peak; what is not stored is named with an
+    info sign."""
+    t, x = _t(lang), _tb(lang)
+    d = day if isinstance(day, dict) else {}
+    try:
+        dd = date.fromisoformat(str(d.get("date")))
+    except (TypeError, ValueError):
+        return None, None
+    lim, kw, at = _f(d.get("limit_kw")), _f(d.get("peak_kw")), d.get("at")
+    iv = d.get("interventions") if isinstance(d.get("interventions"), dict) else {}
+    real, obs = int(_f(iv.get("real")) or 0), int(_f(iv.get("observed")) or 0)
+    label = f"{t['wd'][dd.weekday()]} {dd:%d.%m.%Y}" if _de(t) else f"{t['wd'][dd.weekday()]} {dd.isoformat()}"
+    tiles = [(_n(kw, t) if kw is not None else None, "kW", x["day_at"].format(at=at) if at else x["day_peak"]),
+             (str(real), "", f"{x['day_iv']} {x['day_real']}"), (str(obs), "", x["day_obs"])]
+    body = [ui.text(4, 20, x["day_title"].format(d=label), weight="700", size=ui.S_TITEL, fill=ui.TEXT_STARK), ui.kacheln(32, tiles)]
+    y = 98.0
+    rows = []
+    for q in d.get("quarters") or []:
+        try:
+            s, v = _slot(q[0]), _f(q[1])
+        except (TypeError, IndexError):
+            continue
+        if s is not None and v is not None:
+            rows.append((s, max(0.0, v)))
+    if rows:
+        top, ph = y + 8, 90.0
+        vmax = _vmax([v for _, v in rows], lim)
+        body.append(_scale(top, ph, vmax, t))
+        bw = (R - L) / 96
+        best = max(rows, key=lambda r: r[1])
+        for s, v in rows:
+            hh = max(2.0, v / vmax * ph)
+            red = lim is not None and v > lim
+            body.append(f"<rect x='{L + s * bw:.1f}' y='{top + ph - hh:.1f}' width='{bw - 0.6:.2f}' height='{hh:.1f}' rx='1' "
+                        f"fill='{ui.FEHLER if red else ui.AKZENT}'/>")
+            if (s, v) == best:
+                body.append(ui.text(L + s * bw + bw / 2, top + ph - hh - 4, "✕" if red else "▲", "middle",
+                                    fill=ui.FEHLER if red else ui.TEXT_STARK, weight="700"))
+        if lim is not None:
+            body.append(_dashed(L, R, top + ph - lim / vmax * ph))
+        for h in (0, 6, 12, 18, 24):
+            body.append(ui.text(L + h * 4 * bw, top + ph + 18, str(h), "end" if h == 24 else ("start" if h == 0 else "middle")))
+        leg = [("quadrat", ui.AKZENT, t["quarter"])] + ([("strich", ui.TEXT_STARK, t["limit"].format(v=_n(lim, t)))] if lim is not None else [])
+        lg, y = _legend_y(top + ph + 44, leg)
+        body.append(lg)
+        y += 6
+    alts = []
+    for line in (d.get("log") or [])[:4]:
+        try:
+            stamp, txt, shadow = str(line[0]), str(line[1]), bool(line[2])
+        except (TypeError, IndexError):
+            continue
+        y += 20
+        body.append(ui.text(4, y, stamp[:5], weight="700", fill=ui.TEXT_STARK))
+        body.append(ui.text(52, y, ui.fit((x["obs_prefix"] + " " if shadow else "") + txt, ui.MIN_SCHRIFT, R - 52)))
+        alts.append(f"{stamp[:5]} {txt}")
+    proto = d.get("protocol") if isinstance(d.get("protocol"), dict) else {}
+    pk = proto.get("peak") if isinstance(proto.get("peak"), dict) else None
+    ptxt = ""
+    if pk:
+        def v(k: str) -> str:
+            return _n(_f(pk.get(k)), t) if _f(pk.get(k)) is not None else "–"
+        ptxt = x["day_proto"].format(at=pk.get("zeit") or "", m5=v("m5"), typ=v("typ"), hoch=v("hoch"), ende=v("ende"))
+    elif proto.get("stored"):
+        ptxt = x["day_proto_some"].format(n=int(_f(proto.get("rows")) or 0), k=int(_f(proto.get("flagged")) or 0))
+    if ptxt:
+        y += 8
+        for ln in _zeilen(ptxt, ui.MIN_SCHRIFT, R - 4, 2):
+            y += 18
+            body.append(ui.text(4, y, ln, fill=ui.TEXT_STARK))
+        alts.append(ptxt)
+    missing = [str(m) for m in (d.get("missing") or []) if m]
+    for m in missing:
+        y += 26
+        body.append(_info_zeichen(y))
+        for k, ln in enumerate(_zeilen(m, ui.MIN_SCHRIFT, R - 28, 2)):
+            if k:
+                y += 18
+            body.append(ui.text(26, y, ln))
+    alt = x["day_alt"].format(d=f"{dd:%d.%m.%Y}" if _de(t) else dd.isoformat(), kw=_n(kw, t) if kw is not None else "–",
+                              at=f" ({at})" if at else "", r=real, o=obs)
+    alt = "; ".join([alt, *alts, *missing])
+    return ui.svg(y + 12, alt, "".join(body)), alt
+
+
+# ------------------------------------------------------------------------------------------------------------- advice tiles
+
+def ratschlaege(advice: Any, status: Any, lang: str | None) -> tuple[str | None, str | None]:
+    """One tile per advice: a pill (suggestion or finding, with its sign), the title, the number with its unit, the reason in one
+    sentence, the suggestion and the setting it means. Without advice: why not yet, one line per part."""
+    x = _tb(lang)
+    items = [a for a in advice if isinstance(a, dict) and a.get("title") and a.get("reason")] if isinstance(advice, list) else []
+    reasons = [str(s) for s in status if s] if isinstance(status, list) else []
+    if not items and not reasons:
+        return None, None
+    body: list[str] = []
+    if not items:
+        body.append(ui.text(4, 20, x["adv_none"], weight="700", size=ui.S_TITEL, fill=ui.TEXT_STARK))
+        y = 26.0
+        for s in reasons:
+            y += 26
+            body.append(_info_zeichen(y))
+            for k, ln in enumerate(_zeilen(s, ui.MIN_SCHRIFT, R - 28, 3)):
+                if k:
+                    y += 18
+                body.append(ui.text(26, y, ln, fill=ui.TEXT_STARK))
+        alt = x["adv_none"] + ": " + " ".join(reasons)
+        return ui.svg(y + 12, alt, "".join(body)), alt
+    y, alts = 0.0, []
+    for a in items:
+        sugg = a.get("level") == "suggestion"
+        farbe = ui.AKZENT if sugg else ui.INFO
+        pill = ("➜ " + x["adv_sugg"]) if sugg else (ui.STATUS_ZEICHEN[ui.INFO] + " " + x["adv_info"])
+        y0, yy, inner = y, y + 26, []
+        pw = ui.breite_von(pill, ui.MIN_SCHRIFT, True) + 16
+        inner.append(ui.text(16, yy, ui.fit(a["title"], ui.S_TITEL, R - pw - 30, True), weight="700", size=ui.S_TITEL, fill=ui.TEXT_STARK))
+        inner.append(ui.marke(R - 8, yy, pill, farbe))
+        val, unit = str(a.get("value") or ""), str(a.get("unit") or "")
+        if val:
+            yy += 32
+            vw = ui.breite_von(val, ui.S_GROSS, True)
+            inner.append(ui.text(16, yy, val, weight="700", size=ui.S_GROSS, fill=ui.TEXT_STARK))
+            inner.append(ui.text(22 + vw, yy, ui.fit(unit, ui.MIN_SCHRIFT, R - 40 - vw)))
+            yy += 4
+        for ln in _zeilen(a["reason"], ui.MIN_SCHRIFT, R - 30, 4):
+            yy += 18
+            inner.append(ui.text(16, yy, ln))
+        if a.get("suggestion"):
+            yy += 6
+            for ln in _zeilen(a["suggestion"], ui.MIN_SCHRIFT, R - 30, 4, True):
+                yy += 18
+                inner.append(ui.text(16, yy, ln, weight="700", fill=ui.TEXT_STARK))
+        if a.get("setting"):
+            for ln in _zeilen(x["adv_setting"].format(s=a["setting"]), ui.MIN_SCHRIFT, R - 30, 2):
+                yy += 18
+                inner.append(ui.text(16, yy, ln))
+        h = yy - y0 + 14
+        body.append(f"<rect x='4' y='{y0:.1f}' width='{R - 4:.1f}' height='{h:.1f}' rx='12' fill='{ui.FLAECHE}' fill-opacity='0.10'/>"
+                    f"<rect x='4' y='{y0:.1f}' width='5' height='{h:.1f}' rx='2.5' fill='{farbe}'/>")
+        body.extend(inner)
+        y = y0 + h + 10
+        alts.append(" ".join(str(s) for s in (pill, a["title"] + ":", val, unit, a["reason"], a.get("suggestion") or "",
+                                              x["adv_setting"].format(s=a["setting"]) if a.get("setting") else "") if s))
+    alt = x["adv_alt"].format(list=" | ".join(alts))
+    return ui.svg(y, alt, "".join(body)), alt
+
+
+# ------------------------------------------------------------------------------------------------------------- fleet
+
+def flotte(fleet: Any, lang: str | None) -> tuple[str | None, str | None]:
+    """The fleet comparison, only for those who share anonymous data. Without fleet values (stage 1): the own month peak and a
+    dashed, empty bar 'fleet: follows'. With values: the middle half of the fleet as a band, its middle as a mark and the own
+    peak as a point, each labelled."""
+    t, x = _t(lang), _tb(lang)
+    f = fleet if isinstance(fleet, dict) else {}
+    if not f.get("shared"):
+        return None, None
+    you = _f(f.get("your_peak_kw"))
+    body = [ui.text(4, 20, x["fleet_title"], weight="700", size=ui.S_TITEL, fill=ui.TEXT_STARK),
+            ui.kacheln(32, [(_n(you, t) if you is not None else None, "kW", x["fleet_you"])])]
+    y = 124.0 if you is not None else 44.0
+    med, a, b = _f(f.get("median_kw")), _f(f.get("p25_kw")), _f(f.get("p75_kw"))
+    if f.get("available") and med is not None:
+        vmax = max(v for v in (you, med, a, b, 1.0) if v is not None) * 1.15
+        x0, x1 = 8.0, R - 8
+
+        def px(v: float) -> float:
+            return x0 + (x1 - x0) * max(0.0, min(vmax, v)) / vmax
+
+        body.append(f"<rect x='{x0:.1f}' y='{y:.1f}' width='{x1 - x0:.1f}' height='14' rx='7' fill='{ui.FLAECHE}' fill-opacity='0.16'/>")
+        if a is not None and b is not None and b > a:
+            body.append(f"<rect x='{px(a):.1f}' y='{y:.1f}' width='{px(b) - px(a):.1f}' height='14' rx='7' fill='{ui.FLAECHE}' fill-opacity='0.45'/>")
+        body.append(f"<rect x='{px(med) - 1.5:.1f}' y='{y - 6:.1f}' width='3' height='26' fill='{ui.TEXT_STARK}'/>")
+        lab = x["fleet_mid"].format(v=_n(med, t))
+        half = ui.breite_von(lab, ui.MIN_SCHRIFT, True) / 2
+        body.append(ui.text(min(max(px(med), 4 + half), R - half), y + 40, lab, "middle", weight="700", fill=ui.TEXT_STARK))
+        if you is not None:
+            body.append(f"<circle cx='{px(you):.1f}' cy='{y + 7:.1f}' r='8' fill='{ui.AKZENT}' stroke='#ffffff' stroke-width='1.5'/>")
+            lab = f"{x['you']} {_n(you, t)} kW"
+            half = ui.breite_von(lab, ui.MIN_SCHRIFT, True) / 2
+            body.append(ui.text(min(max(px(you), 4 + half), R - half), y - 12, lab, "middle", weight="700", fill=ui.TEXT_STARK))
+        n = int(_f(f.get("households")) or 0)
+        lg, yl = _legend_y(y + 70, [("quadrat", ui.FLAECHE, x["fleet_band"]), ("kreis", ui.AKZENT, x["you"])])
+        body.append(lg)
+        body.append(ui.text(4, yl + 22, x["fleet_from"].format(n=n)))
+        rest = x["fleet_alt_data"].format(m=_n(med, t), a=_n(a, t) if a is not None else "–", b=_n(b, t) if b is not None else "–", n=n)
+        y = yl + 32
+    else:
+        body.append(f"<rect x='8' y='{y:.1f}' width='{R - 16:.1f}' height='14' rx='7' fill='none' stroke='{ui.TEXT_LEISE}' "
+                    f"stroke-width='1.5' stroke-dasharray='4 3'/>")
+        body.append(ui.text(W / 2, y + 36, x["fleet_follows"], "middle", weight="700", fill=ui.TEXT_STARK))
+        body.append(_info_zeichen(y + 64))
+        body.append(ui.text(26, y + 64, ui.fit(x["fleet_wait"], ui.MIN_SCHRIFT, R - 28)))
+        rest = x["fleet_wait"]
+        y += 78
+    alt = x["fleet_alt"].format(y=_n(you, t) if you is not None else "–", rest=rest)
+    return ui.svg(y, alt, "".join(body)), alt

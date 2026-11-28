@@ -464,10 +464,11 @@ def tage_auswahl(day_peaks: Any, heute: date, lang: str | None = "de", n: int = 
 
 
 def tag_detail(day: Any, day_peaks: Any, quarters: Any, log: Any, protokoll_rows: Any, limit_kw: Any, lang: str | None = "de",
-               names: list[str] | None = None, voltage: float = 230.0) -> dict[str, Any]:
+               names: list[str] | None = None, voltage: float = 230.0, counts: Any = None) -> dict[str, Any]:
     """What is stored about one day: its peak and time, its quarter hours (the guard keeps 120 days), the lines of the log of that
-    day and the forecast log (since 0.15.1). What is missing is named in `missing`, one sentence each. A repeated hour at the
-    change of the clock: per quarter hour the higher value."""
+    day and the forecast log (since 0.15.1). The interventions of the day come from the counts (kept 40 days), else from the log.
+    What is missing is named in `missing`, one sentence each. A repeated hour at the change of the clock: per quarter hour the
+    higher value."""
     dd = _tag(day)
     info = day_peaks.get(str(day)) if isinstance(day_peaks, dict) and dd else None
     info = info if isinstance(info, dict) else {}
@@ -494,9 +495,13 @@ def tag_detail(day: Any, day_peaks: Any, quarters: Any, log: Any, protokoll_rows
         if isinstance(e, dict) and str(e.get("t") or "").startswith(res["date"]) and isinstance(e.get("text"), str):
             if len(res["log"]) < TAG_LOG:
                 res["log"].append([str(e["t"])[11:16], e["text"], bool(e.get("shadow"))])
-    for _, _, observed, _, _, d in _reductions(log, names if names is not None else _all_names(log), voltage):
-        if d == res["date"]:
-            res["interventions"]["observed" if observed else "real"] += 1
+    c = counts.get(res["date"]) if isinstance(counts, dict) else None
+    if isinstance(c, dict):
+        res["interventions"] = {"real": int(_f(c.get("real")) or 0), "observed": int(_f(c.get("shadow")) or 0)}
+    else:
+        for _, _, observed, _, _, d in _reductions(log, names if names is not None else _all_names(log), voltage):
+            if d == res["date"]:
+                res["interventions"]["observed" if observed else "real"] += 1
     rows = [r for r in (protokoll_rows or []) if isinstance(r, dict) and isinstance(r.get("slot"), int)]
     if rows:
         flagged = sum(1 for r in rows if int(_f(r.get("flags")) or 0) & 1)
@@ -572,7 +577,7 @@ def berater(day_peaks: Any, log: Any, counts: Any, devices: Any, heute: date, li
             rows = protokoll_rows(chosen) if protokoll_rows else None
         except Exception:  # noqa: BLE001 - the local log must never break the advisor
             rows = None
-        detail = tag_detail(chosen, day_peaks, quarters, log, rows, limit_kw, lang, _names(devices) or None, voltage)
+        detail = tag_detail(chosen, day_peaks, quarters, log, rows, limit_kw, lang, _names(devices) or None, voltage, counts)
     return {"advice": advice, "pattern": muster, "interventions": eingriffe,
             "limit_test": grenze_testen(day_peaks, test_kw, limit_kw, heute, months, prices), "days": days, "day": detail,
             "fleet": flotten_vergleich(shared, month_peak_kw, fleet), "status": status_zeilen(muster, eingriffe, lang)}

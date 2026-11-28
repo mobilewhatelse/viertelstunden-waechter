@@ -394,6 +394,9 @@ class TagTests(unittest.TestCase):
         self.assertTrue(d["protocol"]["stored"])
         self.assertEqual(d["protocol"]["flagged"], 1)
         self.assertEqual(d["protocol"]["peak"]["m5"], 11.8)
+        # the counts of the guard (kept 40 days) win over the log (200 lines)
+        d = b.tag_detail(day, p, quarters, log, rows, 10.0, "de", counts={day: {"real": 4, "shadow": 2}})
+        self.assertEqual(d["interventions"], {"real": 4, "observed": 2})
 
     def test_detail_says_what_is_missing(self):
         d = b.tag_detail("2026-05-01", {"2026-05-01": {"kw": 9.0, "at": ""}}, [], [], [], 10.0, "de")
