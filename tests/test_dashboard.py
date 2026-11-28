@@ -196,6 +196,8 @@ class DashboardTests(unittest.TestCase):
             for state, attrs in (("unavailable", {}), ("unknown", {}), ("intervening", full), ("2026-11-27T17:00:00+00:00", full)):
                 try:
                     out = _render(card["content"], state, attrs)
+                except unittest.SkipTest:
+                    raise   # no jinja2 (GitHub): skip, not a failure
                 except Exception as err:  # noqa: BLE001
                     self.fail(f"{card['content'][:80]!r} with {state}: {err}")
                 self.assertNotIn("None", out, card["content"][:80])
