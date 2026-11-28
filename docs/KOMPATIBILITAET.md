@@ -10,7 +10,7 @@ die Hilfe der Community brauchen. *Stand der Prüfung: 25.10.2026, Integrationsv
 |---|---|
 | ✅ | **Getestet.** Mindestens ein Abend im Modus *Aktiv* mit einem echten Eingriff und beobachtetem echtem Zurücknehmen, auf echter Hardware, gemeldet mit Versionsnummer (siehe unten). |
 | ⚠️ | **In Prüfung.** Auf echter Hardware im Modus *Aktiv* eingegriffen und zurückgenommen, aber die Wirkung auf die Leistung ist noch nicht eindeutig belegt (z. B. weil eine Cloud die Leistung nur selten meldet). |
-| 🟡 | **Bei den Autoren im Einsatz.** Ihre Hardware, Beobachtungsmodus mit dieser Integration (der Freigabe-Weg wurde im echten Betrieb noch nicht ausgelöst), oder dieselben Entitäten werden von den eigenen Automationen bzw. dem Vorgänger-Skript benutzt. |
+| 🟡 | **Bei den Autoren im Einsatz.** Die Hardware der Autoren, Beobachtungsmodus mit dieser Integration (der Freigabe-Weg wurde im echten Betrieb noch nicht ausgelöst), oder dieselben Entitäten werden von den eigenen Automationen bzw. dem Vorgänger-Skript benutzt. |
 | 🔍 | **Entitätstypen im Quelltext der Integration bestätigt** (Version aus Home Assistant 2026.10). Auf Hardware **nicht** getestet; ob dein Modell oder deine Firmware die Funktion unterstützt, ist offen. |
 | ❔ | **Nicht geprüft / Hilfe gesucht.** Die Integration hat die Plattformen (`number`, `select`, `switch`), die Entitäten entstehen aber aus Gerätedefinitionen oder wurden nicht angesehen. Bitte testen und melden. |
 | ❌ | **Keine passende Entität gefunden** (nichts Schreibbares, das die Leistung senkt oder den Modus ändert). Skript oder Ein/Aus-Schalter verwenden. |
