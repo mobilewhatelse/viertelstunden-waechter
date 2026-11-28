@@ -81,7 +81,53 @@ async def async_setup_entry(hass: HomeAssistant, entry: WaechterEntry, add: AddE
         WeeklyReportSensor(w),
         ExplanationSensor(w),
         DeviceCheckSensor(w),
+        AdvisorSensor(w),
     ])
+
+
+ADVISOR_CHARTS = ("clock_chart", "limit_chart", "day_chart", "fleet_chart")
+
+
+class AdvisorSensor(ChartMixin, WaechterEntity, SensorEntity):
+    """Spitzen-Berater (stage 1, berater.py): the state is the number of pieces of advice; the attributes hold them and the
+    graphics (advice tiles, peak clock, limit test, the chosen day, fleet comparison). Nothing of it is recorded. It only reads:
+    it never changes a setting and never takes part in the control."""
+
+    _unrecorded_attributes = (frozenset({"advice", "pattern", "interventions", "limit_test", "day", "days", "fleet", "status"})
+                              | CHART_ATTRS | frozenset(a + s for a in ADVISOR_CHARTS for s in ("", "_alt")))
+    _attr_icon = "mdi:lightbulb-on-outline"
+
+    def __init__(self, w) -> None:
+        super().__init__(w, "advisor")
+
+    def _result(self) -> dict[str, Any]:
+        try:
+            r = self.waechter.advisor()
+        except Exception:  # noqa: BLE001 - display only: a failing advisor leaves the sensor empty, never the guard
+            _chart_failed("advisor")
+            return {}
+        return r if isinstance(r, dict) else {}
+
+    @property
+    def native_value(self) -> int:
+        return len(self._result().get("advice") or [])
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        r, lang = self._result(), self._lang
+        lt = {k: v for k, v in (r.get("limit_test") or {}).items() if k != "series"}   # the bars are in the graphic
+        day = {k: v for k, v in (r.get("day") or {}).items() if k != "quarters"} if r.get("day") else None
+        currency = getattr(self.waechter.hass.config, "currency", "EUR")
+        return {
+            "advice": r.get("advice") or [], "status": r.get("status") or [], "pattern": r.get("pattern"),
+            "interventions": r.get("interventions"), "limit_test": lt or None, "days": [o.get("label") for o in r.get("days") or []],
+            "day": day, "fleet": r.get("fleet"),
+            **self._chart("advice", bilder.ratschlaege, r.get("advice"), r.get("status"), lang),
+            **self._chart("clock", bilder.spitzen_uhr, r.get("pattern"), lang, prefix="clock_chart"),
+            **self._chart("limit", bilder.grenze_test, r.get("limit_test"), lang, currency, prefix="limit_chart"),
+            **self._chart("day", bilder.tag_im_detail, r.get("day"), lang, prefix="day_chart"),
+            **self._chart("fleet", bilder.flotte, r.get("fleet"), lang, prefix="fleet_chart"),
+        }
 
 
 class DeviceCheckSensor(ChartMixin, WaechterEntity, SensorEntity):

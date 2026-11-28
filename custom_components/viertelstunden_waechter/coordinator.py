@@ -29,6 +29,7 @@ from .const import CONF_EVCC_BACKUP, CONF_EVCC_PASSWORD, CONF_EVCC_URL, D_EVCC_L
 from .const import D_ART, D_BATTERY_POWER, D_MAX_CURRENT
 from .const import D_RUNNING, D_START_KW, PRECAUTION_ENTITIES
 from .const import D_MAY_PAUSE, D_WB_PAUSE, D_WB_PAUSE_VALUE, D_WB_RESUME, D_WB_RESUME_VALUE
+from . import berater
 from . import geraete_check as gc
 from . import protokoll as pr
 from .evcc import (SOURCES_DIFFER_AFTER_S, EvccClient, GridDiffer, choose_grid, parse_grid_kw, parse_loadpoint, target_ceiling,
@@ -138,6 +139,10 @@ class Waechter:
         self.weekly_enabled = True       # weekly report on Monday morning
         self.share_usage = bool(self.cfg.get("share_usage"))   # voluntary anonymous usage statistics, weekly (default off, rueckmeldung.py)
         self.feedback_text = ""          # the text field for a feedback
+        # advisor (stage 1, berater.py): only what the user tries out on the dashboard; never part of the control, not restored
+        self.advisor_limit_kw: float | None = None   # *Test a limit*: None = the set limit
+        self.advisor_day: str | None = None          # *Choose a day*: None = the highest day
+        self._advisor_cache: tuple[Any, dict[str, Any]] | None = None
         self.diag_calls = fb.Calls()     # bug report: how fast and how often commands arrived or failed (only in memory)
         self._diag_lines = fb.Lines()    # bug report: the last warnings of the guard (only in memory)
         self._usage: dict[str, Any] = {}  # {"kennung", "gesendet"}: the random id of this installation and the last report
@@ -910,8 +915,46 @@ class Waechter:
     def build_week(self, start, days: int = 7) -> dict[str, Any]:
         month = (start + timedelta(days=days - 1)).strftime("%Y-%m")
         mp = self.months.get(month, {}).get("kw")
+        try:   # the most important advice as one line (only when there is one); the advisor must never break the report
+            line = berater.wochen_zeile(self.advisor().get("advice"), self.hass.config.language)
+        except Exception:  # noqa: BLE001
+            _LOGGER.debug("Advisor line of the weekly report left out", exc_info=True)
+            line = None
         return week_report(self.day_peaks, self.counts, self.limit_kw, start, days, float(mp) if mp else None,
-                           self.month_costs(month) if mp else None, self.hass.config.language)
+                           self.month_costs(month) if mp else None, self.hass.config.language, advice_line=line)
+
+    # ---------- advisor (Spitzen-Berater, stage 1) ----------
+
+    def advisor(self) -> dict[str, Any]:
+        """Everything the sensor *Advisor* shows (berater.py). Only reads what is stored anyway: it never changes a setting and
+        never takes part in the control. Worked out again only when its inputs change (the sensors are written every 20 s)."""
+        now = dt_util.now()
+        lang = self.hass.config.language
+        month = now.strftime("%Y-%m")
+        last_day = max(self.day_peaks) if self.day_peaks else None
+        key = (now.date(), lang, len(self.day_peaks), last_day, repr(self.day_peaks.get(last_day)) if last_day else None,
+               len(self.log), self.log[0].get("t") if self.log else None, repr(self.counts.get(now.strftime("%Y-%m-%d"))),
+               self.limit_kw, self.advisor_limit_kw, self.advisor_day, self.price_low, self.price_high, self.price_threshold,
+               self.costs_enabled, self.predictive, self.share_usage, len(self.quarters), self.protokoll.days_count(),
+               repr(self.months.get(month)), repr(self.month_peak))
+        if self._advisor_cache is not None and self._advisor_cache[0] == key:
+            return self._advisor_cache[1]
+        devices = [{"name": d.get(D_NAME), "priority": d.get("priority", 5), "kind": d.get(D_KIND)}
+                   for d in self.raw_devices.values() if d.get(D_KIND) != KIND_VEHICLE]
+        mp = self.month_peak or {}
+        res = berater.berater(
+            self.day_peaks, self.log, self.counts, devices, now.date(), limit_kw=self.limit_kw, test_kw=self.advisor_limit_kw,
+            day=self.advisor_day, lang=lang, shared=self.share_usage,
+            month_peak_kw=mp.get("kw") if mp.get("month") == month else None, months=self.months,
+            prices=(self.price_low, self.price_high, self.price_threshold) if self.costs_enabled and self.prices_set else None,
+            quarters=self.quarters, protokoll_rows=self.protokoll.rows, predictive=self.predictive,
+            voltage=float(self.cfg.get(CONF_VOLTAGE, 230.0)))
+        self._advisor_cache = (key, res)
+        return res
+
+    def advisor_changed(self) -> None:
+        """A trial value of the advisor was changed on the dashboard: the entities are written again (nothing else happens)."""
+        async_dispatcher_send(self.hass, self.signal)
 
     async def send_week_report(self, current: bool = False, push: bool = True) -> dict[str, Any]:
         """The last full week (Mon-Sun), or with `current` the running week so far."""

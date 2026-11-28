@@ -289,6 +289,9 @@
           "comfort": "Geringster Komfortverlust",
           "order": "Strenge Reihenfolge"
         }
+      },
+      "advisor_day": {
+        "name": "Tag wählen (Berater)"
       }
     },
     "number": {
@@ -306,6 +309,9 @@
       },
       "price_threshold": {
         "name": "Preisschwelle"
+      },
+      "advisor_limit": {
+        "name": "Grenze testen (Berater)"
       }
     },
     "sensor": {
@@ -415,6 +421,9 @@
           "sharing_off": "Braucht Datenfreigabe",
           "confirm": "Bitte unter Reparaturen bestätigen"
         }
+      },
+      "advisor": {
+        "name": "Berater"
       }
     },
     "switch": {

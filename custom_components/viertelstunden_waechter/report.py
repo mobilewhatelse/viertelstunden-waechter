@@ -45,8 +45,10 @@ def week_report(
     month_peak_kw: float | None = None,
     month_costs: dict[str, float | None] | None = None,
     lang: str = "de",
+    advice_line: str | None = None,
 ) -> dict[str, Any]:
-    """Summary of the `days` days from `start` (a Monday for a full week)."""
+    """Summary of the `days` days from `start` (a Monday for a full week). `advice_line`: the most important advice of the
+    advisor (berater.wochen_zeile), one line at the end, only when there is one."""
     x = TEXTS["en" if not lang.startswith("de") else "de"]
     dates = [(start + timedelta(days=i)).isoformat() for i in range(days)]
     peaks = {d: day_peaks[d] for d in dates if d in day_peaks}
@@ -70,6 +72,8 @@ def week_report(
         lines.append(x["month"].format(month=month, kw=month_peak_kw))
     if month_costs and month_costs.get("cost") is not None:
         lines.append(x["cost"].format(month=month, cost=month_costs["cost"], saving=month_costs.get("saving") or 0.0))
+    if advice_line:
+        lines.append(str(advice_line))
     return {
         "week": week_label(start),
         "start": start.isoformat(),

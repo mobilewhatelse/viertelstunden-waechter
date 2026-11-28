@@ -1,4 +1,4 @@
-"""Selects: operating mode (off / observe / active) and strategy."""
+"""Selects: operating mode (off / observe / active), strategy, and the day the advisor shows."""
 
 from __future__ import annotations
 
@@ -15,7 +15,46 @@ from .entity import WaechterEntity
 
 async def async_setup_entry(hass: HomeAssistant, entry: WaechterEntry, add: AddEntitiesCallback) -> None:
     w = entry.runtime_data
-    add([ModeSelect(w), StrategySelect(w)])
+    add([ModeSelect(w), StrategySelect(w), AdvisorDaySelect(w)])
+
+
+NO_DAY = "–"
+
+
+class AdvisorDaySelect(WaechterEntity, SelectEntity):
+    """*Choose a day* (advisor, stage 1): one of the highest days of the last 90 days, shown in the card *Your day in detail*.
+    Display only: it changes nothing at the guard and is not restored after a restart (then the highest day)."""
+
+    _attr_icon = "mdi:calendar-search"
+
+    def __init__(self, w) -> None:
+        super().__init__(w, "advisor_day")
+
+    def _days(self) -> list[dict]:
+        try:
+            return [o for o in self.waechter.advisor().get("days") or [] if o.get("label") and o.get("date")]
+        except Exception:  # noqa: BLE001 - display only
+            return []
+
+    @property
+    def options(self) -> list[str]:
+        return [o["label"] for o in self._days()] or [NO_DAY]
+
+    @property
+    def current_option(self) -> str | None:
+        try:
+            day = (self.waechter.advisor().get("day") or {}).get("date")
+        except Exception:  # noqa: BLE001 - display only
+            day = None
+        return next((o["label"] for o in self._days() if o["date"] == day), NO_DAY if not self._days() else None)
+
+    async def async_select_option(self, option: str) -> None:
+        day = next((o["date"] for o in self._days() if o["label"] == option), None)
+        if day is None:
+            return
+        self.waechter.advisor_day = day   # only what the advisor shows, nothing at the guard
+        self.waechter.advisor_changed()
+        self.async_write_ha_state()
 
 
 class ModeSelect(WaechterEntity, SelectEntity, RestoreEntity):
