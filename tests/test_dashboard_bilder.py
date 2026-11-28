@@ -115,7 +115,7 @@ class ImageTests(unittest.TestCase):
                 elif tag == "text":
                     x, y = float(el.get("x")), float(el.get("y"))
                     size = float(el.get("font-size"))
-                    width = ui.breite_von(el.text or "", size)
+                    width = ui.breite_von(el.text or "", size, el.get("font-weight") == "700")   # bold runs wider
                     left = {"start": x, "middle": x - width / 2, "end": x - width}[el.get("text-anchor")]
                     self.assertGreaterEqual(left, -1, (name, el.text))
                     self.assertLessEqual(left + width, ui.BREITE + 1, (name, el.text))
@@ -304,6 +304,70 @@ class ContentTests(unittest.TestCase):
         mondays = [TODAY - timedelta(days=i) for i in range(42) if (TODAY - timedelta(days=i)).weekday() == 0]
         shown = [m for m in mondays if m.strftime("%d.%m.") in svg]
         self.assertGreaterEqual(len(shown), 4)
+
+
+class ReviewTests(unittest.TestCase):
+    """Smaller findings of the review of 28.11.2026."""
+
+    def test_red_bars_carry_a_cross_like_the_legend(self):
+        """The legend says ✕, so the red bars carry it (colour never alone): one cross per run of red quarter hours."""
+        q = quarters(n=60, peak_at=40, peak=11.2)
+        self.assertEqual(bilder.viertelstunden(q, 10.0, "de")[0].count(">✕<"), 1)
+        q[41][1] = q[50][1] = 10.8
+        self.assertEqual(bilder.viertelstunden(q, 10.0, "de")[0].count(">✕<"), 2)   # 40+41 one run, 50 another
+        self.assertEqual(bilder.viertelstunden(quarters(peak=9.0), 10.0, "de")[0].count("✕"), 0)
+        svg, _ = bilder.prognose(hours(high=11.0), 9.5, "de")
+        self.assertEqual(svg.count(">✕<"), 1)
+        self.assertEqual(bilder.prognose(hours(high=8.0), 9.5, "de")[0].count("✕"), 0)
+
+    def test_target_of_zero_or_below_draws_no_broken_rectangle(self):
+        for z in (0.0, -1.0):
+            svg, _ = bilder.prognose(hours(), z, "de")
+            root = check_image(self, svg)
+            for el in root.iter("{http://www.w3.org/2000/svg}rect"):
+                self.assertGreaterEqual(float(el.get("height")), 0, (z, el.attrib))
+            self.assertNotIn(ui.FEHLER, svg, z)    # no target: nothing is "above the target"
+
+    def test_profile_alt_without_highest_values(self):
+        only_typical = [{"day": d, "typical": [1.0 + h / 10 for h in range(24)], "high": [None] * 24} for d in range(7)]
+        _, alt = bilder.profil(only_typical, 9.5, "de")
+        self.assertNotIn("Mo 0 Uhr", alt)
+        self.assertNotIn("0,0", alt)
+        self.assertIn("3,3 kW", alt)
+        only_high = [{"day": d, "typical": [None] * 24, "high": [2.0 + h / 8 for h in range(24)]} for d in range(7)]
+        _, alt = bilder.profil(only_high, 9.5, "en")
+        self.assertNotIn("0.0", alt)
+        self.assertIn("4.9 kW", alt)
+
+    def test_weather_alt_without_tiles_ends_cleanly(self):
+        _, alt = bilder.wetter({"configured": True, "enabled": True, "active": True, "days": 20}, "de")
+        self.assertFalse(alt.rstrip().endswith(";"), alt)
+        self.assertNotIn("; ", alt)
+
+    def test_axis_below_5_kw_with_one_decimal(self):
+        small = [[f"{i // 4:02d}:{i % 4 * 15:02d}", 1.0] for i in range(8)]
+        svg, _ = bilder.viertelstunden(small, None, "de")
+        self.assertIn(">1,1<", svg)          # 1.1 kW at the top, not "1"
+        svg, _ = bilder.viertelstunden(small, None, "en")
+        self.assertIn(">1.1<", svg)
+        svg, _ = bilder.viertelstunden(quarters(), 10.0, "de")
+        self.assertIn(">12<", svg)           # from 5 kW whole numbers as before
+
+    def test_twelve_months_do_not_overlap(self):
+        twelve = [{"month": f"2026-{m:02d}", "peak_kw": 10.0 + m / 10, "peak_without_kw": None} for m in range(1, 13)]
+        svg, alt = bilder.monate(twelve, 10.0, "de")
+        root = ET.fromstring(svg)
+        slot = (bilder.R - bilder.L) / 12
+        values = [t for t in root.iter("{http://www.w3.org/2000/svg}text")
+                  if re.fullmatch(r"\d+(,\d)?", t.text or "") and t.get("text-anchor") == "middle"]
+        self.assertEqual(len(values), 12)
+        for t in values:
+            bold = t.get("font-weight") == "700"
+            self.assertGreaterEqual(float(t.get("font-size")), 13)
+            self.assertLessEqual(ui.breite_von(t.text, float(t.get("font-size")), bold) + 4, slot, t.text)
+        self.assertIn("Dez 2026: 11,2 kW", alt)    # the alt text keeps the decimal
+        svg, _ = bilder.monate(months()[:3], 10.0, "de")
+        self.assertIn(">8,1<", svg)                # few months: with the decimal
 
 
 if __name__ == "__main__":

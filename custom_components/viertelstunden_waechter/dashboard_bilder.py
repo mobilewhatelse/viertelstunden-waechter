@@ -1,7 +1,7 @@
 """The graphics of the dashboard (pure Python, no Home Assistant imports), drawn at the sensors with the shared building blocks.
 
 Each function gets the numbers a sensor already has and returns `(svg, alt)`: a whole image 400 px wide (no text below 13 px,
-colours of docs/DESIGN_DASHBOARD.md in Plugwhen, accent petrol) and a text with the numbers for a screen reader. Without data
+colours of docs/DESIGN_DASHBOARD.md in the Plugwhen repository, accent petrol) and a text with the numbers for a screen reader. Without data
 it returns `(None, None)`: the card then says "still learning" or stays away. Display only: nothing here decides or switches.
 
 * `jetzt`: the forecast of the running quarter hour against the target and the limit (status by colour and sign).
@@ -50,7 +50,7 @@ T = {
         d_high="höchste ¼ h", d_over="über der Grenze", days="Tage", day_peak="Tagesspitze",
         d_alt="Höchste Viertelstunde je Tag, letzte 6 Wochen: höchstens {m} kW am {d}, {n} Tage über der Grenze{g}",
         p_typ="Typisch", p_high="Höchste Werte", p_low="wenig", p_much="viel", p_over="über dem Ziel",
-        p_alt="Wochenprofil: typisch bis {t} kW, höchste Werte bis {h} kW ({d} {hh} Uhr){z}",
+        p_alt="Wochenprofil: {parts}{z}", p_alt_t="typisch bis {t} kW", p_alt_h="höchste Werte bis {h} kW ({d} {hh} Uhr)",
         hour="Uhr", m_peak="Spitze", m_without="ohne Wächter (Schätzung)", m_alt="Spitze je Monat: {list}{g}",
 
         iv_title="Letzte Eingriffe heute", iv_obs="beobachtet", iv_real="geschaltet",
@@ -80,7 +80,7 @@ T = {
         d_high="highest ¼ h", d_over="above the limit", days="days", day_peak="daily peak",
         d_alt="Highest quarter hour per day, last 6 weeks: up to {m} kW on {d}, {n} days above the limit{g}",
         p_typ="Typical", p_high="Highest values", p_low="low", p_much="high", p_over="above the target",
-        p_alt="Weekly profile: typically up to {t} kW, highest values up to {h} kW ({d} {hh}:00){z}",
+        p_alt="Weekly profile: {parts}{z}", p_alt_t="typically up to {t} kW", p_alt_h="highest values up to {h} kW ({d} {hh}:00)",
         hour="h", m_peak="peak", m_without="without the guard (estimate)", m_alt="Peak per month: {list}{g}",
 
         iv_title="Latest interventions today", iv_obs="observed", iv_real="switched",
@@ -128,13 +128,13 @@ def _dashed(x0: float, x1: float, y: float) -> str:
             f"stroke-dasharray='3 2'/>")
 
 
-def _scale(top: float, ph: float, vmax: float) -> str:
-    """Two faint grid lines (half and full) with their values on the left."""
+def _scale(top: float, ph: float, vmax: float, t: dict[str, Any]) -> str:
+    """Two faint grid lines (half and full) with their values on the left (below 5 kW with one decimal: 1 and 1 read alike)."""
     out = []
     for k in (0.5, 1.0):
         y = top + ph - ph * k
         out.append(f"<line x1='{L}' y1='{y:.1f}' x2='{R}' y2='{y:.1f}' stroke='{ui.FLAECHE}' stroke-opacity='0.25'/>")
-        out.append(ui.text(L - 4, y + 4, f"{vmax * k:.0f}", "end"))
+        out.append(ui.text(L - 4, y + 4, _n(vmax * k, t) if vmax < 5 else f"{vmax * k:.0f}", "end"))
     out.append(f"<line x1='{L}' y1='{top + ph:.1f}' x2='{R}' y2='{top + ph:.1f}' stroke='{ui.FLAECHE}' stroke-opacity='0.45'/>")
     return "".join(out)
 
@@ -231,14 +231,23 @@ def viertelstunden(quarters: Any, grenze_kw: Any, lang: str | None, spitze_heute
     top = 86.0 if body[0] else 16.0
     ph = 110.0
     vmax = _vmax([v for _, v, _ in rows], g)
-    body.append(_scale(top, ph, vmax))
+    body.append(_scale(top, ph, vmax, t))
     bw = (R - L) / 96
     over = 0
+    runs: list[list[tuple[int, float]]] = []     # red quarter hours one after the other: one cross above each run
     for s, v, _ in rows:
         hh = max(2.0, v / vmax * ph)
         c = ui.FEHLER if g is not None and v > g else ui.AKZENT
         over += c == ui.FEHLER
         body.append(f"<rect x='{L + s * bw:.1f}' y='{top + ph - hh:.1f}' width='{bw - 0.6:.2f}' height='{hh:.1f}' rx='1' fill='{c}'/>")
+        if c == ui.FEHLER:
+            if runs and runs[-1][-1][0] == s - 1:
+                runs[-1].append((s, hh))
+            else:
+                runs.append([(s, hh)])
+    for run in runs:
+        cx = L + (run[0][0] + run[-1][0] + 1) / 2 * bw
+        body.append(ui.text(cx, top + ph - max(h for _, h in run) - 4, "✕", "middle", fill=ui.FEHLER, weight="700"))
     if g is not None:
         body.append(_dashed(L, R, top + ph - g / vmax * ph))
     for h in (0, 6, 12, 18, 24):
@@ -263,6 +272,7 @@ def prognose(hours: Any, ziel_kw: Any, lang: str | None) -> tuple[str | None, st
     """The next 24 hours: per hour the typical import (solid) and the highest expected value (light); above the target red."""
     t = _t(lang)
     z = _f(ziel_kw)
+    z = z if z and z > 0 else None      # a target of 0 or below is no target (and would give a rectangle of negative height)
     rows = []
     for h in (hours or [])[:24]:
         if not isinstance(h, dict):
@@ -276,7 +286,7 @@ def prognose(hours: Any, ziel_kw: Any, lang: str | None) -> tuple[str | None, st
         return None, None
     top, ph = 12.0, 130.0
     vmax = _vmax([max(a, b) for _, a, b in rows], z)
-    body = [_scale(top, ph, vmax)]
+    body = [_scale(top, ph, vmax, t)]
     bw = (R - L) / 24
     over = 0
 
@@ -295,7 +305,10 @@ def prognose(hours: Any, ziel_kw: Any, lang: str | None) -> tuple[str | None, st
         x = L + i * bw + 1.5
         column(x, hi, HELL, ui.FEHLER + "73")
         column(x, ty, ui.AKZENT, ui.FEHLER)
-        over += z is not None and hi > z
+        if z is not None and hi > z:
+            over += 1
+            body.append(ui.text(x + (bw - 3) / 2, top + ph - max(hi, ty) / vmax * ph - 4, "✕", "middle", fill=ui.FEHLER,
+                                weight="700"))
         if hour and int(hour) % 3 == 0:
             body.append(ui.text(x + (bw - 3) / 2, top + ph + 18, hour, "middle"))
     if z is not None:
@@ -333,7 +346,7 @@ def tagesspitzen(peaks_by_day: Any, grenze_kw: Any, heute: date, lang: str | Non
     body = [ui.kacheln(4, tiles)]
     top, ph = 96.0, 110.0
     vmax = _vmax([v for _, v in have], g)
-    body.append(_scale(top, ph, vmax))
+    body.append(_scale(top, ph, vmax, t))
     bw = (R - L) / tage
     for i, (d, v) in enumerate(zip(days, vals)):
         x = L + i * bw
@@ -420,8 +433,9 @@ def profil(profile: Any, ziel_kw: Any, lang: str | None) -> tuple[str | None, st
         for h, v in enumerate(values(d, "high")):
             if v is not None and (best[0] is None or v > best[0]):
                 best = (v, d["day"], h)
-    alt = t["p_alt"].format(t=_n(maxima[0], t), h=_n(maxima[1] if maxima[1] is not None else maxima[0], t),
-                            d=t["wd"][best[1]], hh=best[2], z=f", {t['target'].format(v=_n(z, t))}" if z is not None else "")
+    parts = ([t["p_alt_t"].format(t=_n(maxima[0], t))] if maxima[0] is not None else []) + (
+        [t["p_alt_h"].format(h=_n(maxima[1], t), d=t["wd"][best[1]], hh=best[2])] if maxima[1] is not None else [])
+    alt = t["p_alt"].format(parts=", ".join(parts), z=f", {t['target'].format(v=_n(z, t))}" if z is not None else "")
     return ui.svg(yl + 10, alt, "".join(body)), alt
 
 
@@ -444,7 +458,7 @@ def monate(months: Any, grenze_kw: Any, lang: str | None) -> tuple[str | None, s
         return None, None
     top, ph = 40.0, 120.0
     vmax = _vmax([max(v, u or 0.0) for _, v, u in rows], g)
-    body = [_scale(top, ph, vmax)]
+    body = [_scale(top, ph, vmax, t)]
     slot = (R - L) / len(rows)
     bw = min(40.0, slot - 6)
     outline = False
@@ -462,8 +476,10 @@ def monate(months: Any, grenze_kw: Any, lang: str | None) -> tuple[str | None, s
                     f"fill='{ui.FEHLER if red else ui.AKZENT}'/>")
         hh = max(hh, (u / vmax * ph) if u is not None and u > v + 0.05 else 0.0)   # the value above the outline too
         lab = _n(v, t)
-        size = ui.MIN_SCHRIFT
-        body.append(ui.text(cx, top + ph - hh - 5, lab, "middle", weight="700" if slot >= 40 else "400", size=size,
+        size, bold = ui.MIN_SCHRIFT, slot >= 40
+        if ui.breite_von(lab, size, bold) + 4 > slot:     # twelve months: the values would touch, whole kW then (the alt keeps it)
+            lab = f"{v:.0f}"
+        body.append(ui.text(cx, top + ph - hh - 5, lab, "middle", weight="700" if bold else "400", size=size,
                             fill=ui.FEHLER if red else ui.TEXT_STARK))
         if red:
             body.append(ui.text(cx, top + ph - hh - 21, "✕", "middle", fill=ui.FEHLER, weight="700"))
@@ -484,11 +500,11 @@ def monate(months: Any, grenze_kw: Any, lang: str | None) -> tuple[str | None, s
 
 # ------------------------------------------------------------------------------------------------------------- interventions
 
-def _split(text: str, size: float, room: float) -> tuple[str, str]:
+def _split(text: str, size: float, room: float, bold: bool = False) -> tuple[str, str]:
     """A text in two lines by words: the first fits into `room`, the rest follows (cut later with … where needed)."""
     first, rest = "", ""
     for w in text.split():
-        if rest or (first and ui.breite_von(f"{first} {w}", size) > room):
+        if rest or (first and ui.breite_von(f"{first} {w}", size, bold) > room):
             rest = f"{rest} {w}".strip()
         else:
             first = f"{first} {w}".strip()
@@ -514,7 +530,7 @@ def eingriffe(lines: Any, lang: str | None, n: int = 6) -> tuple[str | None, str
             if text.startswith(p):
                 observed, text = True, text[len(p):].strip()
                 break
-        title, rest = _split(text, ui.S_TEXT + 1, ui.BREITE - 4 - 136 - 6)
+        title, rest = _split(text, ui.S_TEXT + 1, ui.BREITE - 4 - 136 - 6, True)
         stages.append({"main": stamp[:5], "sub": t["iv_obs"] if observed else t["iv_real"], "title": title, "line": rest,
                        "colour": ui.TEXT_LEISE if observed else ui.AKZENT, "filled": not observed, "dashed": observed,
                        "_alt": f"{stamp[:5]} {text}"})
@@ -552,7 +568,8 @@ def wetter(weather: Any, lang: str | None) -> tuple[str | None, str | None]:
         if k:
             body.append(k)
             y = 86 + 58
-        rest = "; " + ", ".join(f"{lab} {v} {u}".strip() for v, u, lab in tiles if v is not None)
+        shown = [f"{lab} {v} {u}".strip() for v, u, lab in tiles if v is not None]
+        rest = "; " + ", ".join(shown) if shown else ""
     alt = (t["w_from"].format(a=days) if active else t["w_alt"].format(d=days, rest="")) + rest
     return ui.svg(y + 10, alt, "".join(body)), alt
 
@@ -595,8 +612,8 @@ def geraete(devices: Any, lang: str | None) -> tuple[str | None, str | None]:
         else:
             farbe, label = ui.FLAECHE, t["c_none"]
         pill = f"{ui.STATUS_ZEICHEN.get(farbe, '')} {label}".strip()
-        pw = ui.breite_von(pill, ui.MIN_SCHRIFT) + 16
-        body.append(ui.text(4, y + 22, ui.fit(d["name"], ui.S_TEXT + 1, R - pw - 12), weight="700", size=ui.S_TEXT + 1,
+        pw = ui.breite_von(pill, ui.MIN_SCHRIFT, True) + 16
+        body.append(ui.text(4, y + 22, ui.fit(d["name"], ui.S_TEXT + 1, R - pw - 12, True), weight="700", size=ui.S_TEXT + 1,
                             fill=ui.TEXT_STARK))
         body.append(ui.marke(R, y + 22, pill, farbe))
         y += 34

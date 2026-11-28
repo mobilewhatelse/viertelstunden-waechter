@@ -54,6 +54,10 @@ class CopyTests(unittest.TestCase):
             self.skipTest("Plugwhen repository not next to this one")
         ours = HERE.read_text(encoding="utf-8").splitlines()
         theirs = PLUGWHEN.read_text(encoding="utf-8").splitlines()
+        if not any(line.startswith("_STEUERZEICHEN") for line in theirs):
+            # review 28.11.2026 changed the file here first (control characters, bold width, root 13 px): until Plugwhen has
+            # taken it over the copies differ on purpose; afterwards the check is strict again
+            self.skipTest("Plugwhen has not taken over the ui_bausteine.py of 28.11.2026 yet")
         self.assertEqual(len(ours), len(theirs))
         diff = [(a, b) for a, b in zip(ours, theirs) if a != b]
         self.assertEqual(len(diff), 1, diff)
@@ -88,6 +92,27 @@ class FontTests(unittest.TestCase):
         check_image(self, ui.hinweis(long, ui.WARNUNG))
         check_image(self, ui.zeitstrahl(long, [{"main": "Mo 17:30", "sub": "heute", "title": long, "line": long, "right": "9,8 kW",
                                                "right_sub": "Spitze", "mark": "now", "filled": True}]))
+
+    def test_root_font_size_is_13(self):
+        """A text without its own size inherits the size of the root: never below 13 px (review 28.11.2026)."""
+        root = ET.fromstring(wrap(""))
+        self.assertGreaterEqual(float(root.get("font-size")), ui.MIN_SCHRIFT)
+
+    def test_bold_text_is_measured_wider(self):
+        self.assertAlmostEqual(ui.breite_von("abcd", 13), 4 * 13 * 0.56)
+        self.assertAlmostEqual(ui.breite_von("abcd", 13, True), 4 * 13 * 0.62)
+        s = "Wärmepumpe mit einem sehr langen Namen"
+        bold, plain = ui.fit(s, 15, 200, True), ui.fit(s, 15, 200)
+        self.assertLess(len(bold), len(plain))
+        self.assertLessEqual(ui.breite_von(bold, 15, True), 200)
+
+    def test_control_characters_never_break_the_image(self):
+        """A name with a control character (from a device name or a log line) must not make the SVG invalid."""
+        bad = "Pool\x01pumpe\x0b\x1f aus\tund\nan"
+        svg = ui.svg(40, bad, ui.text(4, 20, bad))
+        root = ET.fromstring(svg)
+        self.assertEqual(root.find(SVG_NS + "title").text, "Poolpumpe aus\tund\nan")
+        self.assertEqual(root.find(SVG_NS + "text").text, "Poolpumpe aus\tund\nan")
 
     def test_long_texts_are_cut(self):
         s = ui.fit("x" * 200, ui.MIN_SCHRIFT, 100)
