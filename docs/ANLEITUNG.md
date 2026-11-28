@@ -1,7 +1,7 @@
 # Viertelstunden-Wächter – Anleitung
 
 Der Wächter hält den **Mittelwert des Netzbezugs jeder Viertelstunde** unter einer Grenze. Er drosselt dafür die
-Wallbox und schaltet andere Verbraucher kurz ab – nur so weit wie nötig, nach Ihren Prioritäten, und gibt alles
+Wallbox und schaltet andere Verbraucher kurz ab – nur so weit wie nötig, nach deinen Prioritäten, und gibt alles
 wieder frei, sobald Platz ist.
 
 **Warum:** Beim Netzentgelt mit Leistungspreis (in Österreich ab 2027) zählt die höchste Viertelstunde des
@@ -16,7 +16,7 @@ neuen Wert (alle 10 bis 30 s ist gut). Ein Sensor, der nur alle 15 Minuten oder 
 sähe die Viertelstunde erst, wenn sie vorbei ist. Deshalb gilt ein Messwert, der länger als das **Höchstalter** (Einstellung, Standard
 2 Minuten, 0 = aus) nicht geschrieben wurde, als fehlend: kein Eingriff, nach 90 Sekunden wird alles zurückgegeben, Status *keine Daten*.
 Die Attribute `grid_age_s` und `grid_stale` des Status-Sensors zeigen es an. Ohne schnellen Zähler zeigt der Wächter Spitzen, Kosten und
-Prognose im Nachhinein (Beobachtungsmodus); für das Steuern des Ladens nehmen Sie dann den Auto-Planer.
+Prognose im Nachhinein (Beobachtungsmodus); für das Steuern des Ladens nimmst du dann den Auto-Planer.
 
 Zwei Sensoren in Home Assistant, egal aus welcher Integration (dafür ist **nichts aus dem Marketplace** nötig):
 
@@ -46,18 +46,18 @@ Zähler am Netzübergabepunkt ──Kabel──► Wechselrichter ──LAN (lok
 ### Netzbezug aus evcc (seit 0.14, optional)
 
 Läuft [evcc](https://evcc.io) im Haus, kann der Wächter den Netzbezug von dort nehmen: in den allgemeinen Einstellungen die **Adresse von evcc**
-eintragen (zum Beispiel `http://192.168.1.20:7070`; mit dem evcc-Add-on von Home Assistant die IP-Adresse Ihres Home Assistant und Port 7070,
+eintragen (zum Beispiel `http://192.168.1.20:7070`; mit dem evcc-Add-on von Home Assistant die IP-Adresse deines Home Assistant und Port 7070,
 nicht die Adresse aus der Seitenleiste). Beim Speichern werden die Verbindung und der Netzzähler in evcc geprüft.
 
 **Wenig einzutragen:** Läuft evcc auf demselben Rechner wie Home Assistant (Add-on, oder Docker im Netz des Rechners), findet der Wächter es
 bei der Einrichtung und in den Einstellungen unter `http://localhost:7070` und schlägt die Adresse vor (nur, wenn evcc einen Netzzähler meldet).
-Gespeichert wird sie erst mit dem Formular; wer evcc nicht nutzen will, leert das Feld. Ein evcc an anderer Stelle im Netz tragen Sie wie
+Gespeichert wird sie erst mit dem Formular; wer evcc nicht nutzen will, leert das Feld. Ein evcc an anderer Stelle im Netz trägst du wie
 bisher mit seiner Adresse ein. Der Auto-Planer Plugwhen übernimmt Adresse und Passwort von hier, sie müssen nur einmal eingetragen werden.
 
-**Regel für zwei Quellen:** Der Sensor, den Sie eingetragen haben, **gilt immer zuerst**. evcc zählt, wenn kein Sensor eingetragen ist, oder als
-**Reserve** (Schalter *evcc als Reserve für den Netzbezug*, standardmäßig an), solange Ihr Sensor nichts Brauchbares liefert (fehlt oder älter als
+**Regel für zwei Quellen:** Der Sensor, den du eingetragen hast, **gilt immer zuerst**. evcc zählt, wenn kein Sensor eingetragen ist, oder als
+**Reserve** (Schalter *evcc als Reserve für den Netzbezug*, standardmäßig an), solange dein Sensor nichts Brauchbares liefert (fehlt oder älter als
 das Höchstalter). Der Wächter wechselt von selbst zurück. Die beiden Werte werden **nie gemittelt**. Sind beide frisch und weicht der Bezug zwei Minuten lang
-deutlich ab (mehr als 0,3 kW und mehr als 15 %; Einspeisung zählt auf beiden Seiten als 0), steht einmal ein Hinweis im Protokoll; der Wächter regelt weiter mit Ihrem Sensor. Der
+deutlich ab (mehr als 0,3 kW und mehr als 15 %; Einspeisung zählt auf beiden Seiten als 0), steht einmal ein Hinweis im Protokoll; der Wächter regelt weiter mit deinem Sensor. Der
 Status-Sensor zeigt `grid_source` (`sensor` oder `evcc`), `grid_evcc_kw` und `sources_differ`.
 Hat evcc keinen Netzzähler (evcc braucht ihn nur für das Laden mit Sonne), wird die Adresse abgelehnt.
 Mit evcc-Adresse hat das erzeugte Dashboard eine kleine Karte **Quellen im Vergleich**: beide Werte als Balken, welcher gerade gilt, und
@@ -92,14 +92,14 @@ In beiden Fällen arbeitet der Wächter mit dem Netzbezug in W oder kW und, wenn
    Repository, Kategorie *Integration*.)
 2. Einstellungen → Geräte & Dienste → Integration hinzufügen → **Viertelstunden-Wächter**. Ein Assistent führt in vier Schritten
    durch das Nötige (seit 0.14):
-   1. **Netzbezug:** Leistungssensor Ihres Zählers und/oder evcc mit Netzzähler (läuft evcc auf demselben Rechner, ist die Adresse
+   1. **Netzbezug:** Leistungssensor deines Zählers und/oder evcc mit Netzzähler (läuft evcc auf demselben Rechner, ist die Adresse
       schon eingetragen), dazu empfohlen der Bezugszähler.
    2. **Stimmt das Vorzeichen?** Der Wächter zeigt den aktuellen Wert und prüft den Verlauf der letzten Nächte (0 bis 5 Uhr, ohne
-      Sonne muss Bezug positiv sein). Zählt Ihr Zähler den Bezug negativ, ist **„Vorzeichen umkehren“** schon angekreuzt. Ein
+      Sonne muss Bezug positiv sein). Zählt dein Zähler den Bezug negativ, ist **„Vorzeichen umkehren“** schon angekreuzt. Ein
       eigener Template-Sensor zum Umdrehen ist nicht mehr nötig.
-   3. **Grenze** (z. B. 10 kW) und Sicherheitsabstand (z. B. 0,5 kW), mit Ihrer höchsten Viertelstunde der letzten Tage als Hinweis.
+   3. **Grenze** (z. B. 10 kW) und Sicherheitsabstand (z. B. 0,5 kW), mit deiner höchsten Viertelstunde der letzten Tage als Hinweis.
    4. **Geräte:** evcc-Ladepunkt (Name, Mindest- und Höchststrom und ob er Phasen umschalten kann, werden aus evcc übernommen; bei
-      mehreren Ladepunkten wählen Sie ihn nach Namen) oder Wallbox direkt. Dann **Einrichtung abschließen**.
+      mehreren Ladepunkten wählst du ihn nach Namen) oder Wallbox direkt. Dann **Einrichtung abschließen**.
 3. Weitere Geräte **auf der Integrationsseite** hinzufügen (siehe 3.): Schaltflächen **Wallbox / Schaltbares Gerät /
    Notfall-Aktion hinzufügen**. Neben jedem Leistungssensor eines Geräts gibt es ebenfalls **„Vorzeichen umkehren“**; zeigt der
    Sensor eines Verbrauchers fast nur negative Werte, weist der Dialog beim Speichern darauf hin. Jedes Gerät steht danach als eigener Eintrag in der Liste, mit ⋮ → **Ändern**
@@ -201,7 +201,7 @@ Notfall frei, damit er das Haus versorgt und den Netzbezug senkt.
 | Erwartete Entlastung | 800 W | für Planung und Ersparnis-Schätzung |
 | Höchste Dauer | 0 = ohne Grenze | danach wird auf jeden Fall zurückgenommen |
 | Vorherige Werte wiederherstellen | an | stellt die Werte von vor der Freigabe wieder her – **nur die, die noch den Freigabewert haben**; hat inzwischen eine andere Automation etwas gesetzt, bleibt es |
-| Skript nach dem Zurücknehmen | optional | z. B. damit Ihre eigene Automation den Akku setzt (statt Wiederherstellen, wenn der Akku eine eigene Steuerlogik hat) |
+| Skript nach dem Zurücknehmen | optional | z. B. damit deine eigene Automation den Akku setzt (statt Wiederherstellen, wenn der Akku eine eigene Steuerlogik hat) |
 
 Die Batterie wird nur als Maßnahme angeboten, wenn mindestens eine ihrer Einstellungen vom Freigabewert abweicht
 (sie wird nicht zweimal „freigegeben“) und der Ladestand es zulässt. Standard-Priorität ist 10: zuletzt.
@@ -212,7 +212,7 @@ Wärmepumpen werden in Home Assistant auf drei Arten gesteuert; der Wächter unt
 **Bisher nur im Simulator getestet** (es stand keine Wärmepumpe zur Verfügung) – bitte zuerst im
 Beobachtungsmodus ausprobieren.
 
-| Ihre Wärmepumpe bietet | Gerätetyp | Beispiel |
+| Deine Wärmepumpe bietet | Gerätetyp | Beispiel |
 |---|---|---|
 | eine **Leistungsbegrenzung** als Zahl (Prozent, Watt, Kilowatt; oft über Modbus) | **Leistung drosseln** | Zahl „Maximale Verdichterleistung“ 100 → 30 in Schritten von 10 |
 | einen **Sperrkontakt** (SG-Ready / EVU-Sperre) als ein oder zwei Schalter | **Einstellung ändern** | Sperr-Schalter → `on` (SG-Ready-Modus 1: Schalter 1 `on`, Schalter 2 `off`) |
@@ -234,12 +234,12 @@ folgt dem Wert), ohne Sensor wird der Wert je Durchlauf um einen Schritt gesenkt
 - **Höchste Dauer:** Danach wird auf jeden Fall zurückgenommen.
 
 **Einstellung ändern** stellt nach dem Eingriff die vorherigen Werte wieder her, aber nur die, die noch den
-geänderten Wert haben (was inzwischen eine andere Automation gesetzt hat, bleibt). Hat Ihre Wärmepumpe eine
-eigene Steuerlogik, schalten Sie „Vorherige Werte wiederherstellen“ aus und nutzen das Skript-Feld.
+geänderten Wert haben (was inzwischen eine andere Automation gesetzt hat, bleibt). Hat deine Wärmepumpe eine
+eigene Steuerlogik, schalte „Vorherige Werte wiederherstellen“ aus und nutze das Skript-Feld.
 
 ### Notfall-Aktion (Skript)
 
-Für alles, was die anderen Gerätetypen nicht können. Beim **Hausakku** nehmen Sie besser den Gerätetyp Batterie
+Für alles, was die anderen Gerätetypen nicht können. Beim **Hausakku** nimmst du besser den Gerätetyp Batterie
 (oben). Das Beispiel hier zeigt das Prinzip:
 
 Zwei kleine Skripte: eines greift ein, eines nimmt es zurück.
@@ -289,7 +289,7 @@ Alles, was sich darauf zurückführen lässt, geht.
 
 Voraussetzung: Das Gerät hat in Home Assistant einen **Zustand** (an/aus), damit der Wächter weiß, ob es
 läuft. Ein Leistungssensor ist optional, sonst gilt die „angenommene Leistung“. Eingreifen darf der Wächter nur
-bei dem, was Sie eingetragen haben.
+bei dem, was du eingetragen hast.
 
 ### Welche Wallboxen gehen?
 
@@ -317,7 +317,7 @@ Entitätsnamen ändern sich zwischen Versionen – bitte in der eigenen Installa
 | openWB, Tesla Wall Connector, andere | nicht geprüft | | unbekannt |
 
 **Über Hilfsgröße** (die Wallbox kennt den Strom nur über einen Dienst): einen `input_number`-Helfer anlegen
-(A, Schritt 1, Ihr Minimum/Maximum) und eine Automation, die bei Änderung des Helfers den Dienst mit dem Wert
+(A, Schritt 1, dein Minimum/Maximum) und eine Automation, die bei Änderung des Helfers den Dienst mit dem Wert
 aufruft. Den Helfer trägt man als „Einstellung Ladestrom“ ein. Der Wächter ändert dann den Helfer, die Automation
 gibt es weiter.
 
@@ -348,13 +348,13 @@ Sensoren:
   `hours` (stündlich `typical` / `high`, für Diagramme und Karten)
 - **Nächstes Spitzenrisiko** – Zeitpunkt des nächsten oder laufenden Risikofensters (Attribute `until`, `high_kw`)
 
-Die Prognose wird angezeigt und speist den Ladeplan (3c). Das Verhalten des Wächters ändert sie nur, wenn Sie den Schalter
+Die Prognose wird angezeigt und speist den Ladeplan (3c). Das Verhalten des Wächters ändert sie nur, wenn du den Schalter
 **Vorausschauend drosseln nach Prognose** einschalten (siehe unten).
 
 ### Wetterkorrektur (seit 0.14, Schalter **Wetterkorrektur der Prognose**, standardmäßig an)
 
 Heizen im Winter und die Klimaanlage im Sommer verändern die Last; das reine Wochenmuster ist an einem kalten oder heißen Tag zu
-niedrig. In den allgemeinen Einstellungen wählen Sie eine **Wetter-Entität** (Vorhersage der Außentemperatur) und optional einen
+niedrig. In den allgemeinen Einstellungen wählst du eine **Wetter-Entität** (Vorhersage der Außentemperatur) und optional einen
 **Außentemperatur-Sensor**. Ohne beides ändert sich nichts.
 
 - Jeder gelernte Wert merkt sich die Außentemperatur dieser Zeit.
@@ -380,9 +380,9 @@ des Autos, Kapazität); ohne Fahrzeug-Eintrag werden zwei Stunden angenommen. Di
 
 ### Ladeplan eines Auto-Planers (optional)
 
-In den allgemeinen Einstellungen wählen Sie einfach **den Auto-Planer** aus (zum Beispiel *Plugwhen*; er wird vorgeschlagen, wenn genau einer
+In den allgemeinen Einstellungen wählst du einfach **den Auto-Planer** aus (zum Beispiel *Plugwhen*; er wird vorgeschlagen, wenn genau einer
 installiert ist): Der Wächter findet dann die Ladepläne aller seiner Fahrzeuge selbst, auch später hinzugefügte. Einen anderen Planer
-binden Sie über das Feld *Andere Ladeplan-Sensoren* an. Ein Ladeplan-Sensor braucht die Attribute `windows` (Beginn, Ende, `energy_kwh`,
+bindest du über das Feld *Andere Ladeplan-Sensoren* an. Ein Ladeplan-Sensor braucht die Attribute `windows` (Beginn, Ende, `energy_kwh`,
 `peak_kw`) und `departure` sowie den Zustand `planned`, `not_needed` oder `infeasible`.
 
 - Bis zur Abfahrt ist die Prognose das Haus allein **plus das, was der Plan für das Auto in dieser Viertelstunde vorsieht** (Durchschnitt für
@@ -414,7 +414,7 @@ Beide haben verschiedene Aufgaben, und jede läuft auch allein:
 - **Der Planer merkt das Drosseln selbst.** Er vergleicht, was wirklich angekommen ist, mit seinem Plan und verteilt den Rest neu; am
   Wächter wird dafür nichts geändert, er schickt nichts.
 - **Einen Ladeplan verwenden, nicht zwei.** Der Gerätetyp *Fahrzeug (Ladeplan)* des Wächters ist ein einfacher Planer für Anlagen ohne
-  Auto-Planer. Ist ein Auto-Planer gewählt, schalten Sie den eigenen Plan des Wächters aus (*Ladeplan berechnen*), sonst stehen zwei
+  Auto-Planer. Ist ein Auto-Planer gewählt, schalte den eigenen Plan des Wächters aus (*Ladeplan berechnen*), sonst stehen zwei
   Pläne nebeneinander, die sich widersprechen können (zum Beispiel festes Ziel 80 % gegen das Reserve-Ziel des Planers).
 - **Das Dashboard folgt der Wahl** (Dienst *Dashboard erstellen*, siehe 3d.): Ist in den allgemeinen Einstellungen ein Auto-Planer gewählt,
   zeigt die Ladeplan-Karte **den Plan des Planers** – je Fahrzeug den Plan-Sensor, *Bereit zur Abfahrt*, wenn der Planer einen hat, die
@@ -428,20 +428,20 @@ Beide haben verschiedene Aufgaben, und jede läuft auch allein:
 
 ---
 
-## 3. Geräte – Anhang: Was gehört zur Integration, was stellen Sie selbst bereit?
+## 3. Geräte – Anhang: Was gehört zur Integration, was stellst du selbst bereit?
 
 **In der Integration** (nichts weiter zu installieren): Entscheidungslogik, Geräteliste mit Prioritäten und
 Strategien, Beobachtungsmodus und Sperre, Sicherheitsregeln, alle Entitäten (Betriebsart, Strategie, Grenze,
 Sicherheitsabstand, Preise, die vier Zusatz-Schalter, alle Sensoren), Kosten und Ersparnis, „bereits erreichte
 Spitze nutzen“, Meldung bei Eingriff, Lastprognose, Diagnose.
 
-**Außerhalb, in Ihrem eigenen Home Assistant** (hängt von Ihrem Haus ab, kann die Integration nicht mitbringen):
+**Außerhalb, in deinem eigenen Home Assistant** (hängt von deinem Haus ab, kann die Integration nicht mitbringen):
 
 | Was | Warum | Üblicher Weg |
 |---|---|---|
-| Sensor für den Netzbezug (und optional der Bezugszähler) | wird von Ihrem Wechselrichter oder Zähler gemessen | Integration des Wechselrichters, ESPHome, Modbus … |
-| Die Entitäten Ihrer Geräte (Ladestrom, Schalter, Leistungssensoren) | gehören zu Ihrer Hardware | die Integrationen der Geräte |
-| **Optionale Bedingungs-Entitäten:** „Nur nötig, solange“, „Aktiv sperren, solange“, „Eingriff nur, solange“, „Nur wieder einschalten, solange“ | Regeln Ihres Haushalts | jede An/Aus-Entität: Vorlage-Helfer, `input_boolean`, Zeitplan. Beispiel: „Gerät nur wieder einschalten, solange sein eigener Zeitplan es an haben will“ ist ein Vorlage-Helfer, der diesen Zeitplan liest |
+| Sensor für den Netzbezug (und optional der Bezugszähler) | wird von deinem Wechselrichter oder Zähler gemessen | Integration des Wechselrichters, ESPHome, Modbus … |
+| Die Entitäten deiner Geräte (Ladestrom, Schalter, Leistungssensoren) | gehören zu deiner Hardware | die Integrationen der Geräte |
+| **Optionale Bedingungs-Entitäten:** „Nur nötig, solange“, „Aktiv sperren, solange“, „Eingriff nur, solange“, „Nur wieder einschalten, solange“ | Regeln deines Haushalts | jede An/Aus-Entität: Vorlage-Helfer, `input_boolean`, Zeitplan. Beispiel: „Gerät nur wieder einschalten, solange sein eigener Zeitplan es an haben will“ ist ein Vorlage-Helfer, der diesen Zeitplan liest |
 | Skripte für eine Notfall-Aktion | nur für das, was die anderen Gerätetypen nicht können | zwei kleine Skripte (eingreifen / zurücknehmen); ein Hausakku braucht keine: Gerätetyp **Batterie** |
 | Ein Dashboard | Geschmackssache | die Entitäten oben; die Karte zur Konfiguration steht in Abschnitt 5 |
 
@@ -462,7 +462,7 @@ Drei Schalter, **alle standardmäßig an** (nach einem Neustart gilt der letzte 
 | **Kosten und Ersparnis berechnen** | Zeigt, was die Monatsspitze kostet und was sie ohne Wächter gekostet hätte. |
 
 **Kosten erfassen:** die Zahlen **Leistungspreis bis zur Schwelle**, **Leistungspreis über der Schwelle**
-(jeweils € pro kW und Jahr) und **Preisschwelle** (kW, Standard 10) – aus dem Preisblatt Ihres Netzbetreibers.
+(jeweils € pro kW und Jahr) und **Preisschwelle** (kW, Standard 10) – aus dem Preisblatt deines Netzbetreibers.
 Sie stehen auf 0, solange nichts eingetragen ist (dann zeigen die Kosten-Sensoren nichts an). Die Monatsspitze
 wird mit einem Zwölftel des Jahrespreises abgerechnet; der Teil bis zur Schwelle mit dem ersten Preis, der Teil
 darüber mit dem zweiten:
@@ -494,7 +494,7 @@ nach Prognose** nutzt er zusätzlich das gelernte Muster des Wochentags: In eine
 höchstens 3 kW, unter 0,5 kW ignoriert). Er handelt dann, als läge das Ziel um diese Reserve niedriger – aber nur mit den **sanften**
 Hebeln:
 
-- der **Ladestrom der Wallbox** wird gesenkt (nie auf 0, nie unter Ihr Minimum),
+- der **Ladestrom der Wallbox** wird gesenkt (nie auf 0, nie unter dein Minimum),
 - **Drosseln** (z. B. Wärmepumpe in Prozent) werden schrittweise gesenkt,
 - wegen einer Prognose wird **kein Gerät ausgeschaltet** und **nicht auf 1 Phase umgeschaltet** (das unterbricht das Laden); das bleibt
   dem echten Überschreiten vorbehalten.
@@ -522,17 +522,17 @@ dafür keine Reserve und die *Akku-Reserve* hält den Akku nicht dafür. Der Lad
 hat er es doppelt gezählt). Ältere Daten (Verlaufsimport, Monate vor dem Update) bleiben Summen, bis neue Viertelstunden sie ersetzen
 (8 Werte je Platz).
 
-**Akku-Reserve vor einer Spitze** (Schalter, **Standard aus**). Beim Batterie-Eintrag tragen Sie eine *Einstellung, die die Ladung hält*, und
+**Akku-Reserve vor einer Spitze** (Schalter, **Standard aus**). Beim Batterie-Eintrag trägst du eine *Einstellung, die die Ladung hält*, und
 ihren Wert ein (z. B. maximale Ausgangsleistung auf einen niedrigen Wert oder einen Modus wie Standby) sowie, wie viele Minuten vor einem
 Risikofenster sie beginnt (Standard 60). Mit dem Schalter setzt der Wächter sie vor dem Fenster, damit der Akku nicht für den Eigenverbrauch
 leer läuft und im Notfall noch helfen kann; nach dem Fenster stellt er den Wert zurück, den er vorgefunden hat. Er fasst nur Akkus mit
 einer solchen Einstellung an, tut nichts, solange er den Akku für einen Notfall freigegeben hat, protokolliert jeden Schritt („Akku-Reserve:
 … hält die Ladung …“) und protokolliert im Beobachtungsmodus nur. Nach einem Neustart oder beim Entladen der Integration wird ein gehaltener
-Akku zuerst zurückgestellt. Wenn eigene Automationen dieselbe Einstellung ändern (z. B. beim Autoladen), entscheiden Sie, wer zuständig
+Akku zuerst zurückgestellt. Wenn eigene Automationen dieselbe Einstellung ändern (z. B. beim Autoladen), entscheidest du, wer zuständig
 ist – der Wächter stellt nur zurück, solange noch sein eigener Wert gesetzt ist.
 
-**Beim aktuellen Ladestand einfrieren (ab 0.15).** Ist die Einstellung ein Mindest-SOC (eine Zahl, z. B. beim Victron), tragen
-Sie als Wert `soc` ein. Der Wächter setzt das Minimum dann auf den Ladestand in diesem Moment (aus dem Sensor *Ladestand* des
+**Beim aktuellen Ladestand einfrieren (ab 0.15).** Ist die Einstellung ein Mindest-SOC (eine Zahl, z. B. beim Victron), trag
+als Wert `soc` ein. Der Wächter setzt das Minimum dann auf den Ladestand in diesem Moment (aus dem Sensor *Ladestand* des
 Akkus), **abgerundet** auf die Schrittweite der Einstellung: Ein Minimum über dem Ladestand lässt manche Wechselrichter aus dem
 Netz laden, eine neue Spitze. Er setzt nie einen Wert unter dem, der schon eingestellt ist – das Halten gibt den Akku also nie frei.
 
@@ -545,7 +545,7 @@ beim Entladen der Integration stellt er den alten Wert sofort zurück; nach eine
 Einstellungen in Prozent einschalten, nicht für Leistungs- oder Modus-Einstellungen; braucht den Sensor *Ladestand*.
 
 **Schrittweite Mindest-Ladestand (ab 0.15, optional).** Das Minimum folgt in den Schritten, die die Einstellung meldet. Manche
-Integrationen melden einen groben Schritt, obwohl der Akku jedes ganze Prozent annimmt (z. B. meldet Victron ESS 5 %). Tragen Sie
+Integrationen melden einen groben Schritt, obwohl der Akku jedes ganze Prozent annimmt (z. B. meldet Victron ESS 5 %). Trag
 bei *Schrittweite Mindest-Ladestand* den gewünschten Schritt ein, z. B. `1`; dann folgt es 20, 21, 22 … statt 20, 25, 30. Vorher
 einmal von Hand ausprobieren (Entwicklerwerkzeuge > Aktionen > `number.set_value` mit z. B. 22): Bleibt der Wert stehen, nimmt der
 Akku ihn an. Gilt für jeden Akku, nicht nur Victron.
@@ -571,7 +571,7 @@ data:
 ```
 
 **KI-Erklärer** (Schalter, **Standard aus und nach jedem Neustart aus**). In den allgemeinen Einstellungen eine *KI-Aufgabe* wählen
-(Einstellungen > Geräte > KI-Aufgaben; Sie wählen das Modell, Cloud oder lokal – der Wächter hat keinen eigenen Schlüssel). Jeden Abend um
+(Einstellungen > Geräte > KI-Aufgaben; du wählst das Modell, Cloud oder lokal – der Wächter hat keinen eigenen Schlüssel). Jeden Abend um
 21 Uhr macht der Erklärer aus dem Protokoll des Tages 2 bis 4 einfache Sätze („Um 16:45 wurde die Wallbox von 16 auf 12 A gesenkt, weil …“),
 zeigt sie im Sensor *Erklärung des Tages* und auf dem Reiter *Heute* und sendet sie über die Benachrichtigungsdienste. An einem Tag ohne
 Eingriff wird keine KI gefragt (dann ein fester Satz). Höchstens 4 KI-Aufrufe am Tag; die KI schreibt nur Text – sie entscheidet und schaltet
@@ -582,7 +582,7 @@ nie. Dienst `viertelstunden_waechter.explain_today` (Feld `push`) fragt auf Wuns
 Gerätetyp **Fahrzeug (Ladeplan)**. Er plant, in welchen Viertelstunden das Auto laden soll, damit es bis zur nächsten
 Abfahrt sein Ziel erreicht, und zeigt den Plan an. **Das Ausführen ist ein eigener Schalter, standardmäßig aus.**
 
-**Was Sie eintragen:** Ladestand des Autos (Sensor, %), Ziel (fester Prozentwert, optional aus einem Sensor, einer Zahl oder seit 0.14.3 einer Auswahlliste wie dem
+**Was du einträgst:** Ladestand des Autos (Sensor, %), Ziel (fester Prozentwert, optional aus einem Sensor, einer Zahl oder seit 0.14.3 einer Auswahlliste wie dem
 Ladelimit des Autos, z. B. „80%“ bei Fordpass), Batteriekapazität (kWh), nächste Abfahrt (eine *Uhrzeit*-Entität – genommen wird das nächste
 Auftreten – oder eine Datum-Uhrzeit-Entität / `input_datetime` / Zeitstempel-Sensor), höchste und niedrigste
 Ladeleistung der Wallbox, Grundlast des Hauses und Ladewirkungsgrad, optional eine Entität „Auto angesteckt“ und optional die Befehle zum
@@ -600,9 +600,9 @@ Ladeleistung der Wallbox, Grundlast des Hauses und Ladewirkungsgrad, optional ei
 4. Schafft das Auto sein Ziel bis zur Abfahrt nicht, steht der Zustand auf **Ziel nicht erreichbar**, und die fehlenden
    kWh werden angezeigt. Der Plan tut nie so, als ginge es.
 
-**So richten Sie die Solarprognose ein:** Einstellungen > Dashboards > **Energie** > bei Ihrer Solaranlage (Solarmodule)
+**So richtest du die Solarprognose ein:** Einstellungen > Dashboards > **Energie** > bei deiner Solaranlage (Solarmodule)
 auf **Bearbeiten** > Schalter **„Solarproduktion vorhersagen“** einschalten > die Prognose-Integration wählen (z. B. die
-Integration *Forecast.Solar*, die Sie vorher unter Einstellungen > Geräte & Dienste einrichten) > Speichern. Ohne diesen
+Integration *Forecast.Solar*, die du vorher unter Einstellungen > Geräte & Dienste einrichtest) > Speichern. Ohne diesen
 Schritt kennt der Plan die Sonne nicht, auch wenn die Prognose-Integration installiert ist.
 
 **Die Solarprognose ist optional und kommt aus dem Energie-Dashboard.** Der Plan benutzt die Solarprognose, die dort
@@ -617,8 +617,8 @@ Pausieren-Befehl (ohne ihn bleibt der Plan ein Vorschlag). **Den Ladestrom stell
 Auto mit dem, was an der Wallbox eingestellt ist, auch wenn der Plan mit weniger rechnet. Den Strom senkt nur der Wächter, und
 nur, wenn eine Spitze droht. Schutzregeln:
 
-- nur solange der Plan das Ziel erreichen kann (Zustand *Geplant*) und das Auto angesteckt ist (wenn Sie diese
-  Entität eingetragen haben);
+- nur solange der Plan das Ziel erreichen kann (Zustand *Geplant*) und das Auto angesteckt ist (wenn du diese
+  Entität eingetragen hast);
 - ist der Plan nicht machbar, nicht nötig, ohne Abfahrt, wird der Schalter ausgeschaltet, die Integration entladen oder
   Home Assistant neu gestartet, wird der *Erlauben*-Befehl gesendet, damit das Auto normal lädt;
 - höchstens ein Befehl alle fünf Minuten, solange der Plan läuft; das Freigeben wird nie verzögert;
@@ -628,8 +628,8 @@ nur, wenn eine Spitze droht. Schutzregeln:
 
 **Grenzen:** Es wird nur der erste Fahrzeug-Eintrag benutzt; der Plan ist ein Vorschlag aus Gewohnheiten (Lastprognose)
 und einer Prognose, keine Garantie; das Auto kann sich anders verhalten (es kann eine Ladung von selbst beenden); er
-wurde **noch nicht an echter Hardware ausprobiert** – starten Sie mit dem Schalter aus und vergleichen Sie den Plan
-mit dem, was Sie selbst tun würden.
+wurde **noch nicht an echter Hardware ausprobiert** – starte mit dem Schalter aus und vergleiche den Plan
+mit dem, was du selbst tun würdest.
 
 Sensor **Ladeplan** (Zustände: Aus, Kein Fahrzeug eingerichtet, Ladestand fehlt, Keine Abfahrtszeit, Nicht nötig,
 Geplant, Ziel nicht erreichbar) mit den Attributen `windows`, `text`, `needed_kwh`, `planned_kwh`, `solar_kwh`,
@@ -641,7 +641,7 @@ Geplant, Ziel nicht erreichbar) mit den Attributen `windows`, `text`, `needed_kw
 ## 3d. Fertiges Dashboard
 
 Der Dienst **Dashboard erstellen** (`viertelstunden_waechter.create_dashboard`) baut ein fertiges Dashboard mit den
-Entitäten **Ihrer** Installation (egal wie das Gerät heißt, auf Deutsch oder Englisch) in drei Reitern im selben Design wie
+Entitäten **deiner** Installation (egal wie das Gerät heißt, auf Deutsch oder Englisch) in drei Reitern im selben Design wie
 Plugwhen: **Heute**, **Woche** und **Einstellungen**. Die Pfade bleiben `heute`, `statistik` und `waechter`, Links und ein
 Startbildschirm der App funktionieren weiter. Grafiken statt Tabellen und Listen: Die Sensoren zeichnen sie (Attribute `chart`
 und `chart_alt`, 400 px breit, keine Schrift unter 13 px, ein Status nie nur über die Farbe), die Karten zeigen sie nur an. Es
@@ -649,7 +649,7 @@ werden nur Standardkarten benutzt. Ist in den allgemeinen Einstellungen ein Auto
 Plan statt des eigenen (siehe *Wächter und Auto-Planer zusammen*); nach dem Wählen oder Entfernen eines Planers das Dashboard neu
 erstellen.
 
-**So nutzen Sie ihn** (nur Administratoren): Entwicklerwerkzeuge → Aktionen → *Dashboard erstellen* ausführen und die ganze
+**So nutzt du ihn** (nur Administratoren): Entwicklerwerkzeuge → Aktionen → *Dashboard erstellen* ausführen und die ganze
 Antwort kopieren (oder das YAML aus der angezeigten Benachrichtigung). Dann Einstellungen → Dashboards → Dashboard hinzufügen, öffnen, drei
 Punkte → Bearbeiten → drei Punkte → Roher Konfigurationseditor, einfügen, speichern. Der Dienst **schreibt nie in ein bestehendes
 Dashboard**, er liefert nur das YAML. Alle Dienste der Integration (`create_dashboard`, `import_history`, `send_week_report`,
@@ -891,13 +891,13 @@ Statistik (siehe Lastprognose).
 
 ## Anonyme Nutzungsstatistik (freiwillig) und Rückmeldung
 
-**Nutzungsstatistik, aus, solange Sie sie nicht einschalten.** Der letzte Schritt der Einrichtung fragt danach; danach der
+**Nutzungsstatistik, aus, solange du sie nicht einschaltest.** Der letzte Schritt der Einrichtung fragt danach; danach der
 Schalter *Anonyme Daten teilen* am Gerät der Integration. Solange er an ist, geht einmal pro Woche an
 `aiwhatelse.eu`:
 
 | Gesendet | Nie gesendet |
 |---|---|
-| eine zufällige Kennung, die jeden Monat wechselt (nicht auf Sie zurückführbar) | Namen, Entitäts-IDs, Adressen, Standort |
+| eine zufällige Kennung, die jeden Monat wechselt (nicht auf dich zurückführbar) | Namen, Entitäts-IDs, Adressen, Standort |
 | Version der Integration und von Home Assistant, Land und Sprache von Home Assistant | genaue Messwerte, Verbrauch, Spitzen, Fahrten |
 | grob, wie lange der Wächter schon läuft (0–1, 1–3, 3–6, mehr als 6 Monate) | |
 | ab 0.15 mit dem neuen Text: die Spitze des letzten Monats mit und ohne Wächter und die Eingriffe der letzten 30 Tage, nur als grobe Klassen (z. B. „8-11“ kW, „6-20“) | |
@@ -914,7 +914,7 @@ veröffentlichte Zusammenfassungen und Zusammenfassungen, die an Forschung oder 
 ### Geräte-Check (ab 0.15, nur mit *Anonyme Daten teilen*)
 
 Einmal am Tag fragt der Wächter unseren Dienst, ob die angebundenen Geräte noch wie gewohnt arbeiten. Der Wächter **misst nur**,
-beurteilt wird auf dem Dienst. So können die Schwellen besser werden, ohne dass Sie etwas aktualisieren müssen. Geschaltet wird
+beurteilt wird auf dem Dienst. So können die Schwellen besser werden, ohne dass du etwas aktualisieren musst. Geschaltet wird
 dabei nichts, der Check sagt nur etwas.
 
 | Gerät | Was geprüft wird | Was dafür gebraucht wird |
@@ -960,7 +960,7 @@ Geräten.
 **Was, wenn alle Hebel nicht reichen?** Gegen Ende der Viertelstunde eine Benachrichtigung (falls eingetragen).
 Die Viertelstunde liegt dann über der Grenze.
 
-**Zwei Regler an einer Wallbox** (z. B. zusätzlich evcc)? Steuert evcc die Wallbox, tragen Sie sie im Wächter als **evcc-Ladepunkt** ein,
+**Zwei Regler an einer Wallbox** (z. B. zusätzlich evcc)? Steuert evcc die Wallbox, trag sie im Wächter als **evcc-Ladepunkt** ein,
 nicht zusätzlich über ihre eigene Integration. Der Wächter setzt dann nur die Obergrenze in evcc, evcc regelt darunter.
 
 **Braucht der Wächter Internet oder KI?** Nein. Alles läuft lokal.

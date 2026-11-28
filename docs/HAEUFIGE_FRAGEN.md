@@ -39,7 +39,7 @@ liefern. Beim Gerät *Batterie*:
 | Einstellung, die die Batterie freigibt / Wert | die Einstellung *ESS Minimum SOC* / `15` |
 | Vorherige Werte wiederherstellen | an |
 | Mindest-Ladestand folgt dem Ladestand zurück | an: Nach der Spitze geht das Minimum nicht auf einmal auf 30 %, sondern folgt dem Ladestand in den Schritten der Einstellung (beim Victron 5 %: 20, 25, 30), sonst lädt der Victron sofort aus dem Netz |
-| Schrittweite Mindest-Ladestand | optional, z. B. `1`: dann 20, 21, 22 …, wenn Ihr Akku jedes ganze Prozent annimmt (einmal von Hand ausprobieren) |
+| Schrittweite Mindest-Ladestand | optional, z. B. `1`: dann 20, 21, 22 …, wenn dein Akku jedes ganze Prozent annimmt (einmal von Hand ausprobieren) |
 | Nachladen ab | optional, z. B. 22:00: Hat die PV die 30 % bis dahin nicht geschafft, lädt der Akku aus dem Netz nach |
 | Einstellung beim Nachladen / Wert | optional, z. B. *ESS maximaler Ladestrom* / `40`: damit langsam geladen wird, danach kommt der alte Wert zurück |
 | Einstellung, die die Ladung hält / Wert | optional für die Akku-Reserve vor einer Spitze: *ESS Minimum SOC* / `soc` (bleibt beim aktuellen Ladestand) |
@@ -58,11 +58,11 @@ Seit 0.14.2 erscheint dann unter **Einstellungen > Reparaturen** ein Hinweis, un
 Ohne Update: beim Gerät die drei Punkte > *Neu konfigurieren* > *Nur beobachten* aus.
 
 **Ich habe die Grenze auf 4 kW gestellt, aber bei 7 kW greift der Wächter nicht ein.**
-Prüfen Sie den Schalter **Bereits erreichte Spitze als Grenze nutzen** (standardmäßig an). Ist die höchste Viertelstunde des Monats schon höher als Ihre
+Prüfe den Schalter **Bereits erreichte Spitze als Grenze nutzen** (standardmäßig an). Ist die höchste Viertelstunde des Monats schon höher als deine
 Grenze, gilt für den Rest des Monats diese Spitze statt der Grenze, weil Viertelstunden darunter nichts extra kosten. Bei einer erreichten
 Spitze von 9,7 kW regelt der Wächter also gegen 9,7 kW, und 7 kW sind kein Anlass zum Eingreifen. Ab 0.16.0 zeigt das Dashboard unter den Einstellungen die *Wirksame Grenze* mit einem Satz, warum sie höher ist;
-im Status-Sensor stehen dazu `effective_limit_kw` und `limit_note`, im Protokoll „Grenze 9.7 kW“. Wollen Sie unabhängig von der Kostenfrage immer unter der eingestellten Grenze bleiben,
-schalten Sie *Bereits erreichte Spitze als Grenze nutzen* aus; in diesem Monat spart das dann kein Geld mehr, weil die Spitze schon bezahlt ist.
+im Status-Sensor stehen dazu `effective_limit_kw` und `limit_note`, im Protokoll „Grenze 9.7 kW“. Willst du unabhängig von der Kostenfrage immer unter der eingestellten Grenze bleiben,
+schalte *Bereits erreichte Spitze als Grenze nutzen* aus; in diesem Monat spart das dann kein Geld mehr, weil die Spitze schon bezahlt ist.
 Weitere Punkte: Eine Wallbox wird nur bis zum Mindeststrom gesenkt und (ohne den Beta-Schalter *Darf als letzte Maßnahme pausiert werden*) nie gestoppt (3-phasig bei 6 A etwa 4,1 kW, 1-phasig etwa 1,4 kW,
 2-phasig etwa 2,8 kW). Zum Mithelfen braucht ein Speicher eine eingetragene Freigabe-Einstellung. Und bei *Nur beobachten* am Gerät wird nur
 protokolliert (siehe die Frage davor).
@@ -90,10 +90,10 @@ Video (40 s, Testsystem, Wallbox nachgebildet; [als MP4](videos/wallbox_mit_ausw
 ![Wallbox mit Auswahlliste hinzufügen](videos/wallbox_mit_auswahlliste.gif)
 
 **Wie binde ich meinen Speicher ein, wenn ich schon eine eigene Min-SOC-Logik habe (z. B. Victron)?**
-**Ab 0.15 brauchen Sie dafür in der Regel kein eigenes Skript:** Für einen Min-SOC in Prozent (Victron ESS und ähnliche) gibt es
+**Ab 0.15 brauchst du dafür in der Regel kein eigenes Skript:** Für einen Min-SOC in Prozent (Victron ESS und ähnliche) gibt es
 *Mindest-Ladestand folgt dem Ladestand zurück* (Min-SOC wird nach der Spitze auf den aktuellen Ladestand gesetzt und folgt ihm bis zum alten Wert),
 *Nachladen ab* und *Einstellung, die die Ladung hält* mit dem Wert `soc`; siehe die Frage „Wie richte ich einen Akku mit einstellbarem
-Mindest-Ladestand ein (ab 0.15)?“ weiter oben. **Nehmen Sie diesen Weg zuerst.** Das folgende Beispiel mit eigenem Skript ist für Speicher
+Mindest-Ladestand ein (ab 0.15)?“ weiter oben. **Nimm diesen Weg zuerst.** Das folgende Beispiel mit eigenem Skript ist für Speicher
 gedacht, bei denen das nicht passt (kein Prozent-Min-SOC, eigene Sonderlogik). Beides zugleich ergibt Doppelarbeit; im Zweifel das eingebaute
 nehmen und das Skript weglassen. **Wichtig:** *Mindest-Ladestand folgt dem Ladestand zurück* und *Nachladen ab* wirken **nur bei
 eingeschaltetem *Vorherige Werte wiederherstellen***. Ist es aus (so, wie es für den Weg mit eigenem Skript nötig ist), bleiben beide ohne
@@ -102,7 +102,7 @@ Wächter („geändert von jemand anderem“).
 Ein erprobtes Beispiel von Markus (Victron, Spitzen unter 4 kW halten; der Min-SOC liegt normalerweise hoch, der Speicher wird nur für Spitzen
 freigegeben, danach wird der Min-SOC auf den aktuellen Ladestand eingefroren; bei ihm: *Erwartete Entlastung* 2500 W, *Höchste Dauer* 15 Minuten,
 vielen Dank für das Beispiel):
-1. **Skript anlegen** (*Einstellungen > Automationen & Szenen > Skripte*, drei Punkte > *In YAML bearbeiten*). Die beiden Entitäten durch Ihre
+1. **Skript anlegen** (*Einstellungen > Automationen & Szenen > Skripte*, drei Punkte > *In YAML bearbeiten*). Die beiden Entitäten durch deine
    ersetzen (Min-SOC-Zahl und Ladestand-Sensor), das Präfix `number.` bzw. `sensor.` nur **einmal**:
    ```yaml
    alias: Min-SOC auf aktuellen Ladestand einfrieren
@@ -114,37 +114,37 @@ vielen Dank für das Beispiel):
          value: "{{ states('sensor.victron_system_battery_soc') | float(0) | round(0) }}"
    ```
    Einmal mit *Ausführen* testen: Die Min-SOC-Entität muss auf den aktuellen Ladestand springen. Der Wert muss im erlaubten Bereich der Entität liegen.
-2. **Gerät *Batterie* im Wächter:** *Ladestand* = Ihr Ladestand-Sensor; *Mindest-Ladestand* z. B. 15 %; *Einstellung, die die Batterie freigibt* = die
+2. **Gerät *Batterie* im Wächter:** *Ladestand* = dein Ladestand-Sensor; *Mindest-Ladestand* z. B. 15 %; *Einstellung, die die Batterie freigibt* = die
    Min-SOC-Entität, *Wert für „freigegeben“* = der niedrige Min-SOC (z. B. `15`); *Vorherige Werte wiederherstellen* **aus**; *Skript nach dem
-   Zurücknehmen* = das Skript aus Schritt 1. Ihre eigene Auslöse-Automation abschalten, sonst regeln zwei gleichzeitig.
+   Zurücknehmen* = das Skript aus Schritt 1. Deine eigene Auslöse-Automation abschalten, sonst regeln zwei gleichzeitig.
 3. **Zurücknehmen verstehen:** Der Wächter nimmt die Batterie erst zurück (und führt dann das Skript aus), wenn (a) die *Mindestdauer* vorbei ist
    (Standard 5 Minuten) **und** (b) der Spielraum größer ist als die *Erwartete Entlastung*. Der Spielraum kann höchstens **Grenze minus
    Sicherheitsabstand** betragen (4,0 − 0,3 = 3,7 kW). Steht die *Erwartete Entlastung* darüber (z. B. 4000 W), wird die Bedingung **nie** erfüllt,
-   und die Batterie bleibt freigegeben, bis der Ladestand unter den Mindest-Ladestand fällt. Tragen Sie daher einen Wert **deutlich unter** der
-   Grenze ein, der zu Ihrer üblichen Hauslast passt (z. B. 2500 W), und zusätzlich eine **Höchste Dauer** (z. B. 15 bis 30 Minuten) als Sicherheitsnetz.
+   und die Batterie bleibt freigegeben, bis der Ladestand unter den Mindest-Ladestand fällt. Trag daher einen Wert **deutlich unter** der
+   Grenze ein, der zu deiner üblichen Hauslast passt (z. B. 2500 W), und zusätzlich eine **Höchste Dauer** (z. B. 15 bis 30 Minuten) als Sicherheitsnetz.
 4. **Voraussetzungen beim Victron:** Im ESS-Modus *Batterien geladen halten* wird der Min-SOC ignoriert, der Speicher hilft dann nicht. Damit der
    Wächter überhaupt eingreift, muss die wirksame Grenze erreicht sein (siehe die Frage zum Schalter *Bereits erreichte Spitze als Grenze nutzen*).
 
 **Typische Fehler bei der Einrichtung eines Speichers (aus echten Fällen).**
 - **Entität im falschen Feld:** Bei *Einstellung beim Nachladen* gehört der **Ladestrom des Speichers** hin (z. B. beim Victron „Ess maxchargecurrent“),
   **nicht** der Ladestrom einer Wallbox (z. B. „Maxcurrent“ des evchargers). Sonst stellt der Wächter zur *Nachladen ab*-Uhrzeit den Strom der Wallbox
-  um. Prüfen Sie bei jeder Entität, ob sie wirklich zum Speicher gehört; der Name vor dem Punkt (`number.`, `sensor.`) und die Geräteangabe darunter
+  um. Prüfe bei jeder Entität, ob sie wirklich zum Speicher gehört; der Name vor dem Punkt (`number.`, `sensor.`) und die Geräteangabe darunter
   zeigen es.
 - **Wert außerhalb des erlaubten Bereichs:** Hat die Entität zum Beispiel einen Bereich von 0 bis 20, kann sie `40` nicht annehmen. Der Bereich steht im
   Entwicklerwerkzeuge-Dialog der Entität und im Fehlerbericht.
-- **Nachladen nicht nötig:** Beim Ablauf „Min-SOC einfrieren“ (siehe oben) lassen Sie *Nachladen ab*, *Einstellung beim Nachladen* und *Wert beim
+- **Nachladen nicht nötig:** Beim Ablauf „Min-SOC einfrieren“ (siehe oben) lässt du *Nachladen ab*, *Einstellung beim Nachladen* und *Wert beim
   Nachladen* **leer** (mit dem X löschen). Das Nachladen ist nur für den Fall gedacht, dass der Speicher abends aus dem Netz nachladen soll.
 - **Entität doppelt eingetragen:** Beim Einfügen in YAML das Präfix (`number.`, `sensor.`) nur einmal schreiben; ein Rest einer Klammer oder Zeile am
   Ende macht den Editor rot.
-- **Sensor mit `_2` am Ende:** Gibt es zwei Ladestand-Sensoren (z. B. aus zwei Victron-Integrationen), prüfen Sie, welcher aktuell ist.
-- **Eingebauter Weg und eigenes Skript zugleich:** Nutzen Sie *Mindest-Ladestand folgt dem Ladestand zurück* (mit *Vorherige Werte wiederherstellen* **an**),
-  lassen Sie *Skript nach dem Zurücknehmen* **leer**. Das Skript läuft sonst nach dem Wächter und kann das Mitziehen abbrechen, wenn es einen anderen
-  Wert setzt. Nutzen Sie dagegen das Skript, schalten Sie *Vorherige Werte wiederherstellen*, *folgt zurück* und *Nachladen* aus.
+- **Sensor mit `_2` am Ende:** Gibt es zwei Ladestand-Sensoren (z. B. aus zwei Victron-Integrationen), prüfe, welcher aktuell ist.
+- **Eingebauter Weg und eigenes Skript zugleich:** Nutzt du *Mindest-Ladestand folgt dem Ladestand zurück* (mit *Vorherige Werte wiederherstellen* **an**),
+  lass *Skript nach dem Zurücknehmen* **leer**. Das Skript läuft sonst nach dem Wächter und kann das Mitziehen abbrechen, wenn es einen anderen
+  Wert setzt. Nutzt du dagegen das Skript, schalte *Vorherige Werte wiederherstellen*, *folgt zurück* und *Nachladen* aus.
 - **Das Nachladen passiert nicht „jeden Abend um 20 Uhr“:** Es gehört zum Mitziehen nach einer **echten Freigabe**. Erst wenn der Wächter den Speicher bei
   einer Spitze freigegeben und wieder zurückgenommen hat, wird bis zum **alten Wert** nachgeladen, ab der Uhrzeit *Nachladen ab* und bis zu 12 Stunden
   danach. Ohne vorherigen Eingriff passiert zur Uhrzeit nichts. Der **alte Wert ist der, der beim Freigeben in der Min-SOC-Entität stand**: Hat zuvor ein
-  eigenes Skript den Min-SOC auf den Ladestand gesetzt (z. B. 21), ist 21 der alte Wert, und es gibt nichts auf 30 % nachzuladen. Stellen Sie den
-  Min-SOC einmal von Hand auf Ihren normalen Wert (z. B. 30), bevor der Eingriff kommt. Wird die Integration mitten im Eingriff neu geladen (z. B. beim
+  eigenes Skript den Min-SOC auf den Ladestand gesetzt (z. B. 21), ist 21 der alte Wert, und es gibt nichts auf 30 % nachzuladen. Stell den
+  Min-SOC einmal von Hand auf deinen normalen Wert (z. B. 30), bevor der Eingriff kommt. Wird die Integration mitten im Eingriff neu geladen (z. B. beim
   Ändern der Einstellungen), wird alles sofort zurückgegeben und das Mitziehen beginnt nicht. Im Fehlerbericht steht unter *Verlauf* „… freigegeben (…,
   Ladestand 30 %)“ und „Alles freigegeben: Integration beendet“.
 - **Nachladen zählt als Last:** Lädt der Speicher abends aus dem Netz nach (z. B. 40 A bei etwa 52 V, grob 2 kW), erscheint das als Netzbezug und zählt
@@ -152,7 +152,7 @@ vielen Dank für das Beispiel):
 - **Restwerte in nicht benutzten Feldern:** Ein *Wert, der die Ladung hält* ohne gewählte *Einstellung, die die Ladung hält* wird nicht benutzt (am besten
   löschen); für „bleibt beim aktuellen Ladestand“ gehört dort `soc` hinein, und es braucht den Schalter *Akku-Reserve vor einer Spitze*.
 - **Leistung des Akkus** (optional) dient nur dem Geräte-Check (wie viel der Akku speichert), nicht der Steuerung.
-- **Die Grenze greift nicht:** Prüfen Sie *Bereits erreichte Spitze als Grenze nutzen* (siehe die Frage dazu): Liegt die Monatsspitze über Ihrer Grenze, rechnet der
+- **Die Grenze greift nicht:** Prüfe *Bereits erreichte Spitze als Grenze nutzen* (siehe die Frage dazu): Liegt die Monatsspitze über deiner Grenze, rechnet der
   Wächter damit.
 
 **Wie prüfe ich, ob die Einrichtung des Speichers funktioniert (Testablauf und Fehlerbericht lesen)?**
@@ -198,7 +198,7 @@ Gründe: Es läuft mehr, als sich abschalten oder drosseln lässt (Herd, Backofe
 eine Cloud nur alle paar Minuten. Oder der Abstand zur Grenze ist für die Anlage zu klein eingestellt. Im Protokoll *Letzte
 Eingriffe* steht, was der Wächter versucht hat und was nicht umgesetzt wurde. Auch mit eingerichteter Wallbox kann es passieren, wenn
 der Rest des Hauses allein schon nahe an der Grenze liegt: die Wallbox lässt sich nur bis zu ihrem Mindeststrom senken. Passiert es
-regelmäßig und der Grund ist unklar, hilft die Taste *Rückmeldung senden* (mit Kontaktadresse, wenn Sie eine Antwort möchten).
+regelmäßig und der Grund ist unklar, hilft die Taste *Rückmeldung senden* (mit Kontaktadresse, wenn du eine Antwort möchtest).
 
 **Kann der Wächter die Wallbox ganz ausschalten, wenn das Senken des Ladestroms nicht mehr reicht?**
 Ab 0.16.0 als **Beta, standardmäßig aus**: Schalter **Darf als letzte Maßnahme pausiert werden (Beta)** beim Gerät *Wallbox* oder *evcc-Ladepunkt*.
@@ -215,7 +215,7 @@ nicht …)“, „… wieder erlaubt“), im Fehlerbericht (`eingriff_aktiv`, `p
 `paused_by_guard` am Status-Sensor, z. B. für Plugwhen). **Wichtig:** Nicht jedes Auto und nicht jede Wallbox lädt nach einer Pause von selbst weiter
 (manchmal muss der Stecker neu gesteckt werden). Deshalb vorher mit **Nur beobachten** testen (dann steht nur „würde pausiert“ im Protokoll, gesendet
 wird nichts) und am eigenen Auto ausprobieren.
-Die bisherige Lösung geht weiterhin, z. B. wenn Sie mehr als Pausieren brauchen (oder ohne den Schalter): ein eigenes Gerät vom Typ **Skript** (Notfall-Aktion) mit zwei kleinen Skripten, *Skript: eingreifen*
+Die bisherige Lösung geht weiterhin, z. B. wenn du mehr als Pausieren brauchst (oder ohne den Schalter): ein eigenes Gerät vom Typ **Skript** (Notfall-Aktion) mit zwei kleinen Skripten, *Skript: eingreifen*
 (z. B. evcc-Modus auf *Aus* oder die Wallbox pausieren) und *Skript nach dem Zurücknehmen* (den alten Modus wieder setzen), und der **niedrigsten
 Priorität** (10 = nur, wenn sonst nichts hilft). Der Wächter löst es erst aus, wenn Wallbox, Speicher und die anderen Geräte nicht ausreichen, und gibt es
 in umgekehrter Reihenfolge zuerst zurück. Beachten: Ein gestoppter Ladevorgang startet je nach Auto und Wallbox nicht immer von selbst wieder; im Zweifel
@@ -310,8 +310,8 @@ Er kann außerdem jedes Gerät in Home Assistant einbeziehen, nicht nur die Wall
 Wer nur evcc und eine Wallbox hat und eine feste Grenze will, kommt mit evcc aus. Beides geht auch zusammen: Der Wächter setzt dann nur
 die Obergrenze in evcc.
 
-**Im Protokoll steht oft „Netzbezug: Ihr Sensor zeigt 8,6 kW, evcc zeigt 4,1 kW“, kurz darauf umgekehrt. Ist etwas falsch?**
-Nein. Der Wächter regelt immer mit dem Sensor, den Sie bei ihm als Netzbezug gewählt haben. Springen die Werte so hin und her, liest
+**Im Protokoll steht oft „Netzbezug: Dein Sensor zeigt 8,6 kW, evcc zeigt 4,1 kW“, kurz darauf umgekehrt. Ist etwas falsch?**
+Nein. Der Wächter regelt immer mit dem Sensor, den du bei ihm als Netzbezug gewählt hast. Springen die Werte so hin und her, liest
 evcc den Netzbezug aus einer anderen, verzögerten Quelle (Beispiel aus einer Rückmeldung: evcc vom Anker über die Cloud, der Wächter
 direkt vom Smartmeter des Netzbetreibers). Bei Lastsprüngen zeigt dann eine Quelle schon den neuen Wert, die andere noch den alten.
 Abhilfe: in evcc denselben Zähler als Netzzähler einstellen wie im Wächter; dann zeigen beide dasselbe.

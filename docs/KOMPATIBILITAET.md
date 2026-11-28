@@ -1,6 +1,6 @@
 # Kompatibilität: Wallboxen, Batterien, Wärmepumpen
 
-Der Wächter kennt keine Marken, nur Rollen (siehe README). Ob **Ihr** Gerät funktioniert, hängt davon ab, welche
+Der Wächter kennt keine Marken, nur Rollen (siehe README). Ob **dein** Gerät funktioniert, hängt davon ab, welche
 Entitäten die Home-Assistant-Integration des Geräts anbietet. Diese Seite zeigt, was geprüft wurde und wobei wir
 die Hilfe der Community brauchen. *Stand der Prüfung: 25.10.2026, Integrationsversion 0.12.0 (der Wattpilot-Test lief mit 0.11.0).*
 
@@ -11,14 +11,14 @@ die Hilfe der Community brauchen. *Stand der Prüfung: 25.10.2026, Integrationsv
 | ✅ | **Getestet.** Mindestens ein Abend im Modus *Aktiv* mit einem echten Eingriff und beobachtetem echtem Zurücknehmen, auf echter Hardware, gemeldet mit Versionsnummer (siehe unten). |
 | ⚠️ | **In Prüfung.** Auf echter Hardware im Modus *Aktiv* eingegriffen und zurückgenommen, aber die Wirkung auf die Leistung ist noch nicht eindeutig belegt (z. B. weil eine Cloud die Leistung nur selten meldet). |
 | 🟡 | **Bei den Autoren im Einsatz.** Ihre Hardware, Beobachtungsmodus mit dieser Integration (der Freigabe-Weg wurde im echten Betrieb noch nicht ausgelöst), oder dieselben Entitäten werden von den eigenen Automationen bzw. dem Vorgänger-Skript benutzt. |
-| 🔍 | **Entitätstypen im Quelltext der Integration bestätigt** (Version aus Home Assistant 2026.10). Auf Hardware **nicht** getestet; ob Ihr Modell oder Ihre Firmware die Funktion unterstützt, ist offen. |
+| 🔍 | **Entitätstypen im Quelltext der Integration bestätigt** (Version aus Home Assistant 2026.10). Auf Hardware **nicht** getestet; ob dein Modell oder deine Firmware die Funktion unterstützt, ist offen. |
 | ❔ | **Nicht geprüft / Hilfe gesucht.** Die Integration hat die Plattformen (`number`, `select`, `switch`), die Entitäten entstehen aber aus Gerätedefinitionen oder wurden nicht angesehen. Bitte testen und melden. |
 | ❌ | **Keine passende Entität gefunden** (nichts Schreibbares, das die Leistung senkt oder den Modus ändert). Skript oder Ein/Aus-Schalter verwenden. |
 
 **„Getestet“ heißt:** mindestens ein Abend im Modus **Aktiv** mit einem echten Eingriff **und** beobachtetem
 echtem Zurücknehmen, auf echter Hardware, gemeldet mit Versionsnummer. Bisher haben der Wattpilot (durch die Autoren, 25.10.2026), die Anker SOLIX V1 und die Anker Solarbank 3 Pro
 (beide durch einen Nutzer, 15.11.2026) diese Stufe erreicht; die anderen Gerätetypen – Leistung drosseln, Einstellung ändern – noch nicht.
-Melden Sie Ihr Gerät – siehe „So melden Sie einen Test“.
+Melde dein Gerät – siehe „So meldest du einen Test“.
 
 ## Bei anderen im Einsatz (aus der freiwilligen Statistik)
 
@@ -32,8 +32,8 @@ Einsatz. **Im Einsatz heißt nicht getestet:** Wir wissen nicht, ob der Wächter
 - **Autos:** FordPass, Mercedes (`mbapi2020`), MySkoda und Škoda, VW-Gruppe (`vag_connect`), BYD, Tesla Fleet
 - **Sonstige:** Tuya Local, Sonoff, Matter
 
-Allgemeine Bausteine (Template, MQTT, Verbrauchszähler, Integral, Min/Max, Gruppe) sind weggelassen. Sie nutzen den Wächter
-mit einem dieser Geräte? Ein kurzer Bericht in den Issues hilft allen, siehe „So melden Sie einen Test“ unten.
+Allgemeine Bausteine (Template, MQTT, Verbrauchszähler, Integral, Min/Max, Gruppe) sind weggelassen. Du nutzt den Wächter
+mit einem dieser Geräte? Ein kurzer Bericht in den Issues hilft allen, siehe „So meldest du einen Test“ unten.
 
 ## Wallboxen (Gerätetyp *Wallbox*)
 
@@ -95,16 +95,16 @@ SG-Ready** als Schalter, einen **Betriebsmodus** als Auswahl.
 | LG ThinQ (Home Assistant) | `select` Betriebsmodus; `switch` Betriebsleistung | vor allem Haushaltsgeräte / Klimageräte | 🔍 |
 | Midea (Home Assistant) | `switch` Strom, Zusatzheizung …; `select` Modus | vor allem Klimageräte | 🔍 |
 | Daikin (Home Assistant) | `switch` Zone / Umschalter; Klima | nur Ein/Aus | ❌ für Leistung, 🔍 für Ein/Aus |
-| Modbus (Home Assistant, allgemein) | jedes Register, das Sie als `number` / `switch` / `select` anlegen | wenn Ihre Wärmepumpe ein Register für Leistungsgrenze, Modus oder Sperre dokumentiert | 🔍 Prinzip |
+| Modbus (Home Assistant, allgemein) | jedes Register, das du als `number` / `switch` / `select` anlegen | wenn deine Wärmepumpe ein Register für Leistungsgrenze, Modus oder Sperre dokumentiert | 🔍 Prinzip |
 | SG-Ready über zwei Relais (z. B. Shelly) | zwei `switch`-Entitäten | *Einstellung ändern*: Schalter 1 `on`, Schalter 2 `off` = Modus 1 (Sperre) | 🔍 Prinzip |
 | Ariston, Stiebel Eltron, Weheat, Wolf SmartSet, BSB-LAN, ATAG, Mitsubishi Comfort, Hisense, Fujitsu (Home Assistant); Luxtronik, myVaillant, Daikin Altherma, NIBE (Community) | nicht im Detail geprüft | | ❔ |
 
-Wärmepumpen brauchen besondere Sorgfalt: Nutzen Sie **Komfort-Sensor**, **Mindestdauer**, **Pause nach dem
-Zurücknehmen** und **Höchste Dauer**, und starten Sie im Beobachtungsmodus.
+Wärmepumpen brauchen besondere Sorgfalt: Nutze **Komfort-Sensor**, **Mindestdauer**, **Pause nach dem
+Zurücknehmen** und **Höchste Dauer**, und starte im Beobachtungsmodus.
 
-## So melden Sie einen Test
+## So meldest du einen Test
 
-Eröffnen Sie ein Issue mit dem Titel „Gerätetest: <Integration> <Modell>“ und schreiben Sie:
+Eröffne ein Issue mit dem Titel „Gerätetest: <Integration> <Modell>“ und schreib:
 
 1. Integration (Home Assistant oder Community-Integration aus dem Marketplace, Version) und Gerätemodell / Firmware
 2. Verwendeter Gerätetyp (Wallbox / schaltbares Gerät / Batterie / Einstellung ändern / Leistung drosseln) und die Entitäten
