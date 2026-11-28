@@ -200,8 +200,85 @@ TEXTS["en"].update({
     "t_cost": "Cost month", "t_saving": "Savings month", "t_year": "Savings year",
 })
 
+TEXTS["de"].update({
+    # advisor (Spitzen-Berater, stage 1): its texts address the user with "du", as he wrote them (decision 28.11.2026)
+    "adv_title": "Berater", "adv_learning": "Der Berater lernt noch: er braucht mindestens 14 Tage mit Tagesspitzen.",
+    "adv_clock_learning": "Die Spitzen-Uhr lernt noch: sie braucht 14 Tage mit der Uhrzeit der Tagesspitze.",
+    "adv_limit": "Grenze testen", "adv_limit_tile": "Grenze testen",
+    "adv_limit_note": "Nur zum Ausprobieren: die echte Grenze bleibt, wie sie ist (Reiter *Einstellungen*).",
+    "adv_limit_learning": "Grenze testen lernt noch: es braucht 28 Tage mit Tagesspitzen.",
+    "adv_day": "Dein Tag im Detail", "adv_day_tile": "Tag wählen", "adv_day_learning": "Noch keine Tagesspitze gespeichert: lernt noch.",
+    "adv_fleet": "Flotten-Vergleich",
+    "adv_fleet_hint": "**Ohne geteilte Daten siehst du den Flotten-Vergleich nicht. So schaltest du es ein:** Reiter *Einstellungen* → "
+                      "Karte *Rückmeldung* (oder *Geräte-Check*) → Schalter *Anonyme Daten teilen* einschalten.\n\n"
+                      "Dann sendet der Wächter einmal pro Woche eine anonyme Nutzungsstatistik und einmal am Tag Messwerte für den "
+                      "Geräte-Check, nie Namen, Kennwörter oder Entitäts-IDs ([Datenschutz]({url})). Deine Ratschläge oben bleiben "
+                      "so oder so in deinem Home Assistant.",
+    "adv_today_1": "Rat", "adv_today_n": "Ratschläge", "adv_today": "auf dem Reiter *Woche*.",
+})
+TEXTS["en"].update({
+    "adv_title": "Advisor", "adv_learning": "The advisor is still learning: it needs at least 14 days with daily peaks.",
+    "adv_clock_learning": "The peak clock is still learning: it needs 14 days with the time of the daily peak.",
+    "adv_limit": "Test a limit", "adv_limit_tile": "Test a limit",
+    "adv_limit_note": "Only to try out: the real limit stays as it is (tab *Settings*).",
+    "adv_limit_learning": "Test a limit is still learning: it needs 28 days with daily peaks.",
+    "adv_day": "Your day in detail", "adv_day_tile": "Choose a day", "adv_day_learning": "No daily peak stored yet: still learning.",
+    "adv_fleet": "Fleet comparison",
+    "adv_fleet_hint": "**Without shared data you do not see the fleet comparison. To switch it on:** tab *Settings* → card "
+                      "*Feedback* (or *Device check*) → switch on *Share anonymous data*.\n\n"
+                      "Then the guard sends an anonymous usage statistic once a week and measured values for the device check once "
+                      "a day, never names, passwords or entity ids ([privacy]({url})). Your advice above stays in your Home "
+                      "Assistant either way.",
+    "adv_today_1": "piece of advice", "adv_today_n": "pieces of advice", "adv_today": "on the tab *Week*.",
+})
+
+PRIVACY_URL = "https://www.aiwhatelse.eu/datenschutz/?lang={lang}#daten-teilen"   # as rueckmeldung.privacy_url
+
+
 def _t(lang: str) -> dict[str, str]:
     return TEXTS["de" if lang.startswith("de") else "en"]
+
+
+def _advisor_today(ids: dict[str, str], x: dict[str, str]) -> dict[str, Any]:
+    """One line on Today while the advisor has advice (the advice itself is on Week); nothing otherwise."""
+    s = ids["advisor"]
+    return {"type": "markdown", "show_empty": False, "content": (
+        "{% set n = states('" + s + "') | int(0) %}{% if n > 0 %}\U0001f4a1 **" + x["adv_title"] + ":** {{ n }} "
+        "{{ '" + x["adv_today_1"] + "' if n == 1 else '" + x["adv_today_n"] + "' }} " + x["adv_today"] + "{% endif %}")}
+
+
+def _advisor_sections(ids: dict[str, str], x: dict[str, str], lang: str) -> list[dict[str, Any]]:
+    """The advisor (stage 1) on Week: the advice as tiles and the peak clock, *Test a limit* with its number next to the graphic,
+    *Your day in detail* with its selection, and the fleet comparison only with *Share anonymous data* (else a hint how to switch
+    it on). The number and the selection only change what the advisor shows, never a setting of the guard."""
+    a, share = ids["advisor"], ids["share_usage"]
+    wide = {"grid_options": {"columns": 12}}    # no setting (those are full-width on Settings): only room for the day labels
+    return [
+        {"type": "grid", "cards": [
+            {"type": "heading", "heading": x["adv_title"], "icon": "mdi:lightbulb-on-outline"},
+            _chart(a, x["adv_learning"]),
+            _chart(a, x["adv_clock_learning"], attr="clock_chart"),
+        ]},
+        {"type": "grid", "cards": [
+            {"type": "heading", "heading": x["adv_limit"], "icon": "mdi:flask-outline"},
+            {**_tile(ids["advisor_limit"], x["adv_limit_tile"]), "features": [{"type": "numeric-input", "style": "buttons"}],
+             "features_position": "bottom", **wide},
+            {"type": "markdown", "content": x["adv_limit_note"]},
+            _chart(a, x["adv_limit_learning"], attr="limit_chart"),
+        ]},
+        {"type": "grid", "cards": [
+            {"type": "heading", "heading": x["adv_day"], "icon": "mdi:calendar-search"},
+            {**_tile(ids["advisor_day"], x["adv_day_tile"]), "features": [{"type": "select-options"}], "features_position": "bottom",
+             **wide},
+            _chart(a, x["adv_day_learning"], attr="day_chart"),
+        ]},
+        {"type": "grid", "cards": [
+            {"type": "heading", "heading": x["adv_fleet"], "icon": "mdi:account-group-outline"},
+            {**_chart(a, attr="fleet_chart"), "visibility": [{"condition": "state", "entity": share, "state": "on"}]},
+            {"type": "markdown", "content": x["adv_fleet_hint"].format(url=PRIVACY_URL.format(lang="de" if lang.startswith("de") else "en")),
+             "visibility": [{"condition": "state", "entity": share, "state_not": "on"}]},
+        ]},
+    ]
 
 
 def _explanation_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
@@ -478,8 +555,8 @@ def _weather_card(ids: dict[str, str], x: dict[str, str]) -> str:
 def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, Any]] | None = None,
                 evcc: bool = False, plugwhen: bool | None = None, precaution: bool = False) -> list[dict[str, Any]]:
     """Three tabs in the design of Plugwhen (docs/MIGRATION_DASHBOARD.md): Today (what is going on, this quarter hour, the
-    quarter hours of today, the next 24 hours, the latest interventions), Week (daily peaks, weekly profile, months with cost,
-    weekly report) and Settings (every setting and feature, forecast and weather, charge plan, sources, device check,
+    quarter hours of today, the next 24 hours, the latest interventions), Week (first the advisor, then daily peaks, weekly
+    profile, months with cost, weekly report) and Settings (every setting and feature, forecast and weather, charge plan, sources, device check,
     feedback). Graphics instead of text and tables: they are drawn at the sensors (dashboard_bilder.py). The paths stay
     `heute`, `statistik` and `waechter`, so links keep working.
     `planners`: charge plans of a car planner (each {name, plan, ready}); then those are shown instead of the own plan.
@@ -514,6 +591,7 @@ def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, 
                 _chart(ids["interventions_today"], x["no_iv_today"]),
                 {"type": "conditional", "conditions": [{"condition": "state", "entity": ids["ai_explainer"], "state": "on"}],
                  "card": {"type": "markdown", "title": x["ai_title"], "content": _explanation_markdown(ids, x)}},
+                _advisor_today(ids, x),
             ]},
             *([plugwhen_section(lang)] if plugwhen is False and not planners else []),
         ],
@@ -522,6 +600,7 @@ def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, 
     week = {
         "title": x["view_week"], "path": "statistik", "icon": "mdi:calendar-week", "type": "sections", "max_columns": 2,
         "sections": [
+            *_advisor_sections(ids, x, lang),
             {"type": "grid", "cards": [
                 {"type": "heading", "heading": x["daily"], "icon": "mdi:chart-bar"},
                 _chart(ids["today_peak"], x["ln_fill"], after="\n\n*" + x["import_note"] + "*"),
@@ -606,6 +685,7 @@ ENTITY_KEYS: dict[str, str] = {
     "forecast_now": "sensor", "forecast_peak": "sensor", "next_risk": "sensor",
     "charge_plan": "sensor", "charge_plan_enabled": "switch", "charge_plan_execute": "switch",
     "feedback_text": "text", "feedback_send": "button", "feedback_report": "button", "share_usage": "switch", "device_check": "sensor",
+    "advisor": "sensor", "advisor_limit": "number", "advisor_day": "select",   # advisor (stage 1)
 }
 
 
