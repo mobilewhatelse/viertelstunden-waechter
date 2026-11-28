@@ -70,7 +70,7 @@ T = {
         now_title="This quarter hour", target="target {v} kW", limit="limit {v} kW",
         now_ok="within the limit", now_close="close: above the target", now_over="above the limit",
         now_alt="Forecast of this quarter hour {f} kW, {z}, {g}: {s}",
-        peak_today="Peak today", peak_month="Peak this month", iv_today="Interventions",
+        peak_today="Peak today", peak_month="Peak this month", iv_today="Actions today",
         quarter="quarter hour", over_n="above the limit ({n})",
         q_alt="Quarter hours of today: {n} finished, highest {m} kW at {at}, {o} above the limit{g}",
         q_over_1="1 quarter hour", q_over_n="{n} quarter hours",

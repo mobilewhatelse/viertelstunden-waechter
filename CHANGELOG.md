@@ -11,7 +11,8 @@ Format: newest first. German version below each English block is a short summary
   **Settings** (every setting and feature as before, forecast and weather, charge plan, sources, device check, feedback). The
   paths `heute`, `statistik` and `waechter` stay, so links keep working. The graphics are drawn at the sensors (new attributes
   `chart` and `chart_alt`, not recorded; 400 px wide, no text below 13 px, accent petrol, the building blocks shared with
-  Plugwhen) instead of in the template. A card without content is hidden or says "still learning". Entity ids and the control are
+  Plugwhen) instead of in the template. A card without content is hidden or says "still learning". The mode can still be
+  switched on Today (a narrow tile with its options). Entity ids and the control are
   unchanged; the lines of 0.16.0 (effective limit, no notify service, wallbox paused by the guard) stay. No version change yet.
   *Deutsch:* **Das Dashboard im Design von Plugwhen (Wunsch des Nutzers): aufgeräumt, Grafiken statt Text, Listen und
   Tabellen.** *Dashboard erstellen* liefert jetzt drei Reiter: **Heute** (was jetzt los ist als Überschrift, diese Viertelstunde mit
@@ -21,7 +22,7 @@ Format: newest first. German version below each English block is a short summary
   Ladeplan, Quellen, Geräte-Check, Rückmeldung). Die Pfade `heute`, `statistik` und `waechter` bleiben, Links funktionieren weiter.
   Die Grafiken werden an den Sensoren gezeichnet (neue Attribute `chart` und `chart_alt`, nicht aufgezeichnet; 400 px breit, keine
   Schrift unter 13 px, Akzent Petrol, dieselben Bausteine wie Plugwhen) statt im Template. Karten ohne Inhalt sind ausgeblendet oder
-  sagen „lernt noch“. Entity-IDs und Regelung unverändert; die Zeilen aus 0.16.0 (wirksame Grenze, kein Benachrichtigungsdienst,
+  sagen „lernt noch“. Die Betriebsart lässt sich weiter auf Heute umschalten (schmale Kachel mit ihren Optionen). Entity-IDs und Regelung unverändert; die Zeilen aus 0.16.0 (wirksame Grenze, kein Benachrichtigungsdienst,
   vom Wächter pausierte Wallbox) bleiben. Noch keine neue Version.
 
 ## 0.16.0 - 2026-11-28

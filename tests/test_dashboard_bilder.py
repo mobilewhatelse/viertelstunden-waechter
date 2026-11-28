@@ -276,7 +276,7 @@ class ContentTests(unittest.TestCase):
         for word in ("Spitze heute", "Spitze im Monat", "Eingriffe heute"):
             self.assertIn(f">{word}<", svg)      # whole, not cut with …
         svg_en, _ = bilder.viertelstunden(quarters(n=96), 10.0, "en", spitze_heute=11.2, spitze_monat=12.0, eingriffe=3)
-        for word in ("Peak today", "Peak this month", "Interventions"):
+        for word in ("Peak today", "Peak this month", "Actions today"):   # review 28.11.2026: "today" as in German
             self.assertIn(f">{word}<", svg_en)
         self.assertIn("11,2", svg)
         self.assertIn("1 Viertelstunde über der Grenze", alt)

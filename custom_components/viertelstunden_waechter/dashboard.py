@@ -9,6 +9,7 @@ drawn at the sensors (dashboard_bilder.py, attribute `chart`) and shown as an im
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 try:
@@ -420,14 +421,18 @@ def _precaution_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
     )
 
 
+def _alt(entity: str, attr: str = "chart") -> str:
+    """The alt text of a graphic for the image link: a square bracket would end the link, so ( ) instead."""
+    return ("{{ (state_attr('" + entity + "', '" + attr + "_alt') or '') | string | replace('[', '(') | replace(']', ')') }}")
+
+
 def _chart(entity: str, learning: str | None = None, attr: str = "chart", after: str = "") -> dict[str, Any]:
     """A markdown card with the graphic a sensor draws (attribute `chart`, its numbers in `chart_alt` as the alt text). No
     graphic: a short 'still learning' line while the sensor is there, otherwise nothing (`show_empty: false` hides the card).
     'There' means not unavailable: while it learns a sensor is exactly `unknown` (the forecast, the last quarter hour of a new
     installation), and then the line is needed most (review 28.11.2026)."""
     c = ("{% set c = state_attr('" + entity + "', '" + attr + "') %}{% if c %}"
-         "![{{ (state_attr('" + entity + "', '" + attr + "_alt') or '') | string | replace('[', '(') | replace(']', ')') }}]"
-         "(data:image/svg+xml;utf8,{{ c | urlencode }})" + after)
+         "![" + _alt(entity, attr) + "](data:image/svg+xml;utf8,{{ c | urlencode }})" + after)
     if learning:
         c += "{% elif states('" + entity + "') != 'unavailable' %}*" + learning + "*"
     return {"type": "markdown", "show_empty": False, "content": c + "{% endif %}"}
@@ -442,8 +447,9 @@ def _now_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
     """What is going on now, as one headline from the status, and one small line: the mode, the effective limit (0.16.0) and a
     wallbox paused by the guard (0.16.0). Without the status sensor (right after a restart): the loading line."""
     s = ids["status"]
-    heads = "{" + ", ".join(f"'{k}': '{x['hl_' + k]}'" for k in (
-        "off", "locked", "idle", "no_data", "observing", "would_intervene", "ready", "intervening")) + "}"
+    # as JSON, which is also a Jinja literal: an apostrophe or a quote in a text cannot break the template
+    heads = json.dumps({k: x["hl_" + k] for k in (
+        "off", "locked", "idle", "no_data", "observing", "would_intervene", "ready", "intervening")}, ensure_ascii=False)
     return (
         "{% set s = '" + s + "' %}{% set st = states(s) %}{% set hl = " + heads + " %}"
         "{% if st in hl %}## {{ hl[st] }}"
@@ -462,7 +468,7 @@ def _weather_card(ids: dict[str, str], x: dict[str, str]) -> str:
     f = ids["forecast_now"]
     return (
         "{% set c = state_attr('" + f + "', 'weather_chart') %}{% if c %}"
-        "![{{ (state_attr('" + f + "', 'weather_chart_alt') or '') | string }}](data:image/svg+xml;utf8,{{ c | urlencode }})"
+        "![" + _alt(f, "weather_chart") + "](data:image/svg+xml;utf8,{{ c | urlencode }})"
         "{% else %}" + _weather_markdown(ids, x) + "{% endif %}"
         "{% set n = state_attr('" + f + "', 'protocol_days') | int(0) %}"
         "{% if n > 0 %}\n\n*" + x["protocol"] + ": {{ n }} " + x["protocol_days"] + "*{% endif %}"
@@ -489,6 +495,9 @@ def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, 
                 {"type": "heading", "heading": x["h_now"], "icon": "mdi:shield-check-outline"},
                 {"type": "markdown", "content": _now_markdown(ids, x)},
                 {**_tile(ids["status"], x["status"]), **half}, *[{**c, **half} for c in _grid_now(ids, x)],
+                # the mode, switched on the go (as in 0.16.0 and the manual): narrow, with its options
+                {**_tile(ids["mode"], x["mode_title"]), "features": [{"type": "select-options"}], "features_position": "bottom",
+                 **half},
                 _chart(ids["forecast"]),
             ]},
             {"type": "grid", "cards": [
@@ -535,7 +544,7 @@ def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, 
                 {"type": "heading", "heading": x["weekly"], "icon": "mdi:email-newsletter"},
                 {"type": "markdown", "content": (
                     "{% set c = state_attr('" + report + "', 'chart') %}{% set r = state_attr('" + report + "', 'text') %}"
-                    "{% if c %}![{{ (state_attr('" + report + "', 'chart_alt') or '') | string }}](data:image/svg+xml;utf8,{{ c | urlencode }})\n\n{% endif %}"
+                    "{% if c %}![" + _alt(report) + "](data:image/svg+xml;utf8,{{ c | urlencode }})\n\n{% endif %}"
                     "{% if r %}{{ r | replace('\n', '  \n') }}{% else %}" + x["no_report"] + "{% endif %}")},
             ]},
         ],
@@ -575,8 +584,7 @@ def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, 
                 _tile(check, x["check_state"]),
                 {"type": "markdown", "content": (
                     "{% set c = state_attr('" + check + "', 'chart') %}{% if c %}"
-                    "![{{ (state_attr('" + check + "', 'chart_alt') or '') | string | replace('[', '(') | replace(']', ')') }}]"
-                    "(data:image/svg+xml;utf8,{{ c | urlencode }})"
+                    "![" + _alt(check) + "](data:image/svg+xml;utf8,{{ c | urlencode }})"
                     "{% set t = state_attr('" + check + "', 'checked_at') %}{% if t %}\n\n*" + x["check_last"]
                     + ": {{ t[8:10] }}.{{ t[5:7] }}. {{ t[11:16] }}*{% endif %}"
                     "{% else %}" + _check_markdown(ids, x) + "{% endif %}")},

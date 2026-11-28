@@ -211,6 +211,40 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("## Alles im Rahmen", _render(card["content"], "ready", {}))
         self.assertIn("lädt noch", _render(card["content"], "unavailable", {}))
 
+    def test_headlines_with_an_apostrophe_do_not_break_the_template(self):
+        """Review 28.11.2026: the headlines were Jinja literals in '…': an apostrophe in a text broke the whole card."""
+        import dashboard
+
+        old = dashboard.TEXTS["en"]["hl_idle"]
+        dashboard.TEXTS["en"]["hl_idle"] = "Nothing to do – it's quiet"
+        try:
+            card = next(c for c in _markdowns(build_views(IDS, "en")) if "## {{ hl[st] }}" in c["content"])
+            self.assertIn("## Nothing to do – it's quiet", _render(card["content"], "idle", {}))
+            self.assertIn('## "Active" is locked', _render(card["content"], "locked", {}))
+        finally:
+            dashboard.TEXTS["en"]["hl_idle"] = old
+
+    def test_alt_texts_without_square_brackets(self):
+        """Review 28.11.2026: a ] in the alt text ends the image link of the markdown; like every other graphic card."""
+        for key, attr in (("forecast_now", "weather_chart"), ("weekly_report", "chart"), ("device_check", "chart")):
+            card = next(c for c in _markdowns(build_views(IDS, "de")) if f"state_attr('{IDS[key]}', '{attr}')" in c["content"])
+            out = _render(card["content"], "3.2", {attr: SVG, attr + "_alt": "Zahlen [1]", "text": "x"})
+            self.assertIn("![Zahlen (1)](data:image/svg+xml", out, key)
+
+    def test_mode_can_be_switched_on_today(self):
+        """Review 28.11.2026: the manual says the mode can be switched on the go; the tile was only under Settings. One narrow
+        tile with its options on Today (like 0.16.0), the full-width one stays under Settings."""
+        for lang, name in (("de", "Betriebsart"), ("en", "Mode")):
+            for extra in ({}, {"grid_power_sensor": "sensor.g"}):
+                views = build_views({**IDS, **extra}, lang)
+                tiles = [c for c in _cards([_view(views, "heute")]) if c.get("entity") == IDS["mode"]]
+                self.assertEqual(len(tiles), 1, (lang, extra))
+                self.assertEqual(tiles[0]["type"], "tile")
+                self.assertEqual(tiles[0]["name"], name)
+                self.assertEqual(tiles[0]["features"], [{"type": "select-options"}])
+                self.assertEqual(tiles[0]["grid_options"], {"columns": 6})
+                self.assertTrue([c for c in _cards([_view(views, "waechter")]) if c.get("entity") == IDS["mode"]])
+
     def test_no_font_below_13_px_in_the_template_graphic(self):
         import re
 
