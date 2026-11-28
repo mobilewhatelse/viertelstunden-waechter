@@ -246,6 +246,12 @@ line goes to the log, and the CSV export then holds the new state.
 From 0.15 the guard recognises the usual cause itself: if the import counter stood still for longer than a quarter hour (the meter
 or its connection was away) and then brings everything at once, that quarter hour is not recorded as a peak.
 
+**What does the advisor on the tab Week do? Does it change my settings?**
+No. It only reads the stored data (daily peaks, log, interventions) and gives advice you enter yourself (*Suggestion: enter it
+yourself*); *Test a limit* and *Choose a day* only change what it shows, never the real limit. It needs at least 14 days (time
+pattern) or 28 days (Test a limit); amounts worked out from amperes are marked *estimated*. Everything stays in your Home
+Assistant; the fleet comparison only appears with *Share anonymous data*. Details: MANUAL, section *Advisor*.
+
 ## Dashboard
 
 **How do I add the dashboard?** (administrator account needed)

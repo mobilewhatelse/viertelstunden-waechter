@@ -681,6 +681,42 @@ Eine Grafik ohne Daten fehlt, oder die Karte sagt, dass sie noch lernt; bei eine
 Viertelstunden kommen aus dem Attribut `today_quarters` des Sensors *Letzte Viertelstunde*. Werden die Bilder nicht angezeigt, das
 Dashboard neu laden (in der App den Frontend-Cache leeren).
 
+### Berater (Spitzen-Berater, Stufe 1)
+
+Ganz oben auf dem Reiter **Woche** steht der Berater. Er liest nur, was der Wächter ohnehin speichert (Tagesspitzen, Protokoll,
+Eingriffe, Viertelstunden), und **ändert nie selbst eine Einstellung**; in die Regelung greift er nicht ein. Jeder Rat endet mit
+*Vorschlag: trage es selbst ein* und nennt die Einstellung (zum Beispiel *Vorausschauend drosseln* oder die Reihenfolge der Geräte
+in den Einstellungen des Wächters). Eine Priorität ist immer nur ein Vorschlag.
+
+**So liest du ihn:**
+
+- **Ratschläge** als Kacheln: ➜ *Vorschlag* (etwas, das du einstellen kannst) oder ⓘ *Befund* (zur Information), mit Wert, Grund
+  und Zahl der Tage. Gibt es noch keinen Rat, sagt die Karte, warum (welche Daten noch fehlen).
+- **Spitzen-Uhr**: ein 24-Stunden-Kreis; gefüllte Punkte sind deine höchsten Tage im häufigsten Zeitfenster (⚠), Ringe die übrigen.
+- **Grenze testen**: mit dem Regler *Grenze testen (Berater)* eine Probe-Grenze wählen. Die Grafik zeigt die Tagesspitzen der
+  letzten 56 Tage (✕ = über der Probe-Grenze), die Probe-Grenze als durchgezogene und deine echte Grenze als gestrichelte Linie,
+  dazu den Leistungspreis. Gerechnet wird **mit deinen bisherigen Spitzen, ohne die Wirkung des Wächters neu zu rechnen**. Die
+  echte Grenze bleibt, wie sie ist; der Regler wird nach einem Neustart wieder auf die echte Grenze gestellt.
+- **Dein Tag im Detail**: mit *Tag wählen (Berater)* einen deiner höchsten Tage der letzten 90 Tage auswählen; die Karte zeigt
+  dessen Viertelstunden, Eingriffe und Protokollzeilen. Fehlt etwas (das Protokoll hält nur die letzten 200 Zeilen), steht das dabei.
+- **Flotten-Vergleich**: siehe unten.
+
+**Mindestdaten** (darunter gibt es keinen Rat, sondern „lernt noch“): Zeitmuster ab **14 Tagen** mit Uhrzeit der Tagesspitze
+(aus dem Verlaufs-Import übernommene Tage haben keine Uhrzeit und zählen dafür nicht), Grenze testen ab **28 Tagen** mit
+Tagesspitzen, eine Eingriffs-Auswertung ab **5 Eingriffen**, eine mittlere Menge ab **3 Mengenangaben**.
+
+**Was „geschätzt“ heißt:** Die Menge eines Eingriffs steht nur im Protokolltext. Wo sie in W oder kW steht, wird sie übernommen;
+wurde ein Ladestrom in Ampere gesenkt, rechnet der Berater Ampere × Phasen × Spannung und schreibt *geschätzt* dazu. Eingriffe im
+Modus *Nur beobachten* werden getrennt von echten gezählt.
+
+**Datenschutz:** Der Berater rechnet ausschließlich in deinem Home Assistant; er sendet nichts. Den **Flotten-Vergleich** gibt es
+nur, wenn du *Anonyme Daten teilen* eingeschaltet hast (Reiter *Einstellungen* → Karte *Rückmeldung* oder *Geräte-Check* →
+Schalter *Anonyme Daten teilen*, oder im letzten Schritt der Einrichtung). Bis genug Daten da sind, steht dort „Vergleich folgt,
+sobald genug Daten da sind“. Ohne Teilen zeigt die Karte stattdessen, wie man es einschaltet; die Ratschläge bleiben so oder so.
+
+Der **Wochenbericht** bekommt eine Zeile mit dem wichtigsten Rat, und auf **Heute** sagt eine Zeile, wie viele Ratschläge es gibt.
+Nach dem Update Home Assistant neu starten und das **Dashboard neu erstellen**, sonst fehlen die Karten.
+
 ---
 
 ## 3e. Rückmeldung, Vorwarnung und Wochenbericht

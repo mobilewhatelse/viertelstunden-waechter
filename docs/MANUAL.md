@@ -689,6 +689,42 @@ A graphic without data yet is left out or the card says it is still learning; th
 quarter hours come from the attribute `today_quarters` of the sensor *Last quarter hour*. If images are not shown, reload the
 dashboard (clear the frontend cache in the app).
 
+### Advisor (peak advisor, stage 1)
+
+At the top of the tab **Week**. The advisor only reads what the guard stores anyway (daily peaks, log, interventions, quarter
+hours) and **never changes a setting itself**; it does not touch the control. Every piece of advice ends with *Suggestion: enter it
+yourself* and names the setting (for example *Throttle ahead* or the order of the devices in the guard's options). A priority is
+only ever a suggestion.
+
+**How to read it:**
+
+- **Advice** as tiles: ➜ *Suggestion* (something you can set) or ⓘ *Finding* (for information), with value, reason and number of
+  days. Without advice yet the card says why (which data is still missing).
+- **Peak clock**: a 24-hour circle; filled dots are your highest days in the most frequent time window (⚠), rings the others.
+- **Test a limit**: choose a trial limit with *Test a limit (advisor)*. The graphic shows the daily peaks of the last 56 days
+  (✕ = above the trial limit), the trial limit as a solid and your real limit as a dashed line, and the demand charge. It is
+  worked out **with your past peaks, without working out the effect of the guard again**. The real limit stays as it is; after a
+  restart the slider shows the real limit again.
+- **Your day in detail**: choose one of your highest days of the last 90 days with *Choose a day (advisor)*; the card shows its
+  quarter hours, interventions and log lines. When something is missing (the log keeps only the last 200 lines) it says so.
+- **Fleet comparison**: see below.
+
+**Minimum data** (below it there is no advice, only "still learning"): time pattern from **14 days** with the time of the daily
+peak (days from the history import have no time and do not count for it), Test a limit from **28 days** with daily peaks, an
+evaluation of interventions from **5 interventions**, a mean amount from **3 amounts**.
+
+**What "estimated" means:** the amount of an intervention is only in the log text. Where it is given in W or kW it is taken over;
+where a charging current was lowered in amperes the advisor works out amperes × phases × voltage and marks it *estimated*.
+Interventions in *Observe only* are counted apart from real ones.
+
+**Privacy:** the advisor works only inside your Home Assistant and sends nothing. The **fleet comparison** is only there with
+*Share anonymous data* switched on (tab *Settings* → card *Feedback* or *Device check* → switch *Share anonymous data*, or in the
+last step of the setup). Until there is enough data it says "Comparison follows once there is enough data". Without sharing
+the card shows how to switch it on instead; your advice stays either way.
+
+The **weekly report** gets one line with the most important advice, and on **Today** one line says how much advice there is.
+After the update restart Home Assistant and **create the dashboard again**, otherwise the cards are missing.
+
 ### Importing earlier measurements
 
 Service **Import history** (`viertelstunden_waechter.import_history`) seeds the day and month peaks from an earlier

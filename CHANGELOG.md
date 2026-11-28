@@ -4,6 +4,33 @@ Format: newest first. German version below each English block is a short summary
 
 ## Unreleased - Dashboard im neuen Designsystem
 
+- **New: the peak advisor (stage 1) on the tab Week.** It only reads what the guard has stored and gives advice you enter
+  yourself; it never changes a setting and does not touch the control. On top of Week: the **advice as tiles** (each with
+  *Suggestion: enter it yourself* and the setting it means), the **peak clock** (at what time of day your highest days were,
+  from 14 days on), **Test a limit** (a slider with a graphic: on how many of the last 56 days you would have been above it and
+  what the demand charge would have been, "with your past peaks, without working out the effect of the guard again"; from 28
+  days), **Your day in detail** (choose one of your highest days: its quarter hours, the interventions and the log of that day,
+  only stored data) and the **fleet comparison**, only with *Share anonymous data* (until there is enough data: "Comparison
+  follows once there is enough data"; without sharing a card says how to switch it on). On Today one line says how much
+  advice there is. The weekly report gets one line with the most important advice. Amounts of an intervention that are worked
+  out from amperes are marked *estimated*; a priority is only a suggestion. New entities: `sensor` *Advisor* (state = number of
+  pieces of advice, attributes not recorded), `number` *Test a limit (advisor)* and `select` *Choose a day (advisor)*; both only
+  change what the advisor shows, never the real limit. Nothing new is sent anywhere. **Create the dashboard again** after the
+  update (restart Home Assistant first, otherwise *Create dashboard* misses the new entities).
+  *Deutsch:* **Neu: der Spitzen-Berater (Stufe 1) auf dem Reiter Woche.** Er liest nur, was der Wächter gespeichert hat, und gibt
+  Ratschläge, die du selbst einträgst; er ändert keine Einstellung und greift nicht in die Regelung ein. Oben auf Woche: die
+  **Ratschläge als Kacheln** (jeweils *Vorschlag: trage es selbst ein* mit der gemeinten Einstellung), die **Spitzen-Uhr** (zu
+  welcher Tageszeit deine höchsten Tage waren, ab 14 Tagen), **Grenze testen** (Regler mit Grafik: an wie vielen der letzten 56
+  Tage du darüber gelegen hättest und was der Leistungspreis gewesen wäre, „mit deinen bisherigen Spitzen, ohne die Wirkung des
+  Wächters neu zu rechnen“; ab 28 Tagen), **Dein Tag im Detail** (einen deiner höchsten Tage wählen: Viertelstunden, Eingriffe und
+  Protokoll des Tages, nur gespeicherte Daten) und der **Flotten-Vergleich**, nur mit *Anonyme Daten teilen* (bis genug Daten da
+  sind: „Vergleich folgt, sobald genug Daten da sind“; ohne Teilen sagt eine Karte, wie man es einschaltet). Auf Heute sagt eine
+  Zeile, wie viele Ratschläge es gibt. Der Wochenbericht bekommt eine Zeile mit dem wichtigsten Rat. Aus Ampere abgeleitete Mengen
+  heißen *geschätzt*; eine Priorität ist nur ein Vorschlag. Neue Entitäten: `sensor` *Berater* (Zustand = Zahl der Ratschläge,
+  Attribute nicht aufgezeichnet), `number` *Grenze testen (Berater)* und `select` *Tag wählen (Berater)*; beide ändern nur die
+  Anzeige des Beraters, nie die echte Grenze. Es wird nichts Neues gesendet. **Dashboard neu erstellen** nach dem Update (vorher
+  Home Assistant neu starten, sonst fehlen *Dashboard erstellen* die neuen Entitäten).
+
 - **The dashboard in the design of Plugwhen (user wish): tidy, graphics instead of text, lists and tables.** *Create dashboard*
   now gives three tabs: **Today** (what is going on as one headline, this quarter hour with the main number, a bar with the target
   and the limit and a status sign; the quarter hours of today with tiles; the next 24 hours; the latest interventions as a

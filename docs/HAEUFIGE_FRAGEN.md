@@ -256,6 +256,12 @@ und des Monats wird neu berechnet, im Protokoll steht eine Zeile, und der CSV-Ex
 Ab 0.15 erkennt der Wächter den häufigsten Auslöser selbst: Stand der Bezugszähler länger als eine Viertelstunde still (Zähler
 oder Verbindung weg) und bringt dann alles auf einmal, wird diese Viertelstunde nicht als Spitze verbucht.
 
+**Was macht der Berater auf dem Reiter Woche? Ändert er meine Einstellungen?**
+Nein. Er liest nur die gespeicherten Daten (Tagesspitzen, Protokoll, Eingriffe) und gibt Ratschläge, die du selbst einträgst
+(*Vorschlag: trage es selbst ein*); *Grenze testen* und *Tag wählen* ändern nur seine Anzeige, nie die echte Grenze. Er braucht
+mindestens 14 Tage (Zeitmuster) bzw. 28 Tage (Grenze testen); aus Ampere abgeleitete Mengen heißen *geschätzt*. Alles bleibt in
+deinem Home Assistant; den Flotten-Vergleich gibt es nur mit *Anonyme Daten teilen*. Details: ANLEITUNG, Abschnitt *Berater*.
+
 ## Dashboard
 
 **Wie lege ich das Dashboard an?** (Administrator-Konto nötig)
