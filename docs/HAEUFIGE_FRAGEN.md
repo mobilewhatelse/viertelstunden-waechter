@@ -236,6 +236,17 @@ Meldung. Gesendet wird beim **ersten echten Eingriff** (höchstens alle 30 Minut
 (Summe der Prioritäten), die reicht. Beispiel: 0,7 kW zu viel, Pool Priorität 1, Wallbox 3: nur der Pool geht aus, das Auto lädt weiter. Es macht nur einen
 Unterschied, wenn mehrere Geräte nötig wären; für das Nachladen und die Freigabe eines Speichers ändert es nichts.
 
+**Der Speicher gibt zu viel ab oder greift zu hart ein. Was bestimmt, wie viel er liefert?**
+Das hängt davon ab, **was** der Wächter beim Speicher „freigibt“.
+Mit einem **Mindest-Ladestand** (z. B. Victron ESS) auf einem niedrigeren Wert darf der Wechselrichter so viel entladen, wie er kann, bis der Mindest-Ladestand erreicht ist; der Wächter bestimmt die Abgabe dann nicht. Das ist sicher für die Grenze, verbraucht aber mehr Akku als nötig.
+Mit einer **Leistung** (z. B. maximale Ausgangsleistung) als Wert „für freigegeben“ liefert der Speicher höchstens diese Leistung. Reicht sie nicht, steigt der Netzbezug, und der Wächter nimmt der Reihe nach die nächsten Geräte dazu; der Wert wird in dieser Viertelstunde nicht erhöht.
+Die **Erwartete Entlastung** ist eine Schätzung für die Planung und für die Rückgabe: Der Wächter gibt den Speicher erst zurück, wenn der Abstand zur Grenze größer ist als dieser Wert. Ein zu hoher Wert hält den Speicher länger freigegeben (bis zur *Höchsten Dauer*), ein zu niedriger lässt den Wächter mehr Geräte dazunehmen. Trag die Leistung ein, die der Speicher bei einem Eingriff wirklich abnimmt.
+Eine stufenlose Regelung, die nur so viel abgibt, wie bis zur Grenze fehlt, gibt es noch nicht (als Kandidat vorgemerkt, nicht zugesagt). Ob eine zweite Einstellung die Leistung zusätzlich begrenzt, hängt vom Gerät ab (bei einem Victron war „Ess maxdischargepercentage“ in Ampere und brachte keinen Unterschied); teste es mit einem echten Eingriff.
+Willst du immer **erst die Wallbox, dann den Speicher**, wähle *Strenge Reihenfolge* und gib der Wallbox die **kleinere** Prioritätszahl.
+
+**Meine Wallbox lädt auf zwei Phasen. Wird das richtig gerechnet?**
+Ab **0.16.0** ja, wenn evcc (*phasesActive*) oder der Sensor *Genutzte Phasen* genau **2** meldet. Vorher wurden zwei Phasen wie drei gerechnet: Der Wächter sah bei der Wallbox kaum Spielraum (z. B. 0,3 statt 1,6 kW bei 9 A) und zog zuerst andere Geräte heran. Bei zwei Phasen wird nur bis zum Mindeststrom gesenkt, nie auf eine Phase umgeschaltet. Meldet die Wallbox die Phasenzahl nicht, zählt sie als drei.
+
 **Beim Speicher mit Nachladen: Der Ladestrom bleibt auf dem Nachladewert (z. B. 30 A). Was ist bei Sonne? Lädt der Speicher bei kleiner Abweichung nicht sofort nach?**
 Solange das Nachladen läuft, ist der maximale Ladestrom des Speichers auf den **Nachladewert** begrenzt, **auch wenn die Sonne scheint**. Erreicht der Ladestand den alten
 Mindest-Ladestand (z. B. 30 %), stellt der Wächter den Strom auf den alten Wert (z. B. 70 A) zurück. Bei einem Abstand von nur 2 % ist das nach kurzer Zeit. **Ob** der

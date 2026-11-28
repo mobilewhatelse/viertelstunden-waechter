@@ -212,6 +212,17 @@ The earlier way still works, e.g. if you need more than a pause (or without the 
 else helps). The guard triggers it only when the wallbox, the battery and the other devices are not enough, and gives it back first, in reverse order.
 Note: a stopped charge does not always restart by itself, depending on the car and the wallbox; try it with your own car first and use *Observe only*.
 
+**The battery gives too much or steps in too hard. What decides how much it delivers?**
+It depends on **what** the guard "releases" at the battery.
+With a **minimum state of charge** (for example Victron ESS) set to a lower value the inverter may discharge as much as it can until that level is reached; the guard does not decide the output then. That is safe for the limit but uses more battery than needed.
+With a **power** (for example maximum output power) as the value "for released" the battery delivers at most that power. If it is not enough, the grid import rises and the guard takes the next devices in turn; the value is not raised in that quarter hour.
+The **expected relief** is an estimate for planning and for giving back: the guard gives the battery back only when the room to the limit is larger than this value. A value that is too high keeps the battery released for longer (up to the *maximum duration*), one that is too low makes the guard take more devices. Enter the power the battery really takes off at an intervention.
+A stepless regulation that gives only what is missing up to the limit does not exist yet (noted as a candidate, not promised). Whether a second setting also limits the power depends on the device (with a Victron "Ess maxdischargepercentage" was in amperes and made no difference); test it with a real intervention.
+If you always want **the wallbox first, then the battery**, choose *Strict order* and give the wallbox the **smaller** priority number.
+
+**My wallbox charges on two phases. Is that calculated correctly?**
+From **0.16.0** yes, when evcc (*phasesActive*) or the sensor *Phases in use* reports exactly **2**. Before, two phases were counted like three: the guard saw hardly any room at the wallbox (for example 0.3 instead of 1.6 kW at 9 A) and took other devices first. With two phases it only lowers to the minimum current and never switches to one phase. If the wallbox does not report the number of phases it counts as three.
+
 **After the recharge the maximum charge current (e.g. Ess maxchargecurrent) still sits at the recharge value (e.g. 40 A) instead of the old value.**
 In 0.15.0 this happens when the minimum SOC is changed **by hand during the recharge**: the guard then ends the following ("set differently") but did not
 put the charge current back. **From 0.15.1 this is fixed** (the current goes back if it still holds the value the guard set). Until then: put the charge
