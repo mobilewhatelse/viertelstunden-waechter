@@ -162,7 +162,7 @@ class TranslationConsistencyTests(unittest.TestCase):
         # those who shared before: note and what the switch does in ONE paragraph (it starts off, so confirming alone switches
         # sharing off); the rest as in the question, without its first paragraph
         first = {
-            "de": "Sie teilen schon anonyme Daten, danke. Neu in 0.15: der Geräte-Check, einmal am Tag prüft der Wächter Ihre Geräte und "
+            "de": "Du teilst schon anonyme Daten, danke. Neu in 0.15: der Geräte-Check, einmal am Tag prüft der Wächter deine Geräte und "
                   "meldet, wenn etwas nicht stimmt. Bitte einmal bestätigen. Schalter an und bestätigen: weiter teilen, mit Geräte-Check. "
                   "Schalter aus und bestätigen: Das Teilen wird ausgeschaltet.",
             "en": "You already share anonymous data, thank you. New in 0.15: the device check, once a day the guard checks your devices "

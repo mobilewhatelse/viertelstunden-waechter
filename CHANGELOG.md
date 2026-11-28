@@ -4,6 +4,13 @@ Format: newest first. German version below each English block is a short summary
 
 ## Unreleased - Dashboard im neuen Designsystem
 
+- **All German texts now address you with "du" (user decision).** Set-up and options dialogs, messages, repairs, the dashboard
+  and the German guides (ANLEITUNG, HAEUFIGE_FRAGEN, KOMPATIBILITAET) no longer use the formal "Sie"; the advisor already did.
+  English texts are unchanged. A test makes sure no formal address comes back.
+  *Deutsch:* **Alle deutschen Texte duzen jetzt (Entscheidung des Nutzers).** Einrichtung und Optionen, Meldungen, Reparaturen,
+  das Dashboard und die deutschen Anleitungen (ANLEITUNG, HAEUFIGE_FRAGEN, KOMPATIBILITAET) sprechen dich mit „du“ an statt mit
+  „Sie“, wie schon der Berater. Englische Texte bleiben gleich. Ein Test sorgt dafür, dass kein „Sie“ zurückkommt.
+
 - **New: the peak advisor (stage 1) on the tab Week.** It only reads what the guard has stored and gives advice you enter
   yourself; it never changes a setting and does not touch the control. On top of Week: the **advice as tiles** (each with
   *Suggestion: enter it yourself* and the setting it means), the **peak clock** (at what time of day your highest days were,

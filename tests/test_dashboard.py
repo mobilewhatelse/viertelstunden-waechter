@@ -394,7 +394,7 @@ class SourcesCardTests(unittest.TestCase):
             self.assertEqual(self._sources(build_views(IDS, lang)), [])
 
     def test_with_evcc_there_is_exactly_one_card(self):
-        for lang, word in (("de", "Ihr Sensor"), ("en", "Your sensor")):
+        for lang, word in (("de", "Dein Sensor"), ("en", "Your sensor")):
             cards = self._sources(build_views({**IDS, "grid_power_sensor": "sensor.grid"}, lang, evcc=True))
             self.assertEqual(len(cards), 1)
             self.assertIn(word, cards[0]["content"])

@@ -31,8 +31,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "weather_days": "von mindestens 14 vollen Tagen", "weather_heat": "Heizen", "weather_cool": "Kühlen", "weather_fit": "Güte",
         "weather_learning": "Wetterkorrektur: lernt noch", "weather_of14": "von 14 Tagen mit Temperatur",
         "weather_active": "Die Korrektur wirkt jetzt auf die Prognose.", "weather_waiting": "Die Korrektur wirkt, sobald genug volle Tage mit Temperatur vorliegen (und die Steigung nicht null ist).",
-        "src_title": "Quellen im Vergleich", "src_own": "Ihr Sensor", "src_evcc": "evcc", "src_counts": "es gilt",
-        "src_reserve": "Reserve", "src_differ": "Ihr Sensor und evcc zeigen deutlich verschiedenen Bezug. Der Wächter regelt mit Ihrem Sensor.",
+        "src_title": "Quellen im Vergleich", "src_own": "Dein Sensor", "src_evcc": "evcc", "src_counts": "es gilt",
+        "src_reserve": "Reserve", "src_differ": "Dein Sensor und evcc zeigen deutlich verschiedenen Bezug. Der Wächter regelt mit deinem Sensor.",
         "src_twice": "Eine Wallbox scheint doppelt eingetragen (als Wallbox und als evcc-Ladepunkt).", "src_down": "evcc liefert gerade keinen Netzbezug.",
         "pc_title": "Vorsorgliche Sperre (Entwurf)", "pc_set": "Anlauf", "pc_locked": "jetzt vorsorglich gesperrt",
         "pc_observed": "wäre jetzt gesperrt (beobachtet)", "pc_unset": "Anlaufleistung nicht eingetragen",
@@ -55,7 +55,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "predictive": "Vorausschauend drosseln", "prewarn": "Vorwarnung vor Eingriff", "smooth_on": "Prognose am Anfang glätten","weekly_on": "Wochenbericht (montags)", "weekly": "Letzter Wochenbericht",
         "no_report": "Noch kein Wochenbericht (der erste kommt am Montag, sobald Daten einer Woche da sind).",
         "check_title": "Geräte-Check", "check_state": "Geräte-Check", "check_share": "Anonyme Daten teilen",
-        "check_off": "**Geräte-Check ist aus.** Ihnen entgeht eine Meldung, wenn die Wallbox plötzlich nur noch mit 2 Phasen lädt, "
+        "check_off": "**Geräte-Check ist aus.** Dir entgeht eine Meldung, wenn die Wallbox plötzlich nur noch mit 2 Phasen lädt, "
                      "der Akku weniger speichert oder die Wärmepumpe mehr Strom braucht als sonst.\n\n"
                      "Einschalten: Schalter *Anonyme Daten teilen*. Gesendet werden nur Messwerte, nie Namen oder Passwörter.",
         "check_ok": "alles gut", "check_learning": "lernt noch", "check_none": "kein Check (zu unterschiedlich oder nichts zu prüfen)",
@@ -95,7 +95,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "planned_word": "Geplant", "not_needed": "Es muss nichts geladen werden.",
         "from_sun": "davon Sonne/verfügbar", "car_plan": "Auto-Plan in der Prognose", "car_plan_windows": "Ladefenster", "until": "bis",
         "car_plan_off": "nicht verbunden", "car_plan_unused": "verbunden, derzeit ohne gültigen Plan",
-        "protocol": "Prognose-Protokoll (bleibt in Ihrem Home Assistant)", "protocol_days": "Tage",
+        "protocol": "Prognose-Protokoll (bleibt in deinem Home Assistant)", "protocol_days": "Tage",
     },
     "en": {
         "view_main": "Guard", "view_stats": "Statistics and forecast",
@@ -446,7 +446,7 @@ def _grid_now(ids: dict[str, str], x: dict[str, str]) -> list[dict[str, Any]]:
 PLUGWHEN_LINK = "https://my.home-assistant.io/redirect/hacs_repository/?owner=mobilewhatelse&repository=plugwhen&category=integration"
 PLUGWHEN_TEXT = {
     "de": ("Passt dazu: Plugwhen",
-           "**Plugwhen** plant das Laden Ihres E-Autos: mit Sonne, nur so viel wie bis zur nächsten Abfahrt nötig und passend zum "
+           "**Plugwhen** plant das Laden deines E-Autos: mit Sonne, nur so viel wie bis zur nächsten Abfahrt nötig und passend zum "
            "Kalender. Der Wächter findet es automatisch und rechnet das Auto dann nicht mehr als Last, sondern plant mit dessen "
            "Ladeplan.\n\n"
            f"Kostenlos im [Marketplace]({PLUGWHEN_LINK}) · mehr auf [aiwhatelse.eu/plugwhen](https://www.aiwhatelse.eu/plugwhen/)\n\n"
@@ -694,7 +694,7 @@ ENTITY_KEYS: dict[str, str] = {
 }
 
 
-FEEDBACK_TEXT = {'de': ('Rückmeldung', 'Etwas funktioniert nicht, fehlt oder gefällt Ihnen? Text eingeben, Enter, dann bei *Rückmeldung senden* auf *Drücken*. Sie geht an den Autor; mitgesendet wird nur eine Übersicht der Einrichtung, keine Namen oder Messwerte. Greift der Wächter falsch oder gar nicht ein, *Fehlerbericht senden* drücken (Text optional): Er enthält, was zur Fehlersuche nötig ist, ohne Namen und Entitäts-IDs; die Glocke zeigt danach genau, was gesendet wurde.', 'Text', 'Senden', 'Anonyme Daten teilen', 'Fehlerbericht senden'), 'en': ('Feedback', 'Something does not work, is missing or you like it? Type it, press Enter, then *Press* at *Send feedback*. It goes to the author; only an overview of the setup goes along, no names or measurements. If the guard acts wrongly or not at all, press *Send bug report* (text optional): it holds what is needed to find the error, without names and entity ids; the bell then shows exactly what was sent.', 'Text', 'Send', 'Share anonymous data', 'Send bug report')}
+FEEDBACK_TEXT = {'de': ('Rückmeldung', 'Etwas funktioniert nicht, fehlt oder gefällt dir? Text eingeben, Enter, dann bei *Rückmeldung senden* auf *Drücken*. Sie geht an den Autor; mitgesendet wird nur eine Übersicht der Einrichtung, keine Namen oder Messwerte. Greift der Wächter falsch oder gar nicht ein, *Fehlerbericht senden* drücken (Text optional): Er enthält, was zur Fehlersuche nötig ist, ohne Namen und Entitäts-IDs; die Glocke zeigt danach genau, was gesendet wurde.', 'Text', 'Senden', 'Anonyme Daten teilen', 'Fehlerbericht senden'), 'en': ('Feedback', 'Something does not work, is missing or you like it? Type it, press Enter, then *Press* at *Send feedback*. It goes to the author; only an overview of the setup goes along, no names or measurements. If the guard acts wrongly or not at all, press *Send bug report* (text optional): it holds what is needed to find the error, without names and entity ids; the bell then shows exactly what was sent.', 'Text', 'Send', 'Share anonymous data', 'Send bug report')}
 
 
 # what *Share anonymous data* sends (the same as the hint of the fleet comparison): one sentence below the feedback text
