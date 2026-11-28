@@ -573,7 +573,7 @@ data:
 **KI-Erklärer** (Schalter, **Standard aus und nach jedem Neustart aus**). In den allgemeinen Einstellungen eine *KI-Aufgabe* wählen
 (Einstellungen > Geräte > KI-Aufgaben; Sie wählen das Modell, Cloud oder lokal – der Wächter hat keinen eigenen Schlüssel). Jeden Abend um
 21 Uhr macht der Erklärer aus dem Protokoll des Tages 2 bis 4 einfache Sätze („Um 16:45 wurde die Wallbox von 16 auf 12 A gesenkt, weil …“),
-zeigt sie im Sensor *Erklärung des Tages* und in der Ansicht Statistik und sendet sie über die Benachrichtigungsdienste. An einem Tag ohne
+zeigt sie im Sensor *Erklärung des Tages* und auf dem Reiter *Heute* und sendet sie über die Benachrichtigungsdienste. An einem Tag ohne
 Eingriff wird keine KI gefragt (dann ein fester Satz). Höchstens 4 KI-Aufrufe am Tag; die KI schreibt nur Text – sie entscheidet und schaltet
 nie. Dienst `viertelstunden_waechter.explain_today` (Feld `push`) fragt auf Wunsch.
 
@@ -641,12 +641,13 @@ Geplant, Ziel nicht erreichbar) mit den Attributen `windows`, `text`, `needed_kw
 ## 3d. Fertiges Dashboard
 
 Der Dienst **Dashboard erstellen** (`viertelstunden_waechter.create_dashboard`) baut ein fertiges Dashboard mit den
-Entitäten **Ihrer** Installation (egal wie das Gerät heißt, auf Deutsch oder Englisch) in drei Ansichten: die Übersicht
-(Einstellungen, Zusatzfunktionen, Geräte und Prioritäten, Jetzt, Kosten und Ersparnis), **Heute** – eine kompakte, einspaltige
-Ansicht fürs Handy – und *Statistik und Prognose* (24-Stunden-Vorschau als Balken, Wochenprofil, Spitzen der letzten Tage,
-Monate, Eingriffe je Tag, Ladeplan). Es werden nur Standardkarten benutzt. Ist in den allgemeinen Einstellungen ein Auto-Planer
-gewählt, zeigt die Ladeplan-Karte dessen Plan statt des eigenen (siehe *Wächter und Auto-Planer zusammen*); nach dem Wählen oder
-Entfernen eines Planers das Dashboard neu erstellen.
+Entitäten **Ihrer** Installation (egal wie das Gerät heißt, auf Deutsch oder Englisch) in drei Reitern im selben Design wie
+Plugwhen: **Heute**, **Woche** und **Einstellungen**. Die Pfade bleiben `heute`, `statistik` und `waechter`, Links und ein
+Startbildschirm der App funktionieren weiter. Grafiken statt Tabellen und Listen: Die Sensoren zeichnen sie (Attribute `chart`
+und `chart_alt`, 400 px breit, keine Schrift unter 13 px, ein Status nie nur über die Farbe), die Karten zeigen sie nur an. Es
+werden nur Standardkarten benutzt. Ist in den allgemeinen Einstellungen ein Auto-Planer gewählt, zeigt die Ladeplan-Karte dessen
+Plan statt des eigenen (siehe *Wächter und Auto-Planer zusammen*); nach dem Wählen oder Entfernen eines Planers das Dashboard neu
+erstellen.
 
 **So nutzen Sie ihn** (nur Administratoren): Entwicklerwerkzeuge → Aktionen → *Dashboard erstellen* ausführen und die ganze
 Antwort kopieren (oder das YAML aus der angezeigten Benachrichtigung). Dann Einstellungen → Dashboards → Dashboard hinzufügen, öffnen, drei
@@ -654,28 +655,31 @@ Punkte → Bearbeiten → drei Punkte → Roher Konfigurationseditor, einfügen,
 Dashboard**, er liefert nur das YAML. Alle Dienste der Integration (`create_dashboard`, `import_history`, `send_week_report`,
 `export_csv`, `explain_today`) dürfen nur Administratoren aufrufen (oder Automationen und Skripte).
 
-**Die Ansicht *Heute* (fürs Handy)** zeigt von oben nach unten: den Status des Wächters; den **Netzbezug jetzt** (seit 0.14.3); einen Balken mit der Prognose der laufenden
-Viertelstunde gegen das Ziel (weißer Strich = Ziel, roter gestrichelter Strich = Grenze; grün = sicher darunter, gelb = knapp, rot =
-über der Grenze); die Betriebsart (unterwegs zwischen *Aus*, *Nur beobachten* und *Aktiv* umschalten); Spitze heute, Spitze im Monat
-und Eingriffe heute; ein Diagramm aller abgeschlossenen Viertelstunden von heute (rot = über der Grenze); die letzten Zeilen des
-Protokolls von heute; und die Erklärung des Tages, wenn der KI-Erklärer an ist. Die Viertelstunden kommen aus dem Attribut
-`today_quarters` des Sensors *Letzte Viertelstunde*. Am Handy das Dashboard öffnen und die Ansicht *Heute* wählen; es ist keine
-zusätzliche Karte nötig.
+**Heute** (fürs Handy gemacht), von oben nach unten:
 
-Die Ansicht *Statistik und Prognose* braucht nichts Zusätzliches: Die Diagramme sind SVG-Bilder in normalen Markdown-Karten,
-gezeichnet aus den Attributen der Sensoren; die Farben passen zu hellen und dunklen Designs.
+- **Was jetzt los ist**: eine Überschrift aus dem Status (zum Beispiel *Alles im Rahmen* oder *Der Wächter greift ein*), darunter
+  Betriebsart und wirksame Grenze; der Status, der **Netzbezug jetzt** (mit eingetragenem Netzsensor) und die **Betriebsart** als
+  schmale Kachel, um unterwegs zwischen *Aus*, *Nur beobachten* und *Aktiv* umzuschalten; dann **diese Viertelstunde**: die
+  Prognose als große Zahl mit Balken, das Ziel als Dreieck, die Grenze gestrichelt und der Status in Worten mit seinem Zeichen.
+- **Die Viertelstunden von heute**: Kacheln mit Spitze heute, Spitze im Monat und Eingriffen heute, darunter ein Balken je
+  abgeschlossener Viertelstunde (rot mit ✕ über der Grenze). Kurz nach Mitternacht: *Noch keine fertige Viertelstunde heute*.
+- **Die nächsten 24 Stunden** (nur mit eingeschalteter Lastprognose): das nächste Risikofenster und ein Balken je Stunde (voll =
+  typisch, hell = höchster erwarteter Wert, rot mit ✕ über dem Ziel). Solange die Prognose lernt, sagt die Karte das.
+- **Letzte Eingriffe** als Zeitstrahl (ein beobachteter mit gestrichelter Marke) und die Erklärung des Tages, wenn der
+  KI-Erklärer an ist.
 
-| Diagramm | Was es zeigt | Quelle | Gefüllt nach |
-|---|---|---|---|
-| **Prognose** | Ein Balken je Stunde für die nächsten 24 h: voll = typischer Netzbezug, hell = höchster erwarteter Wert, rot = über dem Ziel, rot gestrichelt = Ziel | Lastprognose | Verlaufsimport (Minuten) oder einigen Tagen |
-| **Typische Woche** | Wärmebild Wochentag × Stunde (0–23) in zwei Feldern: *Typisch* und *Höchste Werte*; Farbe von dunkelblau über türkis, grün und gelb bis orange = mehr Bezug (jedes Feld auf seinen eigenen Höchstwert skaliert), rot = über dem Ziel | Lastprognose | Verlaufsimport oder etwa 2 Wochen |
-| **Höchste Viertelstunde je Tag** | Letzte 6 Wochen, ein Balken je Tag, rot über der Grenze, gestrichelt = Grenze | Attribut `peaks_by_day` des Sensors *Spitze heute* | ein Tag je Balken; frühere Tage per *Verlauf importieren* (Stundenmittel = Untergrenze) |
-| **Spitze je Monat** | Ein Balken je Monat mit Wert, gestrichelter Umriss = Schätzung ohne Wächter, Linie = Grenze | Monatsverlauf des Sensors *Spitze im Monat* | ein Monat je Balken oder per *Verlauf importieren* |
-| **Stundengraph** | Standard-Statistikgraph der Viertelstunden-Spitzen je Stunde, letzte 3 Tage | Langzeitstatistik | einigen Stunden |
+**Woche**: die höchste Viertelstunde je Tag der letzten 6 Wochen (rot mit ✕ über der wirksamen Grenze; Werte aus dem
+Verlaufsimport sind Stundenmittel, also eine Untergrenze), die typische Woche als zwei Wärmebilder (*Typisch* und *Höchste
+Werte*, nur mit Lastprognose), die Spitze je Monat (gestrichelter Umriss = Schätzung ohne Wächter) mit Kosten und Ersparnis, wenn
+die Kostenberechnung an ist, und der letzte Wochenbericht als Kacheln mit seinem Text darunter.
 
-Unter den Diagrammen stehen Tabellen für die höchsten Tage, die Monate und die Eingriffe je Tag. Bei zu wenig Daten steht statt der
-Balken „noch zu wenig Daten“; das ist bei einer frischen Installation normal. Werden die Bilder nicht angezeigt, das Dashboard neu laden
-(in der App den Frontend-Cache leeren).
+**Einstellungen**: alle Einstellungen und Zusatzfunktionen als Kacheln über die ganze Breite (Betriebsart, Strategie, Grenze,
+Sicherheitsabstand, Preise …) mit der wirksamen Grenze und ihrem Grund, Prognose und Wetterkorrektur, der Ladeplan, die Quellen
+(mit evcc), der Geräte-Check und die Rückmeldung.
+
+Eine Grafik ohne Daten fehlt, oder die Karte sagt, dass sie noch lernt; bei einer frischen Installation ist das normal. Die
+Viertelstunden kommen aus dem Attribut `today_quarters` des Sensors *Letzte Viertelstunde*. Werden die Bilder nicht angezeigt, das
+Dashboard neu laden (in der App den Frontend-Cache leeren).
 
 ---
 
@@ -711,7 +715,7 @@ um zu sehen, wie oft eine Viertelstunde knapp wird. Braucht Benachrichtigungsdie
 Montags ab 07:00 sendet der Wächter einen kurzen Bericht über die letzte volle Woche (Montag bis Sonntag): höchste Viertelstunde
 mit Tag und Uhrzeit, Tage über der Grenze, Eingriffe (echt, beobachtet, nicht umgesetzt), Spitze des Monats und – wenn Preise
 eingetragen sind – Kosten und geschätzte Ersparnis. Ohne Messwerte der Woche (neue Installation) wird nichts gesendet.
-Der letzte Bericht steht im Sensor **Wochenbericht** (Zustand = Woche, Attribut `text`) und am Ende der Ansicht Statistik.
+Der letzte Bericht steht im Sensor **Wochenbericht** (Zustand = Woche, Attribut `text`) und am Ende des Reiters *Woche*.
 Der Dienst **Wochenbericht senden** (`viertelstunden_waechter.send_week_report`, Felder `current_week`, `push`) erzeugt ihn auf
 Wunsch, zum Beispiel zum Ansehen:
 
@@ -874,7 +878,7 @@ dabei nichts, der Check sagt nur etwas.
 | Boiler | Tagesenergie gegen das eigene Mittel | Feld *Art des Geräts* = Boiler/Heizstab |
 
 Am Anfang lernt der Check (die Karte zeigt z. B. „lernt noch, 3 von 10“). Zu sehen ist das Ergebnis am Sensor *Geräte-Check* und
-auf der Karte *Geräte-Check* in der Ansicht Statistik. Eine Warnung erscheint einmal unter **Reparaturen** und, wenn *Meldung bei
+auf der Karte *Geräte-Check* im Reiter *Einstellungen*. Eine Warnung erscheint einmal unter **Reparaturen** und, wenn *Meldung bei
 Eingriff* an ist, als Meldung.
 
 **Was gesendet wird:** je Gerät Art, Hersteller und Modell (aus der Geräteliste von Home Assistant) und gerundete Messwerte der

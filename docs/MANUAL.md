@@ -400,7 +400,7 @@ Needs *notify services* in the general settings.
 last full week (Monday to Sunday) via the notify services: highest quarter hour with day and time, days above the
 limit, interventions (real, observed, not carried out), the month's peak and – if prices are entered – the month's
 cost and the estimated saving. Nothing is sent for a week without measurements (e.g. a new installation). The last
-report is the sensor *Weekly report* (state = week, attribute `text`) and shown at the end of the statistics view.
+report is the sensor *Weekly report* (state = week, attribute `text`) and shown at the end of the tab *Week*.
 Service **Send weekly report** (`viertelstunden_waechter.send_week_report`, fields `current_week`, `push`) creates it
 on demand, e.g. to see how it looks:
 
@@ -479,7 +479,7 @@ data:
 **AI explainer** (switch, **default off and off after every restart**). Choose an *AI task* entity in the general
 settings (Settings > Devices > AI tasks; you pick the model, cloud or local - the guard has no key of its own). Every
 evening at 21:00 the explainer turns the day's log into 2-4 plain sentences ("The wallbox was lowered from 16 to 12 A
-at 16:45 while ..."), shows them in the sensor *Explanation of the day* and the statistics view and sends them via the
+at 16:45 while ..."), shows them in the sensor *Explanation of the day* and the tab *Today* and sends them via the
 notify services. On a day without interventions no AI is asked (a fixed sentence instead). At most 4 AI calls per day;
 the AI only writes text - it never decides or switches anything. Service `viertelstunden_waechter.explain_today`
 (field `push`) asks on demand.
@@ -650,12 +650,12 @@ target not reachable) with the attributes `windows`, `text`, `needed_kwh`, `plan
 ### Dashboard
 
 Service **Create dashboard** (`viertelstunden_waechter.create_dashboard`) builds a ready-made dashboard with the
-entities of *your* installation (whatever the device is called, in German or English) in three views: the overview
-(settings, features, devices and priorities, now, cost and savings), **Today** - a compact single-column view for the
-phone - and *Statistics and forecast* (24-hour forecast as bars, weekly profile, peaks of the last days, months,
-interventions per day, charge plan). Only standard cards are used. With a car planner chosen in the general settings the
-charge plan card shows the planner's plan instead of the guard's own (see *The guard and a car planner together*); create the
-dashboard again after choosing or removing a planner.
+entities of *your* installation (whatever the device is called, in German or English) in three tabs, in the same design as
+Plugwhen: **Today**, **Week** and **Settings**. The paths stay `heute`, `statistik` and `waechter`, so links and a home
+screen of the app keep working. Graphics instead of tables and lists: the sensors draw them (attributes `chart` and
+`chart_alt`, 400 px wide, no text below 13 px, a status never by colour alone), the cards only show them. Only standard
+cards are used. With a car planner chosen in the general settings the charge plan card shows the planner's plan instead of
+the guard's own (see *The guard and a car planner together*); create the dashboard again after choosing or removing a planner.
 
 **How to use it** (administrators only): Developer tools → Actions → *Create dashboard*, run it, and copy the whole
 response (or the YAML from the notification it shows). Then Settings → Dashboards → Add dashboard, open it, three dots → Edit →
@@ -663,27 +663,30 @@ three dots → Raw configuration editor, paste, save. The service **never writes
 returns the YAML. All services of the integration (`create_dashboard`, `import_history`, `send_week_report`, `export_csv`,
 `explain_today`) can only be called by administrators (or by automations and scripts).
 
-**The view *Today* (for the phone)** shows, top to bottom: the status of the guard; the **grid import now** (since 0.14.3); one bar with the forecast of the
-running quarter hour against the target (white mark = target, red dashed mark = limit; green = safely below, yellow =
-close, red = above the limit); the mode (switch between *Off*, *Observe only* and *Active* on the go); peak today,
-peak this month and interventions today; a chart of every finished quarter hour of today (red above the limit); the
-latest lines of today's log; and the explanation of the day when the AI explainer is on. The quarter hours come from
-the attribute `today_quarters` of the sensor *Last quarter hour*. To use it as the home screen of the app, open the
-dashboard on the phone and pick the view *Today*; there is no extra card to install.
+**Today** (made for the phone), top to bottom:
 
-The *Statistics and forecast* view (nothing to install: the charts are SVG images inside standard markdown cards,
-drawn from the sensors' attributes; the colours work on light and dark themes):
+- **What is going on**: one headline from the status (for example *All within the limit* or *The guard intervenes*), below it
+  the mode and the effective limit; the status, the **grid import now** (when a grid sensor is set) and the **mode** as a
+  narrow tile to switch between *Off*, *Observe only* and *Active* on the go; then **this quarter hour**: the forecast as a
+  large number with a bar, the target as a triangle, the limit as a dashed line and the status in words with its sign.
+- **Today's quarter hours**: tiles with the peak today, the peak this month and the interventions today, below them one bar
+  per finished quarter hour (red with a ✕ above the limit). Right after midnight: *No finished quarter hour today yet*.
+- **The next 24 hours** (only with the load forecast on): the next risk window and one bar per hour (solid = typical, light =
+  highest expected value, red with a ✕ above the target). While the forecast learns, the card says so.
+- **Latest interventions** as a timeline (an observed one with a dashed mark) and the explanation of the day when the AI
+  explainer is on.
 
-| Chart | What it shows | Source | Fills after |
-|---|---|---|---|
-| **Forecast** | One bar per hour for the next 24 h: solid = typical grid import, light = highest expected value, red = above the target, dashed red line = target | load forecast | the history import (minutes) or a few days |
-| **Typical week** | Heat map weekday x hour (0-23), two panels: *typical* and *highest values*; colour from dark blue via teal, green and yellow to orange = more import (each panel scaled to its own maximum), red = above the target | load forecast | the history import or about 2 weeks |
-| **Highest quarter hour per day** | Last 6 weeks, one bar per day, red above the limit, dashed line = limit | `peaks_by_day` of the sensor *Peak today* | a day per bar; earlier days via *Import history* (hourly means = lower bound) |
-| **Peak per month** | One bar per month with the value, dashed outline = estimate without the guard, line = limit | month history of the sensor *Peak this month* | a month per bar, or via *Import history* |
-| **Hourly graph** | Standard statistics graph of the quarter-hour peaks per hour, last 3 days | recorder statistics | a few hours |
+**Week**: the highest quarter hour per day of the last 6 weeks (red with a ✕ above the effective limit; values from the
+history import are hourly means, a lower bound), the typical week as two heat maps (*typical* and *highest values*, only
+with the load forecast), the peak per month (dashed outline = estimate without the guard) with cost and savings when the
+cost calculation is on, and the last weekly report as tiles with its text below.
 
-Below the charts: tables for the highest days, the months and the interventions per day. Each chart can show
-"not enough data yet" instead of bars; that is normal on a fresh installation. If images are not shown, reload the
+**Settings**: every setting and feature as a full-width tile (mode, strategy, limit, safety margin, prices ...) with the
+effective limit and its reason, forecast and weather correction, the charge plan, the sources (with evcc), the device check
+and the feedback.
+
+A graphic without data yet is left out or the card says it is still learning; that is normal on a fresh installation. The
+quarter hours come from the attribute `today_quarters` of the sensor *Last quarter hour*. If images are not shown, reload the
 dashboard (clear the frontend cache in the app).
 
 ### Importing earlier measurements

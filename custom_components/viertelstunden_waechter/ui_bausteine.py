@@ -307,7 +307,7 @@ def hinweis(s: str, status: str = INFO) -> str:
 
 def zeitstrahl(titel: str, etappen: list[dict[str, Any]], alt: str | None = None) -> str:
     """A timeline: per stage the time on the left, a mark on the line, title and subtitle in the middle, the value on the
-    right in a capsule; a stage with `bar` gets a stacked bar and `note` below it. See docs/DESIGN_DASHBOARD.md."""
+    right in a capsule; a stage with `bar` gets a stacked bar and `note` below it. See docs/DESIGN_DASHBOARD.md of Plugwhen."""
     XT, XM, XC, XR = 4, 118, 136, BREITE - 4
     body = [text(XT, 20, fit(titel, S_TITEL, BREITE - 8, True), weight="700", size=S_TITEL, fill=TEXT_STARK)]
     y, marks = 50.0, []

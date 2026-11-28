@@ -67,7 +67,7 @@ More points: a wallbox is only lowered to its minimum current and (without the b
 about 2.8 kW). A battery needs an entered release setting to help. And with *Observe only* at the device it only logs (see the question before).
 
 **The quarter-hour forecast shows 10.96 kW, but I did not use that much in the last 24 hours.**
-That value is not a forecast of the past. It is the average of the *running* quarter hour if the power stays as it is now: (energy so far + current power x time left) / 0.25 h. A short high load, for example an oven, a kettle or a car that has just started charging, makes it jump for a moment and it falls back when the load stops. Only the average of the whole quarter hour is billed, and that is what the guard watches. What the house usually needs is shown by *Typical import now (forecast)*, and the highest expected quarter hour of the next 24 hours by *Expected peak in 24 h (forecast)* and the chart in the view *Statistics and forecast*.
+That value is not a forecast of the past. It is the average of the *running* quarter hour if the power stays as it is now: (energy so far + current power x time left) / 0.25 h. A short high load, for example an oven, a kettle or a car that has just started charging, makes it jump for a moment and it falls back when the load stops. Only the average of the whole quarter hour is billed, and that is what the guard watches. What the house usually needs is shown by *Typical import now (forecast)*, and the highest expected quarter hour of the next 24 hours by *Expected peak in 24 h (forecast)* and the graphic *The next 24 hours* on the tab *Today*.
 
 **The charge plan starts and pauses, but does not set the charging current.**
 Right, it does not do that yet: inside a planned window the car charges with what the wallbox is set to. Only the guard lowers
@@ -271,7 +271,7 @@ Video (1 min, Home Assistant 2026.11; [as MP4](videos/create_dashboard_en.mp4)):
 3. Select all (Ctrl+A), delete, paste the copied text (Ctrl+V).
 4. **Save**, close with the **X**, **Done**.
 
-The dashboard then has three views: *Overview*, *Today* (for the phone) and *Statistics and forecast*.
+The dashboard then has three tabs: *Today* (for the phone), *Week* and *Settings*.
 
 **It does not work.**
 - **Error when saving, version 0.14.1 or older:** there the response holds the dashboard twice. Update to 0.14.2, or take the text
