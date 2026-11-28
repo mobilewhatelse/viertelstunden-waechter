@@ -67,8 +67,9 @@ def fingerabdruck(items) -> str:
     return hashlib.sha256("\n".join(f"{s}\t{a}" for s, a in items).encode("utf-8")).hexdigest()
 
 
-# the graphics of bilder_alle() before the option was added (28.11.2026), drawn with the colours in ALT
-VORHER = "2174a7e748a5d5ff1ddd3179df055909de2ba89825d19031d691ca15a1f33b4a"
+# the graphics of bilder_alle() drawn with the colours in ALT: before the option was added (28.11.2026) the fingerprint was
+# 2174a7e7…; the peak clock then got its explanation and the most frequent window (same colours, new text), since then:
+VORHER = "aabca0abf96f9d566aee1c8df1654c5184f49a2db4edc161d9b2e49ba4bd8178"
 
 
 class StandardTests(unittest.TestCase):
@@ -82,6 +83,12 @@ class StandardTests(unittest.TestCase):
         with ui.im_farbschema("mittel"):
             self.assertEqual(fingerabdruck(bilder_alle()), VORHER)
         self.assertEqual(fingerabdruck(bilder_alle()), VORHER)        # without any scheme set: the same
+
+    def test_mittel_uses_only_the_old_colours(self):
+        allowed = {c.lower() for c in (*ALT.values(), *STATUS, "#ffffff", "#fafafa")}
+        for svg, _ in bilder_alle():
+            if svg:
+                self.assertLessEqual({c.lower() for c in re.findall(r"#[0-9a-fA-F]{6}", svg)}, allowed, svg[:120])
 
     def test_after_another_scheme_mittel_is_back(self):
         with ui.im_farbschema("dunkel"):

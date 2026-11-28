@@ -41,6 +41,13 @@ Format: newest first. German version below each English block is a short summary
   heißen *nur Spitze*. Statt vier Hinweisen sagt ein Satz, was nicht gespeichert ist; Eingriffe eines Tages ohne Daten zeigen
   „–“ statt 0.
 
+- **Peak clock easier to read.** A sentence below it explains it ("Each circle is one of your 14 highest days. The direction
+  shows the time of the peak, farther out means higher."), the legend says *peak (per day)* and *in the window*, and without a
+  clear cluster the clock still names the most frequent 6-hour window in its middle and in a line (a finding, no advice).
+  *Deutsch:* **Spitzen-Uhr verständlicher.** Ein Satz darunter erklärt sie („Jeder Kreis ist einer deiner 14 höchsten Tage. Die
+  Richtung zeigt die Uhrzeit der Spitze, weiter außen heißt höher.“), die Legende sagt *Spitze (je Tag)* und *im Fenster*, und
+  ohne klare Häufung nennt die Uhr das häufigste 6-Stunden-Fenster in der Mitte und in einer Zeile (Befund, kein Rat).
+
 - **New option: colour scheme of the graphics (Configure).** The graphics are images and cannot follow the theme; in a dark
   theme the mid tones were too pale. *Mid tones* (default) stays exactly as before, *Dark theme* draws light text, *Light
   theme* dark text, each with a contrast of at least 4.5:1; the status colours stay. It applies to every graphic of the guard

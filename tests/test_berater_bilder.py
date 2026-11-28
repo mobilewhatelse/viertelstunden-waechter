@@ -4,6 +4,7 @@ allein (Zeichen oder Beschriftung dazu); ohne Daten keine Grafik oder ein Satz, 
 
 from __future__ import annotations
 
+import re
 import unittest
 from datetime import datetime, timedelta
 
@@ -41,6 +42,41 @@ class UhrTests(unittest.TestCase):
         check_image(self, svg)
         self.assertNotIn(ui.STATUS_ZEICHEN[ui.WARNUNG], svg)
         self.assertIn("keine klare Häufung", alt)
+
+    def test_clock_explains_itself(self):
+        """Rückmeldung 28.11.2026: die Spitzen-Uhr war nicht verständlich."""
+        for lang, words, gone in (("de", ("Jeder Kreis ist einer deiner 14 höchsten Tage.",
+                                          "Die Richtung zeigt die Uhrzeit der Spitze, weiter außen heißt höher.",
+                                          "Spitze (je Tag)", "im Fenster"), "außerhalb"),
+                                  ("en", ("Each circle is one of your 14 highest days.",
+                                          "The direction shows the time of the peak, farther out means higher.",
+                                          "peak (per day)", "in the window"), "outside")):
+            svg, alt = bilder.spitzen_uhr(result(lang)["pattern"], lang)
+            check_image(self, svg)
+            plain = " ".join(re.findall(r">([^<]+)</text>", svg))
+            for w in words[2:]:
+                self.assertIn(w, plain, lang)
+            self.assertNotIn(gone, plain)
+            self.assertIn(words[0], alt, lang)
+            self.assertIn(words[1], alt, lang)
+            self.assertIn(words[0].split()[0], plain)               # the sentence is on the image too (wrapped)
+
+    def test_without_cluster_the_most_frequent_window_and_no_lone_dash(self):
+        p = {(HEUTE - timedelta(days=i)).isoformat(): {"kw": 10.0 + i * 0.1, "at": f"{(i * 5) % 24:02d}:00"} for i in range(28)}
+        m = b.zeit_muster(p, HEUTE)
+        best = m["best"]
+        for lang, words in (("de", (f"Am häufigsten zwischen {best['start']} und {best['end']} ({best['n']} von {best['of']} Tagen)",
+                                    "noch keine klare Häufung")),
+                            ("en", (f"Most often between {best['start']} and {best['end']} ({best['n']} of {best['of']} days)",
+                                    "no clear cluster yet"))):
+            svg, alt = bilder.spitzen_uhr(m, lang)
+            check_image(self, svg)
+            for w in words:
+                self.assertIn(w, alt, lang)
+            self.assertNotIn(">–<", svg)                             # the middle shows the window, not a dash
+            self.assertIn(best["start"], " ".join(re.findall(r">([^<]+)</text>", svg)))
+            self.assertNotIn("im Fenster", svg)
+            self.assertNotIn(ui.STATUS_ZEICHEN[ui.WARNUNG], svg)    # a finding, no warning
 
     def test_no_data_no_clock(self):
         for m in (None, {}, b.zeit_muster({}, HEUTE), {"top": "x"}, {"top": [None, {"slot": "x"}]}):

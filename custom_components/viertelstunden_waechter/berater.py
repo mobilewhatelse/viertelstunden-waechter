@@ -73,6 +73,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "pr_set": "Konfigurieren → Gerät {b} → Priorität",
         "st_pattern": "Zeit-Muster: braucht {min} Tage mit Uhrzeit der Tagesspitze in den letzten {w} Wochen, bisher {d}.",
         "st_no_window": "Zeit-Muster: die höchsten Tage liegen über den ganzen Tag verteilt, keine klare Häufung.",
+        "st_best": "Zeit-Muster: am häufigsten zwischen {a} und {b} ({n} von {of} Tagen), noch keine klare Häufung.",
         "st_iv": "Eingriffe: braucht {min} Eingriffe im Protokoll, bisher {r} echte und {o} beobachtete.",
         "lt_note": "Mit deinen bisherigen Spitzen, ohne die Wirkung des Wächters neu zu rechnen.",
         "day_peak_only": "Von diesem Tag ist nur die Spitze bekannt (etwa aus dem Verlaufsimport). Details gibt es für Tage seit "
@@ -119,6 +120,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "pr_set": "Configure → device {b} → Priority",
         "st_pattern": "Time pattern: needs {min} days with the time of the daily peak in the last {w} weeks, so far {d}.",
         "st_no_window": "Time pattern: the highest days are spread over the whole day, no clear cluster.",
+        "st_best": "Time pattern: most often between {a} and {b} ({n} of {of} days), no clear cluster yet.",
         "st_iv": "Interventions: needs {min} interventions in the log, so far {r} real and {o} observed.",
         "lt_note": "With your peaks so far, without working out the effect of the guard again.",
         "day_peak_only": "Of this day only the peak is known (for example from the history import). Details exist for days since "
@@ -237,7 +239,7 @@ def zeit_muster(day_peaks: Any, heute: date) -> dict[str, Any]:
         else:
             rows.append((d, kw, s))
     res: dict[str, Any] = {"days": len(rows), "without_time": ohne, "window_days": MUSTER_FENSTER, "min_days": MUSTER_MIN,
-                           "enough": len(rows) >= MUSTER_MIN, "top": [], "window": None}
+                           "enough": len(rows) >= MUSTER_MIN, "top": [], "window": None, "best": None}
     if not res["enough"]:
         return res
     n = min(MUSTER_TOP, max(7, len(rows) // 2))
@@ -252,9 +254,11 @@ def zeit_muster(day_peaks: Any, heute: date) -> dict[str, Any]:
         if best is None or key > best:
             best = key
     count, span, first = best[0], -best[1], -best[2]
+    # the most frequent window is always named (a finding); only from 60 % on it is a cluster that gives advice
+    res["best"] = {"start": _hhmm(first), "end": _hhmm(first + span + 1), "from_slot": first, "slots": span + 1,
+                   "n": count, "of": n}
     if count >= math.ceil(MUSTER_ANTEIL * n):
-        res["window"] = {"start": _hhmm(first), "end": _hhmm(first + span + 1), "from_slot": first, "slots": span + 1,
-                         "n": count, "of": n}
+        res["window"] = dict(res["best"])
     return res
 
 
@@ -419,7 +423,8 @@ def status_zeilen(muster: dict[str, Any], eingriffe: dict[str, Any], lang: str |
     if not muster.get("enough"):
         out.append(text(lang, "st_pattern", min=MUSTER_MIN, w=MUSTER_FENSTER // 7, d=muster.get("days", 0)))
     elif not muster.get("window"):
-        out.append(text(lang, "st_no_window"))
+        bw = muster.get("best")
+        out.append(text(lang, "st_best", a=bw["start"], b=bw["end"], n=bw["n"], of=bw["of"]) if bw else text(lang, "st_no_window"))
     if not eingriffe.get("enough"):
         out.append(text(lang, "st_iv", min=EINGRIFF_MIN, r=eingriffe.get("episodes_real", 0), o=eingriffe.get("episodes_observed", 0)))
     return out

@@ -698,7 +698,9 @@ in den Einstellungen des Wächters). Eine Priorität ist immer nur ein Vorschlag
 
 - **Ratschläge** als Kacheln: ➜ *Vorschlag* (etwas, das du einstellen kannst) oder ⓘ *Befund* (zur Information), mit Wert, Grund
   und Zahl der Tage. Gibt es noch keinen Rat, sagt die Karte, warum (welche Daten noch fehlen).
-- **Spitzen-Uhr**: ein 24-Stunden-Kreis; gefüllte Punkte sind deine höchsten Tage im häufigsten Zeitfenster (⚠), Ringe die übrigen.
+- **Spitzen-Uhr**: ein 24-Stunden-Kreis; jeder Kreis ist einer deiner höchsten Tage, die Richtung zeigt die Uhrzeit der Spitze,
+  weiter außen heißt höher. Gefüllt = im Fenster, in dem 60 % oder mehr liegen (⚠). Ist es weniger, nennt die Uhr das häufigste
+  6-Stunden-Fenster trotzdem („Am häufigsten zwischen …, noch keine klare Häufung“), als Befund ohne Rat.
 - **Grenze testen**: mit dem Regler *Grenze testen (Berater)* eine Probe-Grenze wählen. Die Grafik zeigt die Tagesspitzen der
   letzten 56 Tage (✕ = über der Probe-Grenze), die Probe-Grenze als durchgezogene und deine echte Grenze als gestrichelte Linie,
   dazu den Leistungspreis. Gerechnet wird **mit deinen bisherigen Spitzen, ohne die Wirkung des Wächters neu zu rechnen**. Die

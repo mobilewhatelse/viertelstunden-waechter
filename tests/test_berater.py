@@ -134,6 +134,26 @@ class ZeitMusterTests(unittest.TestCase):
         self.assertEqual([a for a in b.ratschlaege(m, b.eingriffe_auswerten([], {}, [], HEUTE), [], False, "de")
                           if a["id"] == "time_pattern"], [])
 
+    def test_without_cluster_the_most_frequent_window_as_a_finding(self):
+        """Auch unter 60 %: das häufigste 6-Stunden-Fenster wird genannt (nur Befund, kein Rat)."""
+        p = {}
+        for i in range(28):
+            p[(HEUTE - timedelta(days=i)).isoformat()] = {"kw": 10.0 + i * 0.1, "at": f"{(i * 5) % 24:02d}:00"}
+        m = b.zeit_muster(p, HEUTE)
+        best = m["best"]
+        self.assertIsNotNone(best)
+        self.assertLess(best["n"], 0.6 * best["of"])
+        self.assertLessEqual(best["slots"], b.MUSTER_MAX_SLOTS)
+        line = " ".join(b.status_zeilen(m, b.eingriffe_auswerten([], {}, [], HEUTE), "de"))
+        self.assertIn(f"am häufigsten zwischen {best['start']} und {best['end']} ({best['n']} von {best['of']} Tagen)", line)
+        self.assertIn("noch keine klare Häufung", line)
+        en = " ".join(b.status_zeilen(m, b.eingriffe_auswerten([], {}, [], HEUTE), "en"))
+        self.assertIn(f"most often between {best['start']} and {best['end']} ({best['n']} of {best['of']} days)", en)
+        # with a cluster best and window are the same
+        m = b.zeit_muster(peaks(56), HEUTE)
+        self.assertEqual(m["best"], m["window"])
+        self.assertIsNone(b.zeit_muster({}, HEUTE)["best"])
+
     def test_daylight_saving_days(self):
         """Am Tag der Umstellung (29.03. eine Stunde weniger, 25.10. eine doppelt): die Uhrzeit ist Ortszeit 'HH:MM' und zählt
         wie an jedem anderen Tag; eine Uhrzeit aus der doppelten Stunde fällt in dieselbe Viertelstunde."""

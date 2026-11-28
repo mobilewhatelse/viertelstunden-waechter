@@ -673,8 +673,11 @@ def wochenbericht(report: Any, lang: str | None) -> tuple[str | None, str | None
 
 TB = {
     "de": dict(
-        clock="Spitzen-Uhr", clock_sub="{n} höchste Tage", in_window="im Zeitfenster", outside="außerhalb",
-        farther="weiter außen = höhere Spitze", window_line="{n} von {of} Tagen zwischen {a} und {b}", no_cluster="keine klare Häufung",
+        clock="Spitzen-Uhr", clock_sub="{n} höchste Tage", in_window="im Fenster", peak_day="Spitze (je Tag)",
+        clock_explain="Jeder Kreis ist einer deiner {n} höchsten Tage. Die Richtung zeigt die Uhrzeit der Spitze, weiter außen "
+                      "heißt höher.",
+        window_line="{n} von {of} Tagen zwischen {a} und {b}", no_cluster="keine klare Häufung",
+        best_line="Am häufigsten zwischen {a} und {b} ({n} von {of} Tagen), noch keine klare Häufung.",
         clock_alt="Spitzen-Uhr: die {of} höchsten Tage der letzten {w} Wochen; {what}. Höchste: {kw} kW um {at}.",
         clock_what="{n} von {of} zwischen {a} und {b}", clock_days="Tage",
         lt_title="Grenze testen", lt_over="über {v} kW", lt_days="Tage", lt_test="Test {v} kW", lt_limit="Grenze {v} kW",
@@ -694,8 +697,11 @@ TB = {
         fleet_alt_data="Flotte Mitte {m} kW, mittlere Hälfte {a} bis {b} kW, aus {n} Haushalten", you="du",
     ),
     "en": dict(
-        clock="Peak clock", clock_sub="{n} highest days", in_window="in the time window", outside="outside",
-        farther="farther out = higher peak", window_line="{n} of {of} days between {a} and {b}", no_cluster="no clear cluster",
+        clock="Peak clock", clock_sub="{n} highest days", in_window="in the window", peak_day="peak (per day)",
+        clock_explain="Each circle is one of your {n} highest days. The direction shows the time of the peak, farther out means "
+                      "higher.",
+        window_line="{n} of {of} days between {a} and {b}", no_cluster="no clear cluster",
+        best_line="Most often between {a} and {b} ({n} of {of} days), no clear cluster yet.",
         clock_alt="Peak clock: the {of} highest days of the last {w} weeks; {what}. Highest: {kw} kW at {at}.",
         clock_what="{n} of {of} between {a} and {b}", clock_days="days",
         lt_title="Test a limit", lt_over="above {v} kW", lt_days="days", lt_test="test {v} kW", lt_limit="limit {v} kW",
@@ -798,24 +804,41 @@ def spitzen_uhr(pattern: Any, lang: str | None) -> tuple[str | None, str | None]
             body.append(f"<circle cx='{px:.1f}' cy='{py:.1f}' r='6' fill='{ui.AKZENT}' stroke='#ffffff' stroke-width='1'/>")
         else:
             body.append(f"<circle cx='{px:.1f}' cy='{py:.1f}' r='5' fill='none' stroke='{ui.TEXT_LEISE}' stroke-width='2'/>")
+    bw = p.get("best") if isinstance(p.get("best"), dict) else None
+    y = cy + rr + 54
     if w:
         body.append(ui.text(cx, cy + 2, f"{w['n']}/{w['of']}", "middle", weight="700", size=ui.S_GROSS, fill=ui.TEXT_STARK))
         body.append(ui.text(cx, cy + 20, x["clock_days"], "middle"))
         what = x["clock_what"].format(n=w["n"], of=w["of"], a=w["start"], b=w["end"])
         line = f"{ui.STATUS_ZEICHEN[ui.WARNUNG]} " + x["window_line"].format(n=w["n"], of=w["of"], a=w["start"], b=w["end"])
-        leg = [("kreis", ui.AKZENT, x["in_window"]), ("ring", ui.TEXT_LEISE, x["outside"])]
+        leg = [("kreis", ui.AKZENT, x["in_window"]), ("ring", ui.TEXT_LEISE, x["peak_day"])]
+        body.append(ui.text(4, y, ui.fit(line, ui.S_TEXT, R - 4, True), size=ui.S_TEXT, weight="700", fill=ui.TEXT_STARK))
     else:
-        body.append(ui.text(cx, cy + 8, "–", "middle", weight="700", size=ui.S_GROSS, fill=ui.TEXT_STARK))
-        line = what = x["no_cluster"]
-        leg = [("ring", ui.TEXT_LEISE, x["outside"])]
-    y = cy + rr + 54
-    body.append(ui.text(4, y, ui.fit(line, ui.S_TEXT, R - 4, True), size=ui.S_TEXT, weight="700", fill=ui.TEXT_STARK))
+        # no cluster (below 60 %): the most frequent window as a finding, in the middle and in a line; a dash only without it
+        if bw:
+            body.append(ui.text(cx, cy - 2, f"{bw['start']}–", "middle", weight="700", size=ui.S_TITEL, fill=ui.TEXT_STARK))
+            body.append(ui.text(cx, cy + 16, bw["end"], "middle", weight="700", size=ui.S_TITEL, fill=ui.TEXT_STARK))
+            line = x["best_line"].format(a=bw["start"], b=bw["end"], n=bw["n"], of=bw["of"])
+            what = line.rstrip(".")
+        else:
+            body.append(ui.text(cx, cy + 8, "–", "middle", weight="700", size=ui.S_GROSS, fill=ui.TEXT_STARK))
+            line = what = x["no_cluster"]
+        leg = [("ring", ui.TEXT_LEISE, x["peak_day"])]
+        lines = _zeilen(line, ui.S_TEXT, R - 4, 2, True)
+        for k, ln in enumerate(lines):
+            body.append(ui.text(4, y + k * 20, ln, size=ui.S_TEXT, weight="700", fill=ui.TEXT_STARK))
+        y += (len(lines) - 1) * 20
     lg, yl = _legend_y(y + 26, leg)
     body.append(lg)
-    body.append(ui.text(4, yl + 22, x["farther"]))
+    explain = x["clock_explain"].format(n=len(top))
+    yy = yl + 4
+    for ln in _zeilen(explain, ui.MIN_SCHRIFT, R - 4, 3):
+        yy += 18
+        body.append(ui.text(4, yy, ln))
     best = max(top, key=lambda r: r[1])
     alt = x["clock_alt"].format(of=len(top), w=int(_f(p.get("window_days")) or 56) // 7, what=what, kw=_n(best[1], t), at=best[2])
-    return ui.svg(yl + 32, alt, "".join(body)), alt
+    alt = alt + " " + explain
+    return ui.svg(yy + 10, alt, "".join(body)), alt
 
 
 # ------------------------------------------------------------------------------------------------------------- limit test
