@@ -121,7 +121,8 @@ class KontrastTests(unittest.TestCase):
         for name in ("dunkel", "hell"):
             with ui.im_farbschema(name):
                 items = bilder_alle(scheme=name)
-            new = {v.lower() for v in ui.FARBSCHEMATA[name].values()}
+                akzent = set(ui.satt(ui.AKZENT))                            # a saturated chip in the accent: darkened
+            new = {v.lower() for v in ui.FARBSCHEMATA[name].values()} | akzent
             for svg, _ in items:
                 if not svg:
                     continue
@@ -154,6 +155,102 @@ class TitelTests(unittest.TestCase):
                     self.assertIsNotNone(m, (name, word))
                     self.assertEqual(m.group(1), ui.FARBSCHEMATA[name]["TEXT_STARK"], (name, word))
                     self.assertEqual(int(m.group(2)), ui.S_TITEL, (name, word))
+
+
+def _hls(hexfarbe: str) -> tuple[float, float, float]:
+    import colorsys
+    return colorsys.rgb_to_hls(*(int(hexfarbe[i:i + 2], 16) / 255 for i in (1, 3, 5)))
+
+
+def _rect_vor(svg: str, wort: str) -> str:
+    """The last <rect …/> before the text `wort` (the background of its chip)."""
+    i = svg.rindex(wort)
+    return re.findall(r"<rect [^>]*/>", svg[:i])[-1]
+
+
+def _fill(tag: str) -> str:
+    return re.search(r"fill='(#[0-9a-fA-F]{6})'", tag).group(1)
+
+
+def _textfarbe(svg: str, wort: str) -> str:
+    return re.findall(r"<text [^>]*fill='(#[0-9a-fA-F]{6})'[^>]*>[^<]*" + re.escape(wort), svg)[-1]
+
+
+class SattTests(unittest.TestCase):
+    """Rückmeldung 28.11.2026: der Chip „✓ alles gut“ im Geräte-Check war in einem dunklen Thema ein fast graues Feld. In den
+    Schemata `dunkel` und `hell` sind Chips, Kapseln und Statuskreise satt: der Hintergrund voll in der Statusfarbe, Text und
+    Zeichen weiß oder sehr dunkel mit einem Kontrast von mindestens 4,5:1. `mittel` bleibt wie es war (Fingerabdruck oben)."""
+
+    SATT = ("dunkel", "hell")
+    FARBEN = (ui.OK, ui.INFO, ui.WARNUNG, ui.FEHLER, ui.AKZENT_WAECHTER, ui.AKZENT_PLUGWHEN, ui.SONNE, ui.NETZ)
+
+    def test_mittel_has_no_saturated_chips(self):
+        with ui.im_farbschema("mittel"):
+            for f in (*self.FARBEN, ui.FLAECHE):
+                self.assertIsNone(ui.satt(f), f)
+
+    def test_every_chip_colour_reads(self):
+        for name in self.SATT:
+            with ui.im_farbschema(name):
+                for f in (*self.FARBEN, ui.FLAECHE, ui.TEXT_LEISE, "#00ff00", "none"):
+                    bg, fg = ui.satt(f)
+                    self.assertGreaterEqual(kontrast(bg, fg), 4.5, (name, f, bg, fg))
+                    self.assertEqual(ui.kontrast(bg, fg), kontrast(bg, fg))
+
+    def test_the_colours_are_saturated(self):
+        for name in self.SATT:
+            p = ui.FARBSCHEMATA[name]
+            for key, (h0, h1) in {"CHIP_OK": (90, 150), "CHIP_INFO": (180, 230), "CHIP_WARNUNG": (30, 55), "CHIP_FEHLER": (350, 370)}.items():
+                h, l, s = _hls(p[key])
+                hue = h * 360 if h * 360 >= 30 else h * 360 + 360
+                self.assertGreaterEqual(s, 0.45, (name, key))                     # full colour, never a grey
+                self.assertTrue(h0 <= hue <= h1 or h0 <= h * 360 <= h1, (name, key, hue))
+            h, l, s = _hls(p["CHIP_NEUTRAL"])
+            self.assertLess(s, 0.15, name)                                         # a clear mid grey
+            self.assertTrue(0.3 <= l <= 0.55, (name, l))
+            for card in KARTE.values():
+                self.assertGreaterEqual(kontrast(p["CHIP_NEUTRAL"], card), 1.6, (name, card))   # stands out on the card
+            with ui.im_farbschema(name):
+                bg, _ = ui.satt(ui.AKZENT_WAECHTER)
+            self.assertGreaterEqual(_hls(bg)[2], 0.45, name)                       # learning: a saturated blue-green
+
+    def test_ok_chip_of_the_device_check(self):
+        from test_dashboard_bilder import DEVICES
+        for name in self.SATT:
+            with ui.im_farbschema(name):
+                svg, alt = bilder.geraete(DEVICES, "de")
+                p = ui.FARBSCHEMATA[name]
+                for wort, key in (("✓ alles gut", "CHIP_OK"), ("⚠ Warnung", "CHIP_WARNUNG"), ("kein Check", "CHIP_NEUTRAL")):
+                    rect = _rect_vor(svg, wort)
+                    self.assertEqual(_fill(rect), p[key], (name, wort))
+                    self.assertNotIn("fill-opacity", rect, (name, wort))
+                    self.assertGreaterEqual(kontrast(_fill(rect), _textfarbe(svg, wort)), 4.5, (name, wort))
+                rect = _rect_vor(svg, "lernt noch")
+                self.assertNotIn("fill-opacity", rect)
+                self.assertGreaterEqual(kontrast(_fill(rect), _textfarbe(svg, "lernt noch")), 4.5, name)
+                self.assertIn("✓ alles gut", svg)                                 # the sign stays: never colour alone
+
+    def test_advisor_pills_and_status_marks(self):
+        for name in self.SATT:
+            with ui.im_farbschema(name):
+                r = result("de", shared=True)
+                svg, _ = bilder.ratschlaege(r["advice"], r["status"], "de")
+                for wort in ("➜", "ⓘ Info"):
+                    if wort in svg:
+                        rect = _rect_vor(svg, wort)
+                        self.assertNotIn("fill-opacity", rect, (name, wort))
+                        self.assertGreaterEqual(kontrast(_fill(rect), _textfarbe(svg, wort)), 4.5, (name, wort))
+                m = ui.marke(396, 40, "über der Grenze", ui.FEHLER)
+                self.assertIn(f"fill='{ui.FARBSCHEMATA[name]['CHIP_FEHLER']}'", m)
+                c = ui.chips(4, 40, [("uhr", "ab 17:30", ui.AKZENT)])
+                self.assertNotIn("fill-opacity", c)
+                self.assertGreaterEqual(kontrast(_fill(_rect_vor(c, "ab 17:30")), _textfarbe(c, "ab 17:30")), 4.5)
+                z = ui.zeitstrahl("T", [{"main": "Mo", "title": "x", "right": "9,8 kW"}])
+                self.assertGreaterEqual(kontrast(_fill(_rect_vor(z, "9,8 kW")), _textfarbe(z, "9,8 kW")), 4.5)
+                for svg in (ui.hinweis("Achtung", ui.WARNUNG), bilder.jetzt(7.2, 9.5, 10.0, "de")[0],
+                            bilder.spitzen_uhr(r["pattern"], "de")[0]):
+                    for kreis in re.findall(r"<circle [^>]*r='(?:10|8)' fill='#[0-9a-f]{6}' fill-opacity[^>]*/>", svg):
+                        self.fail((name, kreis))                                   # status discs: full colour
 
 
 class SensorTests(unittest.TestCase):

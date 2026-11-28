@@ -57,6 +57,15 @@ Format: newest first. German version below each English block is a short summary
   Schrift, *Helles Thema* dunkle, jeweils mit einem Kontrast von mindestens 4,5:1; die Statusfarben bleiben. Es gilt für alle
   Grafiken des Wächters (Heute, Woche, Berater, Geräte-Check); für die Grafik der Quellen das Dashboard neu erstellen.
 
+- **Saturated status chips in the schemes Dark theme and Light theme.** The chip "✓ all good" of the device check was an almost
+  grey field. In *Dark theme* and *Light theme* chips, status pills, capsules and status circles are now drawn in full colour
+  (OK green, info blue, warning amber, error red, learning petrol, no check a mid grey) with white or very dark text and sign
+  (contrast at least 4.5:1). *Mid tones* (default) stays exactly as before. The signs stay, colour is never alone.
+  *Deutsch:* **Satte Status-Chips in den Schemata Dunkles und Helles Thema.** Der Chip „✓ alles gut“ im Geräte-Check war ein fast
+  graues Feld. In *Dunkles Thema* und *Helles Thema* sind Chips, Status-Kapseln und Statuskreise jetzt voll farbig (OK grün,
+  Hinweis blau, Warnung bernstein, Fehler rot, lernt noch petrol, kein Check mittelgrau) mit weißer oder sehr dunkler Schrift und
+  Zeichen (Kontrast mindestens 4,5:1). *Mittel* (Standard) bleibt genau wie bisher. Die Zeichen bleiben, nie Farbe allein.
+
 - **The dashboard in the design of Plugwhen (user wish): tidy, graphics instead of text, lists and tables.** *Create dashboard*
   now gives three tabs: **Today** (what is going on as one headline, this quarter hour with the main number, a bar with the target
   and the limit and a status sign; the quarter hours of today with tiles; the next 24 hours; the latest interventions as a

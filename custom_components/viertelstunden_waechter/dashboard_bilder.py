@@ -193,8 +193,9 @@ def jetzt(prognose_kw: Any, ziel_kw: Any, grenze_kw: Any, lang: str | None) -> t
         body.append(f"<line x1='{xg:.1f}' y1='{y - 6:.1f}' x2='{xg:.1f}' y2='{y + 24:.1f}' stroke='{ui.TEXT_STARK}' "
                     f"stroke-width='1.5' stroke-dasharray='3 2'/>")
     # the status in words with its sign (never by colour alone)
-    body.append(f"<circle cx='14' cy='{y + 40:.1f}' r='10' fill='{farbe}' fill-opacity='0.85'/>")
-    body.append(ui.text(14, y + 44.5, zeichen, "middle", fill="#fafafa", weight="700"))
+    body.append(ui.satter_kreis(14, y + 40, 10, farbe, zeichen)
+                or f"<circle cx='14' cy='{y + 40:.1f}' r='10' fill='{farbe}' fill-opacity='0.85'/>"
+                + ui.text(14, y + 44.5, zeichen, "middle", fill="#fafafa", weight="700"))
     body.append(ui.text(32, y + 45, status, size=ui.S_TEXT, weight="700", fill=ui.TEXT_STARK))
     parts = [p for p in (t["target"].format(v=_n(z, t)) if z is not None else "",
                          t["limit"].format(v=_n(g, t)) if g is not None else "") if p]
@@ -750,7 +751,8 @@ def _cur(currency: str | None) -> str:
 
 def _info_zeichen(y: float) -> str:
     """The info sign in front of a line (baseline y): a circle with ⓘ, never colour alone."""
-    return (f"<circle cx='12' cy='{y - 5:.1f}' r='8' fill='{ui.INFO}' fill-opacity='0.85'/>"
+    return (ui.satter_kreis(12, y - 5, 8, ui.INFO, ui.STATUS_ZEICHEN[ui.INFO])
+            or f"<circle cx='12' cy='{y - 5:.1f}' r='8' fill='{ui.INFO}' fill-opacity='0.85'/>"
             + ui.text(12, y - 0.5, ui.STATUS_ZEICHEN[ui.INFO], "middle", fill="#ffffff", weight="700"))
 
 
