@@ -107,6 +107,11 @@ class TagTests(unittest.TestCase):
             self.assertNotIn("font-size='22'>0<", svg)
             self.assertNotIn(" 0 ", alt)
 
+    def test_alt_text_says_where_the_days_come_from(self):
+        for lang, w in (("de", "10 höchsten Tage der letzten 90 Tage"), ("en", "10 highest days of the last 90 days")):
+            d = b.tag_detail("2026-09-24", {"2026-09-24": {"kw": 12.1}}, [], [], [], 10.0, lang)
+            self.assertIn(w, bilder.tag_im_detail(d, lang)[1])
+
     def test_recorded_day_without_interventions_shows_zero(self):
         day = "2026-11-25"
         d = b.tag_detail(day, {day: {"kw": 12.4, "at": "03:15"}}, [[f"{day}T03:15+01:00", 12.4, 0, None]], [], [{"slot": 13}], 10.0, "de")

@@ -31,6 +31,16 @@ Format: newest first. German version below each English block is a short summary
   Anzeige des Beraters, nie die echte Grenze. Es wird nichts Neues gesendet. **Dashboard neu erstellen** nach dem Update (vorher
   Home Assistant neu starten, sonst fehlen *Dashboard erstellen* die neuen Entitäten).
 
+- **Advisor easier to read (field test on a phone).** Every advisor card says in one short sentence what is behind it (which
+  data, which period, from how much). *Your day in detail* says above the selection that it lists the 10 highest days of the
+  last 90 days, and picks the highest day **with data** first; days from the history import stay choosable and say *peak
+  only*. Instead of four hints one sentence says what is not stored; interventions of a day without data show "–", not 0.
+  *Deutsch:* **Berater verständlicher (Test am Handy).** Jede Berater-Karte sagt in einem kurzen Satz, was dahinter steckt
+  (welche Daten, welcher Zeitraum, ab wie viel). *Dein Tag im Detail* sagt über der Auswahl, dass dort die 10 höchsten Tage der
+  letzten 90 Tage stehen, und wählt zuerst den höchsten Tag **mit Daten**; Tage aus dem Verlaufsimport bleiben wählbar und
+  heißen *nur Spitze*. Statt vier Hinweisen sagt ein Satz, was nicht gespeichert ist; Eingriffe eines Tages ohne Daten zeigen
+  „–“ statt 0.
+
 - **The dashboard in the design of Plugwhen (user wish): tidy, graphics instead of text, lists and tables.** *Create dashboard*
   now gives three tabs: **Today** (what is going on as one headline, this quarter hour with the main number, a bar with the target
   and the limit and a status sign; the quarter hours of today with tiles; the next 24 hours; the latest interventions as a

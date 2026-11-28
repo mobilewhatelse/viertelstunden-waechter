@@ -117,6 +117,32 @@ class WeekTests(unittest.TestCase):
                 if "fleet_chart" not in c["content"]:
                     self.assertTrue(learning.strip(), c["content"][:60])  # says why there is nothing yet
 
+    def test_every_card_says_what_is_behind_it(self):
+        """Rückmeldung 28.11.2026: man erkannte nicht, dass nur die 10 höchsten Tage der letzten 90 Tage zur Auswahl stehen."""
+        for lang, words in (("de", {"Berater": ("8 Wochen", "14 Tagen", "5 Eingriffen"),
+                                    "Grenze testen": ("8 Wochen", "28 Tagen", "12 Monate"),
+                                    "Dein Tag im Detail": ("10 höchsten Tage der letzten 90 Tage", "selbst aufgezeichnet"),
+                                    "Flotten-Vergleich": ("10 Haushalten",)}),
+                            ("en", {"Advisor": ("8 weeks", "14 days", "5 interventions"),
+                                    "Test a limit": ("8 weeks", "28 days", "12 months"),
+                                    "Your day in detail": ("10 highest days of the last 90 days", "recorded itself"),
+                                    "Fleet comparison": ("10 households",)})):
+            for sec in berater_sections(lang):
+                head = sec["cards"][0]["heading"]
+                plain = [c for c in sec["cards"] if c.get("type") == "markdown" and "{%" not in c["content"]
+                         and "visibility" not in c]
+                text = " ".join(c["content"] for c in plain)
+                for w in words[head]:
+                    self.assertIn(w, text, (lang, head))
+                for c in plain:
+                    self.assertLessEqual(len(c["content"]), 330, (lang, head))      # short, the card does not grow much
+
+    def test_the_day_explanation_is_above_the_selection(self):
+        for lang in ("de", "en"):
+            sec = next(s for s in berater_sections(lang) if IDS["advisor_day"] in json.dumps(s))
+            kinds = [("select" if c.get("entity") == IDS["advisor_day"] else c.get("type")) for c in sec["cards"]]
+            self.assertEqual(kinds[:3], ["heading", "markdown", "select"], lang)
+
     def test_no_small_text_and_marketplace(self):
         text = json.dumps(berater_sections("de") + berater_sections("en"), ensure_ascii=False)
         self.assertNotIn("<small", text)

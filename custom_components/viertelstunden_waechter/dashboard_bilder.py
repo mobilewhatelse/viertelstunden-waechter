@@ -26,11 +26,11 @@ from typing import Any
 
 try:  # inside Home Assistant the module lives in a package, the tests import it flat
     from . import ui_bausteine as ui
-    from .berater import text as btext
+    from .berater import erklaerung as berklaerung, text as btext
     from .messages import OBSERVED_PREFIXES
 except ImportError:  # pragma: no cover
     import ui_bausteine as ui
-    from berater import text as btext
+    from berater import erklaerung as berklaerung, text as btext
     from messages import OBSERVED_PREFIXES
 
 W = ui.BREITE
@@ -987,7 +987,7 @@ def tag_im_detail(day: Any, lang: str | None) -> tuple[str | None, str | None]:
     alt = x["day_alt" if real is not None and obs is not None else "day_alt_short"].format(
         d=f"{dd:%d.%m.%Y}" if _de(t) else dd.isoformat(), kw=_n(kw, t) if kw is not None else "–", at=f" ({at})" if at else "",
         r=real, o=obs)
-    alt = "; ".join([alt, *alts, *missing])
+    alt = "; ".join([alt, *alts, *missing]).rstrip(".") + ". " + berklaerung(lang, "day_alt")
     return ui.svg(y + 12, alt, "".join(body)), alt
 
 

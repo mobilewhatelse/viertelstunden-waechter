@@ -85,6 +85,16 @@ TEXTS: dict[str, dict[str, str]] = {
         "and": "und",
         "peak_only": "nur Spitze",
         "day_unknown": "Für diesen Tag ist keine Tagesspitze gespeichert.",
+        "about_advice": "Was steckt dahinter: deine Tagesspitzen der letzten {w} Wochen (die Spitzen-Uhr ab {md} Tagen mit "
+                        "Uhrzeit) und das Protokoll der Eingriffe (ab {me} Eingriffen). Der Berater schlägt nur vor, eintragen "
+                        "tust du selbst.",
+        "about_limit": "Was steckt dahinter: deine Tagesspitzen der letzten {w} Wochen (ab {md} Tagen) und, mit "
+                       "Leistungspreisen, die Monatsspitzen der letzten {m} Monate.",
+        "about_day": "Hier stehen die {n} höchsten Tage der letzten {d} Tage. Wähle einen, dann siehst du, was an dem Tag los "
+                     "war. Mehr als die Spitze kennt der Wächter nur von Tagen, die er selbst aufgezeichnet hat.",
+        "about_day_alt": "Zur Auswahl: die {n} höchsten Tage der letzten {d} Tage.",
+        "about_fleet": "Was steckt dahinter: deine Monatsspitze neben der von ähnlichen Haushalten, die auch anonym teilen; "
+                       "erst ab {h} Haushalten.",
         "week": "Rat des Beraters: {title}: {reason}",
         "fleet_wait": "Vergleich folgt, sobald genug Daten da sind.",
     },
@@ -121,6 +131,15 @@ TEXTS: dict[str, dict[str, str]] = {
         "and": "and",
         "peak_only": "peak only",
         "day_unknown": "No daily peak is stored for this day.",
+        "about_advice": "Behind it: your daily peaks of the last {w} weeks (the peak clock from {md} days with a time) and the "
+                        "log of the interventions (from {me} interventions). The advisor only suggests; you enter it yourself.",
+        "about_limit": "Behind it: your daily peaks of the last {w} weeks (from {md} days) and, with demand charges, the month "
+                       "peaks of the last {m} months.",
+        "about_day": "Here are the {n} highest days of the last {d} days. Choose one to see what went on that day. The guard "
+                     "knows more than the peak only of days it recorded itself.",
+        "about_day_alt": "To choose: the {n} highest days of the last {d} days.",
+        "about_fleet": "Behind it: your month peak next to that of similar households that share anonymously too; only from "
+                       "{h} households.",
         "week": "Advisor: {title}: {reason}",
         "fleet_wait": "Comparison follows once there is enough data.",
     },
@@ -134,6 +153,13 @@ def _lang(lang: str | None) -> str:
 def text(lang: str | None, key: str, **kw: Any) -> str:
     s = TEXTS[_lang(lang)][key]
     return s.format(**kw) if kw else s
+
+
+def erklaerung(lang: str | None, card: str) -> str:
+    """One short sentence per advisor card: where its numbers come from, which period, from how much data (field 28.11.2026).
+    `card`: advice, limit, day, day_alt or fleet; the numbers are the constants above."""
+    return text(lang, f"about_{card}", w=MUSTER_FENSTER // 7, md=MUSTER_MIN if card == "advice" else GRENZE_MIN, me=EINGRIFF_MIN,
+                m=MONATE, n=TAG_ANZAHL, d=TAG_FENSTER, h=FLOTTE_MIN)
 
 
 def _num(v: float, lang: str | None, nd: int = 1) -> str:

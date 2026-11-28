@@ -14,8 +14,10 @@ from typing import Any
 
 try:
     from . import dashboard_charts as charts
+    from .berater import erklaerung
 except ImportError:  # imported as a plain module (tests)
     import dashboard_charts as charts
+    from berater import erklaerung
 
 TEXTS: dict[str, dict[str, str]] = {
     "de": {
@@ -256,6 +258,7 @@ def _advisor_sections(ids: dict[str, str], x: dict[str, str], lang: str) -> list
     return [
         {"type": "grid", "cards": [
             {"type": "heading", "heading": x["adv_title"], "icon": "mdi:lightbulb-on-outline"},
+            {"type": "markdown", "content": erklaerung(lang, "advice")},     # what is behind it (field 28.11.2026)
             _chart(a, x["adv_learning"]),
             _chart(a, x["adv_clock_learning"], attr="clock_chart"),
         ]},
@@ -263,11 +266,12 @@ def _advisor_sections(ids: dict[str, str], x: dict[str, str], lang: str) -> list
             {"type": "heading", "heading": x["adv_limit"], "icon": "mdi:flask-outline"},
             {**_tile(ids["advisor_limit"], x["adv_limit_tile"]), "features": [{"type": "numeric-input", "style": "buttons"}],
              "features_position": "bottom", **wide},
-            {"type": "markdown", "content": x["adv_limit_note"]},
+            {"type": "markdown", "content": erklaerung(lang, "limit") + " " + x["adv_limit_note"]},
             _chart(a, x["adv_limit_learning"], attr="limit_chart"),
         ]},
         {"type": "grid", "cards": [
             {"type": "heading", "heading": x["adv_day"], "icon": "mdi:calendar-search"},
+            {"type": "markdown", "content": erklaerung(lang, "day")},        # above the selection: only the highest days
             {**_tile(ids["advisor_day"], x["adv_day_tile"]), "features": [{"type": "select-options"}], "features_position": "bottom",
              **wide},
             _chart(a, x["adv_day_learning"], attr="day_chart"),
@@ -277,6 +281,7 @@ def _advisor_sections(ids: dict[str, str], x: dict[str, str], lang: str) -> list
             {**_chart(a, attr="fleet_chart"), "visibility": [{"condition": "state", "entity": share, "state": "on"}]},
             {"type": "markdown", "content": x["adv_fleet_hint"].format(url=PRIVACY_URL.format(lang="de" if lang.startswith("de") else "en")),
              "visibility": [{"condition": "state", "entity": share, "state_not": "on"}]},
+            {"type": "markdown", "content": erklaerung(lang, "fleet")},
         ]},
     ]
 
