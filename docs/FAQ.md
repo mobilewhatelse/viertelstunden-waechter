@@ -286,6 +286,10 @@ The dashboard then has three tabs: *Today* (for the phone), *Week* and *Settings
 - **Action not in the list:** the guard is not set up yet, or Home Assistant was not restarted after the installation.
 - **No "Raw configuration editor" in the menu:** click the pencil first. The menu only exists in edit mode.
 
+**The graphics are too pale in my dark theme (or too light in a light one).** Configure → *Colour scheme of the graphics*:
+*Dark theme* gives light text, *Light theme* dark text. The default *Mid tones* is the same as before. The images cannot read
+the theme, so you choose once. For the sources graphic create the dashboard again.
+
 ## evcc
 
 **evcc can limit the grid import too, e.g. to 10 kW. What is the difference?**

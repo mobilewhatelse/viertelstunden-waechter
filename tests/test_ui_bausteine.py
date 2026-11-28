@@ -54,10 +54,10 @@ class CopyTests(unittest.TestCase):
             self.skipTest("Plugwhen repository not next to this one")
         ours = HERE.read_text(encoding="utf-8").splitlines()
         theirs = PLUGWHEN.read_text(encoding="utf-8").splitlines()
-        if not any(line.startswith("_STEUERZEICHEN") for line in theirs):
-            # review 28.11.2026 changed the file here first (control characters, bold width, root 13 px): until Plugwhen has
-            # taken it over the copies differ on purpose; afterwards the check is strict again
-            self.skipTest("Plugwhen has not taken over the ui_bausteine.py of 28.11.2026 yet")
+        if not any(line.startswith("FARBSCHEMATA") for line in theirs):
+            # the colour schemes (28.11.2026) were added here first: until Plugwhen has taken the file over the copies differ
+            # on purpose; afterwards the check is strict again (earlier marker: _STEUERZEICHEN, review 28.11.2026)
+            self.skipTest("Plugwhen has not taken over the ui_bausteine.py with the colour schemes yet")
         self.assertEqual(len(ours), len(theirs))
         diff = [(a, b) for a, b in zip(ours, theirs) if a != b]
         self.assertEqual(len(diff), 1, diff)

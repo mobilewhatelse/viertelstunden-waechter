@@ -224,7 +224,8 @@
           "evcc_site_url": "Address of evcc (optional)",
           "evcc_site_password": "Password of evcc",
           "evcc_backup": "evcc as a reserve for the grid import",
-          "grid_invert": "Turn the sign round"
+          "grid_invert": "Turn the sign round",
+          "chart_scheme": "Colour scheme of the graphics"
         },
         "data_description": {
           "condition_entity": "Optional. The guard only intervenes while this entity is on. When it is off, everything is released.",
@@ -242,7 +243,8 @@
           "evcc_site_password": "Only if evcc asks for a password.",
           "evcc_backup": "While your sensor has no usable value (missing or too old) the guard uses evcc instead of giving everything back. It changes back by itself.",
           "grid_power": "Sensor with the power drawn from the grid (W or kW). Negative values (export) count as 0. Optional if you enter evcc.",
-          "grid_invert": "On = the sensor counts import as negative (e.g. a meter that shows export as positive)."
+          "grid_invert": "On = the sensor counts import as negative (e.g. a meter that shows export as positive).",
+          "chart_scheme": "The graphics of the dashboard are images and cannot follow the theme. Mid tones = readable on light and dark (as before). Dark = light text for a dark theme. Light = dark text for a light theme. Create the dashboard again for the sources graphic."
         }
       }
     },
@@ -270,6 +272,13 @@
         "water_heater": "Water heater / heating rod",
         "pump": "Pump",
         "other": "Other"
+      }
+    },
+    "chart_scheme": {
+      "options": {
+        "mittel": "Mid tones (light and dark)",
+        "dunkel": "Dark theme (light text)",
+        "hell": "Light theme (dark text)"
       }
     }
   },

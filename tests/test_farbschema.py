@@ -1,0 +1,217 @@
+"""Farbschema der Grafiken (Option „Farbschema der Grafiken“, Rückmeldung 28.11.2026: im dunklen Thema zu blass).
+
+`mittel` (Standard) = die bisherigen Farben: die erzeugten Bilder bleiben Zeichen für Zeichen gleich. `dunkel`: helle Schrift für
+dunkle Themen, `hell`: dunkle Schrift für helle Themen, je mit einem Kontrast von mindestens 4,5:1 auf einem Beispiel-Kartenhintergrund.
+Statusfarben und Alt-Texte bleiben in jedem Schema gleich.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import unittest
+
+import sim  # noqa: F401  (puts the integration folder on sys.path)
+import berater as b
+import dashboard_bilder as bilder
+import ui_bausteine as ui
+from test_berater import HEUTE
+from test_berater_bilder import result
+from test_sensor_bilder import fake, se, sensor
+
+ALT = {"TEXT_STARK": "#7a8599", "TEXT_LEISE": "#8a94a6", "FLAECHE": "#8a94a6"}   # the colours before the option
+KARTE = {"dunkel": "#1e2a3d", "hell": "#ffffff"}                                    # an example card background
+STATUS = (ui.OK, ui.INFO, ui.WARNUNG, ui.FEHLER, ui.AKZENT, ui.SONNE, ui.NETZ)
+
+
+def _lum(hexfarbe: str) -> float:
+    def ch(c: float) -> float:
+        c /= 255
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, bb = (int(hexfarbe[i:i + 2], 16) for i in (1, 3, 5))
+    return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(bb)
+
+
+def kontrast(a: str, c: str) -> float:
+    hi, lo = sorted((_lum(a), _lum(c)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def bilder_alle(lang="de", scheme=None) -> list[tuple[str | None, str | None]]:
+    """A broad set of graphics: the building blocks, the advisor and the sensors of Today and Week (they draw in the scheme of
+    their option, `scheme`; the others in the scheme set around the call)."""
+    long = "Ein sehr langer Text, der auf einem Handy nie über den Rand laufen darf, auch nicht bei 400 px"
+    blocks = [
+        ui.kacheln(4, [(9.8, "kW", "Spitze heute"), (12, "", "Eingriffe heute")]), ui.fortschritt(4, 30, 392, [(60, ui.AKZENT)], ziel=80),
+        ui.zielmarke_hohl(4, 30, 392, 90), ui.stapel(4, 30, 392, [(2, ui.AKZENT), (1, ui.FEHLER)], 4), ui.spur(4, 396, 40, 70),
+        ui.marke(396, 40, "über der Grenze", ui.FEHLER), ui.chips(4, 40, [("uhr", "ab 17:30", ui.AKZENT)]),
+        ui.legende(4, 40, [("quadrat", ui.AKZENT, "typisch"), ("strich", ui.TEXT_STARK, "Grenze")]), ui.text(4, 20, "leise"),
+    ]
+    out = [(ui.svg(120, "Test", body), "Test") for body in blocks]
+    out += [(ui.hinweis(long, ui.WARNUNG), "h"),
+            (ui.zeitstrahl(long, [{"main": "Mo 17:30", "sub": "heute", "title": long, "line": long, "right": "9,8 kW",
+                                   "right_sub": "Spitze", "mark": "now", "filled": True}]), "z")]
+    r = result(lang, shared=True)
+    out += [bilder.ratschlaege(r["advice"], r["status"], lang), bilder.spitzen_uhr(r["pattern"], lang),
+            bilder.grenze_test(r["limit_test"], lang, "EUR"), bilder.tag_im_detail(r["day"], lang), bilder.flotte(r["fleet"], lang)]
+    w = fake()
+    if scheme:
+        w.cfg = {"chart_scheme": scheme}
+    for cls in (se.LastQuarterSensor, se.TodayPeakSensor, se.MonthPeakSensor, se.QuarterForecastSensor):
+        a = sensor(cls, w).extra_state_attributes
+        out.append((a.get("chart"), a.get("chart_alt")))
+    return out
+
+
+def fingerabdruck(items) -> str:
+    return hashlib.sha256("\n".join(f"{s}\t{a}" for s, a in items).encode("utf-8")).hexdigest()
+
+
+# the graphics of bilder_alle() before the option was added (28.11.2026), drawn with the colours in ALT
+VORHER = "2174a7e748a5d5ff1ddd3179df055909de2ba89825d19031d691ca15a1f33b4a"
+
+
+class StandardTests(unittest.TestCase):
+    def test_default_is_mittel_with_the_old_colours(self):
+        self.assertEqual(ui.SCHEMA_STANDARD, "mittel")
+        self.assertEqual(ui.FARBSCHEMATA["mittel"], ALT)
+        for k, v in ALT.items():
+            self.assertEqual(getattr(ui, k), v, k)
+
+    def test_mittel_draws_exactly_as_before(self):
+        with ui.im_farbschema("mittel"):
+            self.assertEqual(fingerabdruck(bilder_alle()), VORHER)
+        self.assertEqual(fingerabdruck(bilder_alle()), VORHER)        # without any scheme set: the same
+
+    def test_after_another_scheme_mittel_is_back(self):
+        with ui.im_farbschema("dunkel"):
+            self.assertEqual(ui.TEXT_STARK, ui.FARBSCHEMATA["dunkel"]["TEXT_STARK"])
+        self.assertEqual(fingerabdruck(bilder_alle()), VORHER)
+
+    def test_unknown_scheme_is_mittel(self):
+        for name in (None, "", "lila", 3):
+            with ui.im_farbschema(name):
+                self.assertEqual(ui.TEXT_STARK, ALT["TEXT_STARK"], name)
+        self.assertEqual(ui.farbschema_name(None), "mittel")
+
+
+class KontrastTests(unittest.TestCase):
+    def test_text_colours_read_on_their_card(self):
+        for name, karte in KARTE.items():
+            p = ui.FARBSCHEMATA[name]
+            for k in ("TEXT_STARK", "TEXT_LEISE"):
+                self.assertGreaterEqual(kontrast(p[k], karte), 4.5, (name, k, p[k]))
+            self.assertGreaterEqual(kontrast(p["TEXT_STARK"], karte), kontrast(p["TEXT_LEISE"], karte), name)  # titles strongest
+
+    def test_status_colours_stay(self):
+        before = [c for c in STATUS]
+        for name in ui.FARBSCHEMATA:
+            with ui.im_farbschema(name):
+                self.assertEqual([ui.OK, ui.INFO, ui.WARNUNG, ui.FEHLER, ui.AKZENT, ui.SONNE, ui.NETZ], before, name)
+
+    def test_every_scheme_is_used_by_every_graphic(self):
+        old = {v.lower() for v in ALT.values()}
+        for name in ("dunkel", "hell"):
+            with ui.im_farbschema(name):
+                items = bilder_alle(scheme=name)
+            new = {v.lower() for v in ui.FARBSCHEMATA[name].values()}
+            for svg, _ in items:
+                if not svg:
+                    continue
+                farben = {c.lower() for c in re.findall(r"#[0-9a-fA-F]{6}", svg)}
+                self.assertFalse(farben & old, (name, svg[:120]))           # no old grey left anywhere
+                self.assertTrue(farben & new, (name, svg[:120]))
+
+    def test_alt_texts_do_not_change(self):
+        base = [a for _, a in bilder_alle()]
+        for name in ("dunkel", "hell"):
+            with ui.im_farbschema(name):
+                self.assertEqual([a for _, a in bilder_alle(scheme=name)], base, name)
+
+
+class TitelTests(unittest.TestCase):
+    """Rückmeldung 28.11.2026: die Überschrift „Dein Tag: …“ war im dunklen Thema blass. Jede Berater-Grafik zeichnet ihren
+    Titel in der starken Textfarbe des Schemas, fett, in Titelgröße."""
+
+    def test_advisor_titles_in_the_strong_colour(self):
+        for name in ui.FARBSCHEMATA:
+            with ui.im_farbschema(name):
+                r = result("de", shared=True)
+                titles = {"Spitzen-Uhr": bilder.spitzen_uhr(r["pattern"], "de")[0],
+                          "Grenze testen": bilder.grenze_test(r["limit_test"], "de", "EUR")[0],
+                          "Dein Tag:": bilder.tag_im_detail(r["day"], "de")[0],
+                          "Flotten-Vergleich": bilder.flotte(r["fleet"], "de")[0],
+                          "Noch kein Rat": bilder.ratschlaege([], b.berater({}, [], {}, [], HEUTE)["status"], "de")[0]}
+                for word, svg in titles.items():
+                    m = re.search(r"<text [^>]*fill='(#[0-9a-f]{6})' font-weight='700' font-size='(\d+)'>" + re.escape(word), svg)
+                    self.assertIsNotNone(m, (name, word))
+                    self.assertEqual(m.group(1), ui.FARBSCHEMATA[name]["TEXT_STARK"], (name, word))
+                    self.assertEqual(int(m.group(2)), ui.S_TITEL, (name, word))
+
+
+class SensorTests(unittest.TestCase):
+    """The option is set in the sensor right before it draws, and only there; afterwards the default is back."""
+
+    def test_the_option_colours_the_graphic_of_a_sensor(self):
+        w = fake()
+        s = sensor(se.LastQuarterSensor, w)
+        default = s.extra_state_attributes["chart"]
+        w.cfg = {"chart_scheme": "dunkel"}
+        dark = s.extra_state_attributes["chart"]                      # the cache knows the scheme: drawn again
+        self.assertNotEqual(dark, default)
+        self.assertIn(ui.FARBSCHEMATA["dunkel"]["TEXT_STARK"], dark)
+        self.assertEqual(ui.TEXT_STARK, ALT["TEXT_STARK"])            # the default is back after drawing
+        w.cfg = {"chart_scheme": "mittel"}
+        self.assertEqual(s.extra_state_attributes["chart"], default)
+        w.cfg = {}
+        self.assertEqual(s.extra_state_attributes["chart"], default)
+
+    def test_the_advisor_graphics_follow_too(self):
+        from test_berater_entities import guard
+        w = guard()
+        w.cfg = {"chart_scheme": "hell"}
+        a = sensor(se.AdvisorSensor, w).extra_state_attributes
+        for k in ("chart", "clock_chart", "limit_chart", "day_chart"):
+            self.assertIn(ui.FARBSCHEMATA["hell"]["TEXT_STARK"], a[k], k)
+
+
+class OptionTests(unittest.TestCase):
+    """The option in the general settings of the guard, with its texts in every language."""
+
+    def test_the_schemes_of_the_option_are_those_of_the_building_blocks(self):
+        import const
+        self.assertEqual(const.CHART_SCHEMES, list(ui.FARBSCHEMATA))
+        self.assertEqual(const.CHART_SCHEME_DEFAULT, ui.SCHEMA_STANDARD)
+
+    def test_the_option_is_in_the_settings(self):
+        import inspect
+        from pathlib import Path
+        src = (Path(sim.__file__).resolve().parents[1] / "custom_components" / "viertelstunden_waechter" / "config_flow.py").read_text(encoding="utf-8")
+        general = src[src.index("def _general_schema"):src.index("LOCAL_EVCC_URLS")]
+        self.assertIn("CONF_CHART_SCHEME", general)
+        self.assertIn("translation_key=CONF_CHART_SCHEME", general)
+        init = (Path(sim.__file__).resolve().parents[1] / "custom_components" / "viertelstunden_waechter" / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn("im_farbschema", init)                    # the dashboard (sources graphic) is built in the scheme too
+
+    def test_texts_in_every_language(self):
+        import json
+        from pathlib import Path
+        pkg = Path(sim.__file__).resolve().parents[1] / "custom_components" / "viertelstunden_waechter"
+        names = {"strings.json": ("Colour scheme", "Mid tones", "Dark", "Light"), "translations/en.json": ("Colour scheme",),
+                 "translations/de.json": ("Farbschema der Grafiken", "Mittel", "Dunkel", "Hell")}
+        for f, words in names.items():
+            d = json.loads((pkg / f).read_text(encoding="utf-8"))
+            init = d["options"]["step"]["init"]
+            label, desc = init["data"]["chart_scheme"], init["data_description"]["chart_scheme"]
+            opts = d["selector"]["chart_scheme"]["options"]
+            self.assertEqual(set(opts), {"mittel", "dunkel", "hell"}, f)
+            text = " ".join([label, desc, *opts.values()])
+            for w in words:
+                self.assertIn(w, text, f)
+            self.assertNotIn("HACS", text)
+        self.assertEqual(json.loads((pkg / "strings.json").read_text(encoding="utf-8"))["selector"]["chart_scheme"],
+                         json.loads((pkg / "translations/en.json").read_text(encoding="utf-8"))["selector"]["chart_scheme"])
+
+
+if __name__ == "__main__":
+    unittest.main()

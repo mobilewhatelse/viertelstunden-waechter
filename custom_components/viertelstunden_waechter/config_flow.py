@@ -25,7 +25,7 @@ from .const import (
     CONF_CONDITION, CONF_GRID_ENERGY, CONF_GRID_INVERT, CONF_GRID_POWER, CONF_LIMIT, CONF_LOCK, CONF_MARGIN, CONF_NOTIFY,
     CONF_STARTUP_MODE, CONF_VOLTAGE, CONF_AI_TASK, CONF_CHARGE_PLAN, CONF_MAX_AGE, CONF_OUTDOOR_TEMP, CONF_PLANNER, CONF_WEATHER, DEFAULT_MAX_AGE_S, D_RESERVE_ENTITY, D_RESERVE_LEAD, D_RESERVE_VALUE, D_ALLOW, D_CURRENT, D_KIND, D_MAX_CURRENT, D_MAX_OFF, D_MIN_CURRENT, D_MIN_POWER, D_NAME,
     D_OFF_SCRIPT, D_ON_SCRIPT, D_ONE_PHASE, D_PHASE, D_PHASES, D_POWER, D_POWER_INVERT, D_POWER_W, D_PRIORITY, D_RESTORE,
-    D_SWITCH, DOMAIN, STARTUP_MODES, STARTUP_RESTORE,
+    D_SWITCH, DOMAIN, STARTUP_MODES, STARTUP_RESTORE, CHART_SCHEME_DEFAULT, CHART_SCHEMES, CONF_CHART_SCHEME,
     D_BASE, D_EFFICIENCY, D_CAPACITY, D_CHARGE_MAX, D_CHARGE_MIN, D_CONNECTED, D_DEPARTURE, D_START, D_START_VALUE, D_STOP,
     D_STOP_VALUE, D_TARGET_ENTITY, D_TARGET_SOC,
     D_COMFORT, D_COMFORT_MIN, D_HOLD, D_OBSERVE, D_MAX_VALUE, D_MIN_SOC, D_MIN_VALUE, D_PAUSE, D_REL1, D_REL1_VALUE, D_REL2,
@@ -89,6 +89,10 @@ def _general_schema(d: dict[str, Any], first: bool) -> vol.Schema:
         s[_opt(CONF_CHARGE_PLAN, d)] = EntitySelector(EntitySelectorConfig(domain="sensor", multiple=True))
         s[vol.Required(CONF_STARTUP_MODE, default=d.get(CONF_STARTUP_MODE, STARTUP_RESTORE))] = SelectSelector(
             SelectSelectorConfig(options=STARTUP_MODES, translation_key=CONF_STARTUP_MODE)
+        )
+        # the graphics cannot read the theme: mid tones (default, as before), light text for a dark one, dark for a light one
+        s[vol.Required(CONF_CHART_SCHEME, default=d.get(CONF_CHART_SCHEME, CHART_SCHEME_DEFAULT))] = SelectSelector(
+            SelectSelectorConfig(options=CHART_SCHEMES, translation_key=CONF_CHART_SCHEME)
         )
     return vol.Schema(s)
 

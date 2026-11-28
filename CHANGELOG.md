@@ -41,6 +41,15 @@ Format: newest first. German version below each English block is a short summary
   heißen *nur Spitze*. Statt vier Hinweisen sagt ein Satz, was nicht gespeichert ist; Eingriffe eines Tages ohne Daten zeigen
   „–“ statt 0.
 
+- **New option: colour scheme of the graphics (Configure).** The graphics are images and cannot follow the theme; in a dark
+  theme the mid tones were too pale. *Mid tones* (default) stays exactly as before, *Dark theme* draws light text, *Light
+  theme* dark text, each with a contrast of at least 4.5:1; the status colours stay. It applies to every graphic of the guard
+  (Today, Week, advisor, device check); for the sources graphic create the dashboard again.
+  *Deutsch:* **Neue Option: Farbschema der Grafiken (Konfigurieren).** Die Grafiken sind Bilder und folgen dem Thema nicht; im
+  dunklen Thema waren die Mitteltöne zu blass. *Mittel* (Standard) bleibt genau wie bisher, *Dunkles Thema* zeichnet helle
+  Schrift, *Helles Thema* dunkle, jeweils mit einem Kontrast von mindestens 4,5:1; die Statusfarben bleiben. Es gilt für alle
+  Grafiken des Wächters (Heute, Woche, Berater, Geräte-Check); für die Grafik der Quellen das Dashboard neu erstellen.
+
 - **The dashboard in the design of Plugwhen (user wish): tidy, graphics instead of text, lists and tables.** *Create dashboard*
   now gives three tabs: **Today** (what is going on as one headline, this quarter hour with the main number, a bar with the target
   and the limit and a status sign; the quarter hours of today with tiles; the next 24 hours; the latest interventions as a

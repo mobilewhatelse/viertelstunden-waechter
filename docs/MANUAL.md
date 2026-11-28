@@ -689,6 +689,11 @@ A graphic without data yet is left out or the card says it is still learning; th
 quarter hours come from the attribute `today_quarters` of the sensor *Last quarter hour*. If images are not shown, reload the
 dashboard (clear the frontend cache in the app).
 
+**Colour scheme of the graphics** (general settings, Configure): the graphics are images and cannot follow the theme of Home
+Assistant. *Mid tones* (default, as before) read on light and dark; *Dark theme* draws light text (titles and numbers almost
+white, labels light grey) for a dark theme, *Light theme* dark text for a light one, each with a contrast of at least 4.5:1.
+The status colours stay the same. The sensors draw again at once; for the sources graphic on Settings create the dashboard again.
+
 ### Advisor (peak advisor, stage 1)
 
 At the top of the tab **Week**. The advisor only reads what the guard stores anyway (daily peaks, log, interventions, quarter

@@ -13,7 +13,7 @@ from homeassistant.util import dt as dt_util
 
 from . import WaechterEntry
 from . import dashboard_bilder as bilder
-from .const import STATUS_OPTIONS
+from .const import CHART_SCHEME_DEFAULT, CONF_CHART_SCHEME, STATUS_OPTIONS
 from .entity import WaechterEntity
 
 _LOGGER = logging.getLogger(__name__)
@@ -42,16 +42,23 @@ class ChartMixin:
             except Exception:  # noqa: BLE001 - display only
                 _chart_failed(name)
                 return {prefix: None, f"{prefix}_alt": None}
-        key = repr(args)
+        scheme = self._chart_scheme
+        key = repr((scheme, args))
         cache = self.__dict__.setdefault("_charts", {})
         if name not in cache or cache[name][0] != key:
             try:
-                svg, alt = fn(*args)
+                with bilder.ui.im_farbschema(scheme):   # the option "Colour scheme of the graphics", only while drawing
+                    svg, alt = fn(*args)
             except Exception:  # noqa: BLE001 - display only
                 _chart_failed(name)
                 svg, alt = None, None
             cache[name] = (key, {prefix: svg, f"{prefix}_alt": alt})
         return cache[name][1]
+
+    @property
+    def _chart_scheme(self) -> str:
+        cfg = getattr(self.waechter, "cfg", None)
+        return (cfg.get(CONF_CHART_SCHEME) if isinstance(cfg, dict) else None) or CHART_SCHEME_DEFAULT
 
     @property
     def _lang(self) -> str:

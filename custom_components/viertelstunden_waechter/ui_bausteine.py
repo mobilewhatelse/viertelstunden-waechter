@@ -11,7 +11,8 @@ light and a dark background, close to the default colours of the Home Assistant 
 from __future__ import annotations
 
 import re
-from typing import Any
+from contextlib import contextmanager
+from typing import Any, Iterator
 from xml.sax.saxutils import escape as _escape
 
 BREITE = 400                     # width of every image: a phone shows it about 1:1 (an iPhone card: about 360 px)
@@ -22,9 +23,21 @@ S_TITEL = 16                     # titles of a row or a graphic
 S_ZAHL = 18                      # main numbers in a row
 S_GROSS = 22                     # the number of a tile
 
-TEXT_STARK = "#7a8599"           # numbers and titles (bold)
-TEXT_LEISE = "#8a94a6"           # subtitles, legend, axes
-FLAECHE = "#8a94a6"              # tracks and tiles, always with a low opacity
+# colour schemes of the text and the tracks (option "Colour scheme of the graphics"; user 28.11.2026: in a dark theme the mid
+# tones were too pale). An image cannot read the theme, so the user chooses: `mittel` = mid tones for both (the default, as
+# before), `dunkel` = light text for a dark theme, `hell` = dark text for a light theme. The status colours and the accent
+# stay the same in every scheme. Set by `farbschema` (or `im_farbschema`) right before drawing; every block reads the colours
+# when it draws, never when it is defined.
+FARBSCHEMATA: dict[str, dict[str, str]] = {
+    "mittel": {"TEXT_STARK": "#7a8599", "TEXT_LEISE": "#8a94a6", "FLAECHE": "#8a94a6"},
+    "dunkel": {"TEXT_STARK": "#e6eaf2", "TEXT_LEISE": "#b4bdcc", "FLAECHE": "#b4bdcc"},
+    "hell": {"TEXT_STARK": "#1f2937", "TEXT_LEISE": "#4b5565", "FLAECHE": "#6b7280"},
+}
+SCHEMA_STANDARD = "mittel"
+TEXT_STARK = FARBSCHEMATA[SCHEMA_STANDARD]["TEXT_STARK"]   # numbers and titles (bold)
+TEXT_LEISE = FARBSCHEMATA[SCHEMA_STANDARD]["TEXT_LEISE"]   # subtitles, legend, axes
+FLAECHE = FARBSCHEMATA[SCHEMA_STANDARD]["FLAECHE"]         # tracks and tiles, always with a low opacity
+_schema = SCHEMA_STANDARD
 AKZENT_PLUGWHEN = "#5b8def"
 AKZENT_WAECHTER = "#26a69a"
 AKZENT = AKZENT_WAECHTER         # copy of the Plugwhen file: only this line differs (Plugwhen: AKZENT_PLUGWHEN)
@@ -32,6 +45,31 @@ SONNE = "#f2b632"
 NETZ = "#a1887f"
 OK, INFO, WARNUNG, FEHLER = "#43a047", "#1e88e5", "#f9a825", "#e53935"
 STATUS_ZEICHEN = {OK: "✓", INFO: "ⓘ", WARNUNG: "⚠", FEHLER: "✕"}   # never colour alone
+
+
+def farbschema_name(name: Any) -> str:
+    """A known scheme, else the default."""
+    return name if isinstance(name, str) and name in FARBSCHEMATA else SCHEMA_STANDARD
+
+
+def farbschema(name: Any) -> str:
+    """Sets the colours of the scheme for everything drawn from now on (an unknown name: the default) and returns the
+    scheme that was set before."""
+    global TEXT_STARK, TEXT_LEISE, FLAECHE, _schema
+    vorher, _schema = _schema, farbschema_name(name)
+    p = FARBSCHEMATA[_schema]
+    TEXT_STARK, TEXT_LEISE, FLAECHE = p["TEXT_STARK"], p["TEXT_LEISE"], p["FLAECHE"]
+    return vorher
+
+
+@contextmanager
+def im_farbschema(name: Any) -> Iterator[str]:
+    """Draws inside the block in the scheme `name`; afterwards the scheme from before is back (also after an error)."""
+    vorher = farbschema(name)
+    try:
+        yield _schema
+    finally:
+        farbschema(vorher)
 
 
 _STEUERZEICHEN = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")   # not allowed in XML: one of them makes the whole image invalid
@@ -67,10 +105,11 @@ def svg(h: float, title: str, body: str, w: int = BREITE) -> str:
             f"font-size='{MIN_SCHRIFT}'><title>{escape(title)}</title>{body}</svg>")
 
 
-def text(x: float, y: float, s: Any, anchor: str = "start", fill: str = TEXT_LEISE, weight: str = "400",
+def text(x: float, y: float, s: Any, anchor: str = "start", fill: str | None = None, weight: str = "400",
          size: float = MIN_SCHRIFT) -> str:
     if s is None or s == "":
         return ""
+    fill = fill or TEXT_LEISE       # read now: the scheme set before drawing
     size = max(MIN_SCHRIFT, size)   # a phone must be able to read every word
     return (f"<text x='{x:.1f}' y='{y:.1f}' text-anchor='{anchor}' fill='{fill}' font-weight='{weight}' "
             f"font-size='{size}'>{escape(s)}</text>")
@@ -121,11 +160,12 @@ def fortschritt(x: float, y: float, w: float, teile: list[tuple[float, str]], zi
 
 
 def zielmarke_hohl(x: float, y: float, w: float, ziel: float | None, maximum: float = 100.0, h: float = 16,
-                   farbe: str = TEXT_STARK) -> str:
+                   farbe: str | None = None) -> str:
     """A second target on a `fortschritt` bar: a hollow triangle below the bar and a dashed line (the solid triangle above is
     the first one). For "at least" against "charged to"."""
     if ziel is None or maximum <= 0:
         return ""
+    farbe = farbe or TEXT_STARK
     xt = x + w * max(0.0, min(maximum, float(ziel))) / maximum
     return (f"<line x1='{xt:.1f}' y1='{y - 3:.1f}' x2='{xt:.1f}' y2='{y + h + 3:.1f}' stroke='{farbe}' stroke-width='2' "
             f"stroke-dasharray='3 2'/>"
@@ -134,8 +174,9 @@ def zielmarke_hohl(x: float, y: float, w: float, ziel: float | None, maximum: fl
 
 
 def stapel(x: float, y: float, w: float, teile: list[tuple[float, str]], gesamt: float | None = None, h: float = 10,
-           rest: str = FLAECHE) -> str:
+           rest: str | None = None) -> str:
     """A stacked bar over `gesamt` (default: the sum of the parts); what is left of the total is drawn in `rest`."""
+    rest = rest or FLAECHE
     summe = sum(max(0.0, float(v or 0.0)) for v, _ in teile)
     gesamt = float(gesamt if gesamt is not None else summe)
     out = [f"<rect x='{x:.1f}' y='{y:.1f}' width='{w:.1f}' height='{h}' rx='{h / 2}' fill='{FLAECHE}' fill-opacity='0.16'/>"]

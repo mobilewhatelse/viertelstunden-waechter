@@ -224,7 +224,8 @@
           "evcc_site_url": "Adresse von evcc (optional)",
           "evcc_site_password": "Passwort von evcc",
           "evcc_backup": "evcc als Reserve für den Netzbezug",
-          "grid_invert": "Vorzeichen umkehren"
+          "grid_invert": "Vorzeichen umkehren",
+          "chart_scheme": "Farbschema der Grafiken"
         },
         "data_description": {
           "condition_entity": "Optional. Der Wächter greift nur ein, solange diese Entität an ist. Ist sie aus, wird alles freigegeben.",
@@ -242,7 +243,8 @@
           "evcc_site_password": "Nur wenn evcc ein Passwort verlangt.",
           "evcc_backup": "Solange Ihr Sensor nichts Brauchbares liefert (fehlt oder zu alt), nimmt der Wächter evcc, statt alles zurückzugeben. Er wechselt von selbst zurück.",
           "grid_power": "Sensor mit der Leistung, die aus dem Netz bezogen wird (W oder kW). Negative Werte (Einspeisung) zählen als 0. Optional, wenn Sie evcc eintragen.",
-          "grid_invert": "An = der Sensor zählt den Bezug negativ (z. B. ein Zähler, der die Einspeisung positiv zeigt)."
+          "grid_invert": "An = der Sensor zählt den Bezug negativ (z. B. ein Zähler, der die Einspeisung positiv zeigt).",
+          "chart_scheme": "Die Grafiken des Dashboards sind Bilder und folgen dem Thema nicht. Mittel = auf hell und dunkel lesbar (wie bisher). Dunkel = helle Schrift für ein dunkles Thema. Hell = dunkle Schrift für ein helles Thema. Für die Grafik der Quellen das Dashboard neu erstellen."
         }
       }
     },
@@ -270,6 +272,13 @@
         "water_heater": "Boiler / Heizstab",
         "pump": "Pumpe",
         "other": "Sonstiges"
+      }
+    },
+    "chart_scheme": {
+      "options": {
+        "mittel": "Mittel (hell und dunkel)",
+        "dunkel": "Dunkles Thema (helle Schrift)",
+        "hell": "Helles Thema (dunkle Schrift)"
       }
     }
   },

@@ -297,6 +297,10 @@ Danach hat das Dashboard drei Reiter: *Heute* (fürs Handy), *Woche* und *Einste
   neu gestartet.
 - **Kein „Raw-Konfigurationseditor“ im Menü:** Erst auf den Stift klicken. Das Menü gibt es nur im Bearbeiten-Modus.
 
+**Die Grafiken sind in meinem dunklen Thema zu blass (oder im hellen zu hell).** Konfigurieren → *Farbschema der Grafiken*:
+*Dunkles Thema* gibt helle Schrift, *Helles Thema* dunkle. Der Standard *Mittel* ist wie bisher. Die Bilder können das Thema
+nicht lesen, deshalb wählst du es einmal. Für die Grafik der Quellen das Dashboard neu erstellen.
+
 ## evcc
 
 **evcc kann den Netzbezug auch auf z. B. 10 kW begrenzen. Was ist der Unterschied?**

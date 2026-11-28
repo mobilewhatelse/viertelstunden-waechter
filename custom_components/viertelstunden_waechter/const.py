@@ -114,5 +114,10 @@ MODE_ACTIVE = "active"
 MODES = [MODE_OFF, MODE_OBSERVE, MODE_ACTIVE]
 STARTUP_RESTORE = "restore"
 STARTUP_MODES = [STARTUP_RESTORE, MODE_OBSERVE, MODE_ACTIVE, MODE_OFF]
+# colour scheme of the graphics (ui_bausteine.FARBSCHEMATA): mid tones for both themes (default, as before), light text for a
+# dark theme, dark text for a light theme. An image cannot read the theme of Home Assistant, so the user chooses.
+CONF_CHART_SCHEME = "chart_scheme"
+CHART_SCHEMES = ["mittel", "dunkel", "hell"]
+CHART_SCHEME_DEFAULT = "mittel"
 
 STATUS_OPTIONS = ["off", "locked", "idle", "no_data", "observing", "would_intervene", "ready", "intervening"]

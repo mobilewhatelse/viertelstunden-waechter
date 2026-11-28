@@ -681,6 +681,12 @@ Eine Grafik ohne Daten fehlt, oder die Karte sagt, dass sie noch lernt; bei eine
 Viertelstunden kommen aus dem Attribut `today_quarters` des Sensors *Letzte Viertelstunde*. Werden die Bilder nicht angezeigt, das
 Dashboard neu laden (in der App den Frontend-Cache leeren).
 
+**Farbschema der Grafiken** (Allgemeine Einstellungen, Konfigurieren): Die Grafiken sind Bilder und folgen dem Thema von Home
+Assistant nicht. *Mittel* (Standard, wie bisher) ist auf hell und dunkel lesbar; *Dunkles Thema* zeichnet helle Schrift (Titel
+und Zahlen fast weiß, Beschriftungen hellgrau), *Helles Thema* dunkle Schrift, jeweils mit einem Kontrast von mindestens 4,5:1.
+Die Statusfarben bleiben gleich. Die Sensoren zeichnen sofort neu; für die Grafik der Quellen auf *Einstellungen* das Dashboard
+neu erstellen.
+
 ### Berater (Spitzen-Berater, Stufe 1)
 
 Ganz oben auf dem Reiter **Woche** steht der Berater. Er liest nur, was der Wächter ohnehin speichert (Tagesspitzen, Protokoll,
@@ -772,6 +778,7 @@ data:
 | **„Aktiv“ sperren, solange** | Läuft noch ein alter Wächter oder eine Automation, die dieselben Geräte steuert: „Aktiv“ wird verweigert. |
 | **Benachrichtigungsdienste** | z. B. `notify.mobile_app_handy` – Meldung, wenn die Grenze trotz aller Hebel nicht zu halten ist |
 | **Betriebsart nach Neustart** | Wiederherstellen / Beobachten / Aktiv / Aus |
+| **Farbschema der Grafiken** | Mittel (Standard) / Dunkles Thema (helle Schrift) / Helles Thema (dunkle Schrift) – siehe *Fertiges Dashboard* |
 | **Netzspannung** | Spannung einer Phase, Standard 230 V (Europa); damit werden Ampere in Kilowatt umgerechnet |
 
 Sofort änderbar (Gerät des Wächters oder Dashboard): **Betriebsart**, **Strategie**, **Grenze**,
