@@ -75,10 +75,15 @@ TEXTS: dict[str, dict[str, str]] = {
         "st_no_window": "Zeit-Muster: die höchsten Tage liegen über den ganzen Tag verteilt, keine klare Häufung.",
         "st_iv": "Eingriffe: braucht {min} Eingriffe im Protokoll, bisher {r} echte und {o} beobachtete.",
         "lt_note": "Mit deinen bisherigen Spitzen, ohne die Wirkung des Wächters neu zu rechnen.",
-        "day_no_time": "Für diesen Tag ist keine Uhrzeit der Spitze gespeichert (etwa aus dem Verlaufsimport).",
-        "day_no_quarters": "Für diesen Tag sind keine Viertelstunden gespeichert (der Wächter hält sie 120 Tage).",
-        "day_no_protocol": "Für diesen Tag gibt es kein Prognose-Protokoll (es wird seit Version 0.15.1 geschrieben).",
-        "day_no_log": "Im Protokoll steht für diesen Tag kein Eintrag (es hält die letzten 200 Zeilen).",
+        "day_peak_only": "Von diesem Tag ist nur die Spitze bekannt (etwa aus dem Verlaufsimport). Details gibt es für Tage seit "
+                         "der Aufzeichnung durch den Wächter.",
+        "day_missing": "Für diesen Tag nicht gespeichert: {parts}.",
+        "day_no_time": "die Uhrzeit der Spitze",
+        "day_no_quarters": "die Viertelstunden (der Wächter hält sie 120 Tage)",
+        "day_no_protocol": "das Prognose-Protokoll (seit Version 0.15.1)",
+        "day_no_log": "die Zeilen im Protokoll (es hält die letzten 200)",
+        "and": "und",
+        "peak_only": "nur Spitze",
         "day_unknown": "Für diesen Tag ist keine Tagesspitze gespeichert.",
         "week": "Rat des Beraters: {title}: {reason}",
         "fleet_wait": "Vergleich folgt, sobald genug Daten da sind.",
@@ -106,10 +111,15 @@ TEXTS: dict[str, dict[str, str]] = {
         "st_no_window": "Time pattern: the highest days are spread over the whole day, no clear cluster.",
         "st_iv": "Interventions: needs {min} interventions in the log, so far {r} real and {o} observed.",
         "lt_note": "With your peaks so far, without working out the effect of the guard again.",
-        "day_no_time": "No time of the peak is stored for this day (for example from the history import).",
-        "day_no_quarters": "No quarter hours are stored for this day (the guard keeps them for 120 days).",
-        "day_no_protocol": "There is no forecast log for this day (it is written since version 0.15.1).",
-        "day_no_log": "The log has no entry for this day (it keeps the last 200 lines).",
+        "day_peak_only": "Of this day only the peak is known (for example from the history import). Details exist for days since "
+                         "the guard records them.",
+        "day_missing": "Not stored for this day: {parts}.",
+        "day_no_time": "the time of the peak",
+        "day_no_quarters": "the quarter hours (the guard keeps them for 120 days)",
+        "day_no_protocol": "the forecast log (since version 0.15.1)",
+        "day_no_log": "the lines of the log (it keeps the last 200)",
+        "and": "and",
+        "peak_only": "peak only",
         "day_unknown": "No daily peak is stored for this day.",
         "week": "Advisor: {title}: {reason}",
         "fleet_wait": "Comparison follows once there is enough data.",
@@ -453,22 +463,50 @@ def grenze_testen(day_peaks: Any, test_kw: Any, limit_kw: Any, heute: date, mont
 
 # ---------------------------------------------------------------------------------------------------------------- one day
 
-def _label(d: date, kw: float, lang: str | None) -> str:
-    return (f"{d:%d.%m.%Y} · {_num(kw, lang)} kW" if _lang(lang) == "de" else f"{d.isoformat()} · {_num(kw, lang)} kW")
+def _label(d: date, kw: float, lang: str | None, details: bool = True) -> str:
+    s = (f"{d:%d.%m.%Y} · {_num(kw, lang)} kW" if _lang(lang) == "de" else f"{d.isoformat()} · {_num(kw, lang)} kW")
+    return s if details else f"{s} · {text(lang, 'peak_only')}"
 
 
-def tage_auswahl(day_peaks: Any, heute: date, lang: str | None = "de", n: int = TAG_ANZAHL) -> list[dict[str, Any]]:
-    """The highest days of the last 90 days (at most 10), highest first, each with a label for the selection."""
+def _option(d: date, kw: float, at: Any, lang: str | None, extra: Any) -> dict[str, Any]:
+    details = _slot(at) is not None or d.isoformat() in (extra or ())
+    return {"date": d.isoformat(), "kw": round(kw, 2), "label": _label(d, kw, lang, details), "details": details}
+
+
+def tage_auswahl(day_peaks: Any, heute: date, lang: str | None = "de", n: int = TAG_ANZAHL,
+                 with_data: Any = None) -> list[dict[str, Any]]:
+    """The highest days of the last 90 days (at most 10), highest first, each with a label for the selection. `details`: the
+    guard has more of that day than its peak (the time of the peak, or a day in `with_data`: quarter hours, counts, log lines,
+    forecast log); a day without (from the history import) says "peak only" in its label and stays choosable."""
     rows = sorted(_peaks(day_peaks, heute - timedelta(days=TAG_FENSTER - 1), heute), key=lambda r: (-r[1], r[0]))[:n]
-    return [{"date": d.isoformat(), "kw": round(kw, 2), "label": _label(d, kw, lang)} for d, kw, _ in rows]
+    return [_option(d, kw, at, lang, with_data) for d, kw, at in rows]
+
+
+def _tage_mit_daten(quarters: Any, log: Any, counts: Any) -> set[str]:
+    """The days of which the guard keeps more than the peak: quarter hours, counts of interventions or lines of the log."""
+    out = {str(d) for d, c in (counts.items() if isinstance(counts, dict) else []) if isinstance(c, dict)}
+    for r in quarters or []:
+        try:
+            out.add(str(r[0])[:10])
+        except (TypeError, IndexError, KeyError):
+            continue
+    for e in log or []:
+        if isinstance(e, dict) and e.get("t"):
+            out.add(str(e["t"])[:10])
+    return out
+
+
+def _und(parts: list[str], lang: str | None) -> str:
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + f" {text(lang, 'and')} " + parts[-1]
 
 
 def tag_detail(day: Any, day_peaks: Any, quarters: Any, log: Any, protokoll_rows: Any, limit_kw: Any, lang: str | None = "de",
                names: list[str] | None = None, voltage: float = 230.0, counts: Any = None) -> dict[str, Any]:
     """What is stored about one day: its peak and time, its quarter hours (the guard keeps 120 days), the lines of the log of that
     day and the forecast log (since 0.15.1). The interventions of the day come from the counts (kept 40 days), else from the log.
-    What is missing is named in `missing`, one sentence each. A repeated hour at the change of the clock: per quarter hour the
-    higher value."""
+    What is missing is named in `missing` in one sentence (only the peak known: that sentence; else the parts that are not
+    stored). `details`: more than the peak is stored; without, the interventions are unknown (None, not 0). A repeated hour at
+    the change of the clock: per quarter hour the higher value."""
     dd = _tag(day)
     info = day_peaks.get(str(day)) if isinstance(day_peaks, dict) and dd else None
     info = info if isinstance(info, dict) else {}
@@ -476,7 +514,7 @@ def tag_detail(day: Any, day_peaks: Any, quarters: Any, log: Any, protokoll_rows
     res: dict[str, Any] = {"date": dd.isoformat() if dd else None, "known": kw is not None, "peak_kw": kw,
                            "at": _hhmm(slot) if slot is not None else None, "limit_kw": _kw(limit_kw), "quarters": [],
                            "quarters_stored": False, "log": [], "interventions": {"real": 0, "observed": 0},
-                           "protocol": {"stored": False, "rows": 0, "flagged": 0, "peak": None}, "missing": []}
+                           "protocol": {"stored": False, "rows": 0, "flagged": 0, "peak": None}, "missing": [], "details": False}
     if dd is None:
         res["missing"].append(text(lang, "day_unknown"))
         return res
@@ -509,16 +547,27 @@ def tag_detail(day: Any, day_peaks: Any, quarters: Any, log: Any, protokoll_rows
         peak = max(at_peak, key=lambda r: _f(r.get("ende")) or 0.0) if at_peak else None
         res["protocol"] = {"stored": True, "rows": len(rows), "flagged": flagged,
                            "peak": {k: peak.get(k) for k in ("zeit", "m1", "m3", "m5", "m10", "typ", "hoch", "ende")} if peak else None}
+    # one sentence for the situation (field 28.11.2026: four hints for an imported day were not understood)
+    counted = isinstance(c, dict)
+    res["details"] = bool(slot is not None or res["quarters_stored"] or res["log"] or counted or res["protocol"]["stored"])
     if kw is None:
         res["missing"].append(text(lang, "day_unknown"))
-    elif slot is None:
-        res["missing"].append(text(lang, "day_no_time"))
+    if not res["details"]:
+        res["interventions"] = {"real": None, "observed": None}        # unknown, not 0
+        if kw is not None:
+            res["missing"].append(text(lang, "day_peak_only"))
+        return res
+    parts = []
+    if kw is not None and slot is None:
+        parts.append(text(lang, "day_no_time"))
     if not res["quarters_stored"]:
-        res["missing"].append(text(lang, "day_no_quarters"))
-    if not res["log"]:
-        res["missing"].append(text(lang, "day_no_log"))
+        parts.append(text(lang, "day_no_quarters"))
+    if not res["log"] and (res["interventions"]["real"] or res["interventions"]["observed"]):
+        parts.append(text(lang, "day_no_log"))            # a day without interventions has no line: nothing is missing then
     if not res["protocol"]["stored"]:
-        res["missing"].append(text(lang, "day_no_protocol"))
+        parts.append(text(lang, "day_no_protocol"))
+    if parts:
+        res["missing"].append(text(lang, "day_missing", parts=_und(parts, lang)))
     return res
 
 
@@ -563,14 +612,24 @@ def berater(day_peaks: Any, log: Any, counts: Any, devices: Any, heute: date, li
     muster = zeit_muster(day_peaks, heute)
     eingriffe = eingriffe_auswerten(log, counts, devices, heute, voltage)
     advice = ratschlaege(muster, eingriffe, devices, predictive, lang)
-    days = tage_auswahl(day_peaks, heute, lang)
+    with_data = _tage_mit_daten(quarters, log, counts)
+    if protokoll_rows:
+        for o in tage_auswahl(day_peaks, heute, lang, with_data=with_data):
+            if not o["details"]:
+                try:
+                    if protokoll_rows(o["date"]):
+                        with_data.add(o["date"])
+                except Exception:  # noqa: BLE001 - the local log must never break the advisor
+                    pass
+    days = tage_auswahl(day_peaks, heute, lang, with_data=with_data)
+    # a valid chosen day stays; else the highest day with data (field 28.11.2026: not an imported day), else the highest
     chosen = str(day) if day and isinstance(day_peaks, dict) and isinstance(day_peaks.get(str(day)), dict) \
-        and _kw(day_peaks[str(day)].get("kw")) is not None else (days[0]["date"] if days else None)
+        and _kw(day_peaks[str(day)].get("kw")) is not None else \
+        next((o["date"] for o in days if o["details"]), days[0]["date"] if days else None)
     if chosen and chosen not in [o["date"] for o in days]:
         dd = _tag(chosen)
         if dd is not None:
-            days.append({"date": chosen, "kw": round(_kw(day_peaks[chosen].get("kw")), 2),
-                         "label": _label(dd, _kw(day_peaks[chosen].get("kw")), lang)})
+            days.append(_option(dd, _kw(day_peaks[chosen].get("kw")), day_peaks[chosen].get("at"), lang, with_data))
     detail = None
     if chosen:
         try:

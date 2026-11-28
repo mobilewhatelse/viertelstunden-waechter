@@ -93,9 +93,26 @@ class TagTests(unittest.TestCase):
         d = b.tag_detail("2026-05-01", {"2026-05-01": {"kw": 9.0, "at": ""}}, [], [], [], 10.0, "en")
         svg, alt = bilder.tag_im_detail(d, "en")
         check_image(self, svg)
-        self.assertIn("No quarter hours are stored", alt)
-        self.assertIn("forecast log", alt)
+        self.assertIn("only the peak", alt)
         self.assertIn(ui.STATUS_ZEICHEN[ui.INFO], svg)
+
+    def test_imported_day_one_hint_and_dashes_instead_of_zero(self):
+        """Rückmeldung 28.11.2026: vier Hinweise und „0 Eingriffe“ für einen Tag, von dem nur die Spitze bekannt ist."""
+        for lang in ("de", "en"):
+            d = b.tag_detail("2026-09-24", {"2026-09-24": {"kw": 12.1}}, [], [], [], 10.0, lang)
+            svg, alt = bilder.tag_im_detail(d, lang)
+            check_image(self, svg)
+            self.assertEqual(svg.count(ui.STATUS_ZEICHEN[ui.INFO]), 1, lang)       # one hint, not four
+            self.assertEqual(svg.count(">–<"), 2, lang)                           # real and observed unknown
+            self.assertNotIn("font-size='22'>0<", svg)
+            self.assertNotIn(" 0 ", alt)
+
+    def test_recorded_day_without_interventions_shows_zero(self):
+        day = "2026-11-25"
+        d = b.tag_detail(day, {day: {"kw": 12.4, "at": "03:15"}}, [[f"{day}T03:15+01:00", 12.4, 0, None]], [], [{"slot": 13}], 10.0, "de")
+        svg, alt = bilder.tag_im_detail(d, "de")
+        self.assertEqual(svg.count("font-size='22'>0<"), 2)          # the two tiles (the axis has a 0 too)
+        self.assertNotIn(ui.STATUS_ZEICHEN[ui.INFO], svg)                         # nothing missing: no hint
 
     def test_no_day_no_graphic(self):
         self.assertEqual(bilder.tag_im_detail(None, "de"), (None, None))

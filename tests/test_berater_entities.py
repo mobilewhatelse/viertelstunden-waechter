@@ -10,6 +10,7 @@ import logging
 import sys
 import types
 import unittest
+from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -177,6 +178,18 @@ class SelectTests(unittest.TestCase):
         run(s.async_select_option("gibt es nicht"))     # an unknown option changes nothing
         self.assertEqual(w.advisor_day, r["days"][3]["date"])
         self.assertEqual(w.changed, 1)
+
+    def test_default_is_a_day_with_data_and_fits_the_options(self):
+        p = dict(peaks(56))
+        imp = (HEUTE - timedelta(days=70)).isoformat()
+        p[imp] = {"kw": 15.0}                                   # from the history import: only the peak
+        w = guard(b.berater(p, [], {}, [], HEUTE, limit_kw=10.0, lang="de"))
+        s = self.sel.AdvisorDaySelect(w)
+        self.assertIn(s.current_option, s.options)
+        self.assertTrue(s.options[0].endswith(" · nur Spitze"))
+        self.assertNotEqual(s.current_option, s.options[0])
+        run(s.async_select_option(s.options[0]))              # the imported day stays choosable
+        self.assertEqual(w.advisor_day, imp)
 
     def test_no_days_yet(self):
         s = self.sel.AdvisorDaySelect(guard(b.berater({}, [], {}, [], HEUTE, limit_kw=10.0)))

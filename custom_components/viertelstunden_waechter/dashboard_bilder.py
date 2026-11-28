@@ -686,6 +686,7 @@ TB = {
         day_iv="Eingriffe", day_proto="Prognose-Protokoll {at}: nach 5 Min. {m5}, typisch {typ}, hoch {hoch}, Ende {ende} kW",
         day_proto_some="Prognose-Protokoll: {n} Viertelstunden, {k} mit Eingriff",
         day_alt="Dein Tag {d}: Spitze {kw} kW{at}, {r} echte und {o} beobachtete Eingriffe", obs_prefix="(beobachtet)",
+        day_alt_short="Dein Tag {d}: Spitze {kw} kW{at}, Eingriffe unbekannt",
         adv_sugg="Vorschlag", adv_info="Befund", adv_setting="Einstellung: {s}", adv_none="Noch kein Rat", adv_alt="Berater: {list}",
         fleet_title="Flotten-Vergleich", fleet_you="deine Monatsspitze", fleet_wait="Vergleich folgt, sobald genug Daten da sind.",
         fleet_follows="Flotte: folgt", fleet_mid="Mitte {v} kW", fleet_band="mittlere Hälfte der Flotte", fleet_from="aus {n} Haushalten",
@@ -706,6 +707,7 @@ TB = {
         day_iv="Interventions", day_proto="Forecast log {at}: after 5 min {m5}, typical {typ}, high {hoch}, end {ende} kW",
         day_proto_some="Forecast log: {n} quarter hours, {k} with an intervention",
         day_alt="Your day {d}: peak {kw} kW{at}, {r} real and {o} observed interventions", obs_prefix="(observed)",
+        day_alt_short="Your day {d}: peak {kw} kW{at}, interventions unknown",
         adv_sugg="Suggestion", adv_info="Finding", adv_setting="Setting: {s}", adv_none="No advice yet", adv_alt="Advisor: {list}",
         fleet_title="Fleet comparison", fleet_you="your month peak", fleet_wait="Comparison follows once there is enough data.",
         fleet_follows="Fleet: follows", fleet_mid="middle {v} kW", fleet_band="middle half of the fleet", fleet_from="from {n} households",
@@ -910,10 +912,13 @@ def tag_im_detail(day: Any, lang: str | None) -> tuple[str | None, str | None]:
         return None, None
     lim, kw, at = _f(d.get("limit_kw")), _f(d.get("peak_kw")), d.get("at")
     iv = d.get("interventions") if isinstance(d.get("interventions"), dict) else {}
-    real, obs = int(_f(iv.get("real")) or 0), int(_f(iv.get("observed")) or 0)
+    # no data of the day (only its peak): the interventions are unknown, shown as "–", never as 0
+    real = int(_f(iv.get("real"))) if _f(iv.get("real")) is not None else None
+    obs = int(_f(iv.get("observed"))) if _f(iv.get("observed")) is not None else None
     label = f"{t['wd'][dd.weekday()]} {dd:%d.%m.%Y}" if _de(t) else f"{t['wd'][dd.weekday()]} {dd.isoformat()}"
     tiles = [(_n(kw, t) if kw is not None else None, "kW", x["day_at"].format(at=at) if at else x["day_peak"]),
-             (str(real), "", f"{x['day_iv']} {x['day_real']}"), (str(obs), "", x["day_obs"])]
+             (str(real) if real is not None else "–", "", f"{x['day_iv']} {x['day_real']}"),
+             (str(obs) if obs is not None else "–", "", x["day_obs"])]
     body = [ui.text(4, 20, x["day_title"].format(d=label), weight="700", size=ui.S_TITEL, fill=ui.TEXT_STARK), ui.kacheln(32, tiles)]
     y = 98.0
     rows = []
@@ -979,8 +984,9 @@ def tag_im_detail(day: Any, lang: str | None) -> tuple[str | None, str | None]:
             if k:
                 y += 18
             body.append(ui.text(26, y, ln))
-    alt = x["day_alt"].format(d=f"{dd:%d.%m.%Y}" if _de(t) else dd.isoformat(), kw=_n(kw, t) if kw is not None else "–",
-                              at=f" ({at})" if at else "", r=real, o=obs)
+    alt = x["day_alt" if real is not None and obs is not None else "day_alt_short"].format(
+        d=f"{dd:%d.%m.%Y}" if _de(t) else dd.isoformat(), kw=_n(kw, t) if kw is not None else "–", at=f" ({at})" if at else "",
+        r=real, o=obs)
     alt = "; ".join([alt, *alts, *missing])
     return ui.svg(y + 12, alt, "".join(body)), alt
 

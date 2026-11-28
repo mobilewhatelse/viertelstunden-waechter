@@ -420,6 +420,115 @@ class TagTests(unittest.TestCase):
         self.assertEqual(d["protocol"]["peak"]["ende"], 9.0)
 
 
+def mit_import(p=None, kw=15.0, vor=70):
+    """Tage des Wächters plus ein höherer Tag aus dem Verlaufsimport (nur die Spitze, keine Uhrzeit)."""
+    p = dict(peaks(56) if p is None else p)
+    day = (HEUTE - timedelta(days=vor)).isoformat()
+    p[day] = {"kw": kw}
+    return p, day
+
+
+class TagVorgabeTests(unittest.TestCase):
+    """Rückmeldung 28.11.2026 am Handy: vorgewählt war ein importierter Tag, von dem nur die Spitze bekannt ist."""
+
+    def test_imported_days_say_peak_only_in_the_label(self):
+        p, imp = mit_import()
+        for lang, tail in (("de", " · nur Spitze"), ("en", " · peak only")):
+            opts = b.tage_auswahl(p, HEUTE, lang)
+            self.assertEqual(opts[0]["date"], imp)                       # still the highest and choosable
+            self.assertTrue(opts[0]["label"].endswith(tail), opts[0]["label"])
+            self.assertFalse(opts[0]["details"])
+            for o in opts[1:]:
+                self.assertFalse(o["label"].endswith(tail), o["label"])
+                self.assertTrue(o["details"])
+
+    def test_default_is_the_highest_day_with_data(self):
+        p, imp = mit_import()
+        r = b.berater(p, [], {}, [], HEUTE, limit_kw=10.0, lang="de")
+        self.assertNotEqual(r["day"]["date"], imp)
+        self.assertEqual(r["day"]["date"], next(o["date"] for o in r["days"] if o["details"]))
+        self.assertIn(r["day"]["date"], [o["date"] for o in r["days"]])     # options and default fit together
+        self.assertEqual(r["days"][0]["date"], imp)                         # the imported day stays in the list
+
+    def test_a_chosen_imported_day_is_kept(self):
+        p, imp = mit_import()
+        r = b.berater(p, [], {}, [], HEUTE, limit_kw=10.0, day=imp)
+        self.assertEqual(r["day"]["date"], imp)
+
+    def test_only_imported_days_the_highest(self):
+        p = {(HEUTE - timedelta(days=i)).isoformat(): {"kw": 5.0 + i * 0.1} for i in range(20)}
+        r = b.berater(p, [], {}, [], HEUTE, limit_kw=10.0)
+        self.assertEqual(r["day"]["date"], r["days"][0]["date"])
+        self.assertFalse(r["days"][0]["details"])
+
+    def test_data_without_a_time_counts_too(self):
+        """Ein Tag ohne Uhrzeit, aber mit Viertelstunden (oder Zählung, Protokoll): er hat Daten."""
+        p, imp = mit_import()
+        quarters = [[f"{imp}T03:00+01:00", 15.0, 0, None]]
+        r = b.berater(p, [], {}, [], HEUTE, limit_kw=10.0, quarters=quarters)
+        self.assertEqual(r["day"]["date"], imp)
+        self.assertTrue(r["days"][0]["details"])
+        self.assertFalse(r["days"][0]["label"].endswith("nur Spitze"))
+        r = b.berater(p, [], {}, [], HEUTE, limit_kw=10.0, protokoll_rows=lambda d: [{"slot": 12}] if d == imp else [])
+        self.assertEqual(r["day"]["date"], imp)
+        r = b.berater(p, [], {imp: {"real": 1, "shadow": 0}}, [], HEUTE, limit_kw=10.0)
+        self.assertEqual(r["day"]["date"], imp)
+
+    def test_a_broken_forecast_log_does_not_break_the_default(self):
+        p, imp = mit_import()
+
+        def boom(day):
+            raise RuntimeError("kaputt")
+
+        r = b.berater(p, [], {}, [], HEUTE, limit_kw=10.0, protokoll_rows=boom)
+        self.assertNotEqual(r["day"]["date"], imp)
+
+
+class TagHinweisTests(unittest.TestCase):
+    """Ein Satz je Lage statt vier einzelner Hinweise; Eingriffe ohne Daten unbekannt (None), nicht 0."""
+
+    def test_peak_only_one_sentence_and_no_interventions(self):
+        for lang, words in (("de", ("nur die Spitze bekannt", "Verlaufsimport", "seit der Aufzeichnung")),
+                            ("en", ("only the peak", "history import", "since the guard records"))):
+            d = b.tag_detail("2026-09-24", {"2026-09-24": {"kw": 12.1}}, [], [], [], 10.0, lang)
+            self.assertEqual(len(d["missing"]), 1, d["missing"])
+            for w in words:
+                self.assertIn(w, d["missing"][0], lang)
+            self.assertFalse(d["details"])
+            self.assertEqual(d["interventions"], {"real": None, "observed": None})
+
+    def test_only_what_is_missing_in_one_sentence(self):
+        day = "2026-11-25"
+        quarters = [[f"{day}T03:15+01:00", 12.4, 0, None]]
+        d = b.tag_detail(day, {day: {"kw": 12.4, "at": "03:15"}}, quarters, [], [], 10.0, "de")
+        self.assertTrue(d["details"])
+        self.assertEqual(d["interventions"], {"real": 0, "observed": 0})   # data there, no intervention: 0
+        self.assertEqual(len(d["missing"]), 1)
+        self.assertIn("Prognose-Protokoll", d["missing"][0])
+        for w in ("Viertelstunden", "Uhrzeit", "nur die Spitze"):
+            self.assertNotIn(w, d["missing"][0])
+        d = b.tag_detail(day, {day: {"kw": 12.4}}, quarters, [], [], 10.0, "en")
+        self.assertEqual(len(d["missing"]), 1)
+        self.assertIn("time of the peak", d["missing"][0])
+        self.assertIn(" and ", d["missing"][0])                           # two parts in one sentence
+        self.assertTrue(d["missing"][0].endswith("."))
+
+    def test_nothing_missing_no_hint(self):
+        day = "2026-11-25"
+        t = datetime(2026, 11, 25, 3, 16, tzinfo=TZ)
+        d = b.tag_detail(day, {day: {"kw": 12.4, "at": "03:15"}}, [[f"{day}T03:15+01:00", 12.4, 0, None]],
+                         [log_entry(t, "Pool aus (750 W, 0.6 kW zu viel)")], [{"slot": 13, "ende": 12.4}], 10.0, "de")
+        self.assertEqual(d["missing"], [])
+
+    def test_no_log_lines_are_only_missing_with_interventions(self):
+        day = "2026-11-25"
+        base = (day, {day: {"kw": 12.4, "at": "03:15"}}, [[f"{day}T03:15+01:00", 12.4, 0, None]], [], [{"slot": 13}], 10.0, "de")
+        self.assertEqual(b.tag_detail(*base)["missing"], [])                 # no intervention, no line: nothing missing
+        d = b.tag_detail(*base, counts={day: {"real": 2, "shadow": 0}})
+        self.assertEqual(len(d["missing"]), 1)
+        self.assertIn("Protokoll", d["missing"][0])
+
+
 class FlotteTests(unittest.TestCase):
     def test_placeholder_with_the_real_structure(self):
         f = b.flotten_vergleich(True, 12.3)
