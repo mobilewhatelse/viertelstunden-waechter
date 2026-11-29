@@ -29,6 +29,7 @@ from .const import CONF_EVCC_BACKUP, CONF_EVCC_PASSWORD, CONF_EVCC_URL, D_EVCC_L
 from .const import D_ART, D_BATTERY_POWER, D_MAX_CURRENT
 from .const import D_RUNNING, D_START_KW, PRECAUTION_ENTITIES
 from .const import D_MAY_PAUSE, D_WB_PAUSE, D_WB_PAUSE_VALUE, D_WB_RESUME, D_WB_RESUME_VALUE
+from . import autoakku as ak
 from . import berater
 from . import geraete_check as gc
 from . import protokoll as pr
@@ -223,6 +224,12 @@ class Waechter:
         # the first check after a start comes 5 to 60 minutes later (spreads the requests of all installations)
         import random
         self._check_next: datetime = dt_util.now() + timedelta(minutes=random.uniform(5, 60))
+        # car battery in the device check (autoakku.py): read from the sensors of Plugwhen, kept here, never sent
+        self.cars = ak.CarBatteries()
+        self._cars_store: Store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.autoakku")
+        self._car_ids: dict[str, dict[str, str]] = {}
+        self._car_names: dict[str, str] = {}
+        self._car_scanned: datetime | None = None
         # local log (0.15.1): forecast against result per quarter hour and the starts of devices; stays here, never sent
         self.protokoll = pr.Protokoll()
         self.anlauf = pr.Anlauf(float(self.cfg.get(CONF_VOLTAGE, 230.0)))
@@ -268,6 +275,11 @@ class Waechter:
         self.check = gc.DeviceCheck.from_dict(await self._check_store.async_load(), float(self.cfg.get(CONF_VOLTAGE, 230.0)))
         self.check.forget(set(self.raw_devices))
         self._check_synced = False   # the repairs of stored warnings only after the first cycle knows sharing and consent
+        try:
+            self.cars = ak.CarBatteries(await self._cars_store.async_load())
+        except Exception:  # noqa: BLE001 - an unreadable store: the car battery learns again, the guard goes on
+            _LOGGER.debug("Car battery store not readable, starting again", exc_info=True)
+            self.cars = ak.CarBatteries()
         try:
             self.protokoll = pr.Protokoll.from_store(await self._proto_store.async_load(), await self._proto_recent_store.async_load())
         except Exception:  # noqa: BLE001 - an unreadable log must never stop the guard: it starts again empty
@@ -324,6 +336,7 @@ class Waechter:
         await self._quarters_store.async_save({"rows": self.quarters})
         await self._model_store.async_save(self._model_data())
         await self._check_store.async_save(self.check.to_dict())
+        await self._cars_store.async_save(self.cars.to_dict())
         await self._proto_recent_store.async_save(self.protokoll.recent_data())
         if self.protokoll.archive_due():
             await self._proto_store.async_save(self.protokoll.archive_data())
@@ -542,8 +555,54 @@ class Waechter:
         else:
             ir.async_delete_issue(self.hass, DOMAIN, "share_usage_check")
 
+    def _plugwhen_cars(self, now: datetime) -> dict[str, dict[str, str]]:
+        """The cars of Plugwhen (entity registry, platform `plugwhen`), looked up again every 10 minutes; {} without Plugwhen."""
+        if self._car_scanned is not None and now - self._car_scanned < timedelta(minutes=10):
+            return self._car_ids
+        self._car_scanned = now
+        from homeassistant.helpers import device_registry as dr, entity_registry as er
+        from .dashboard import is_installed
+
+        if not is_installed(self.hass.config_entries.async_entries(ak.PLATFORM)):
+            self._car_ids, self._car_names = {}, {}
+            return self._car_ids
+        ents = er.async_get(self.hass)
+        found = ak.find_cars((e.entity_id, e.unique_id, e.platform) for e in list(ents.entities.values())
+                             if not e.disabled_by)
+        devs = dr.async_get(self.hass)
+        names: dict[str, str] = {}
+        for car_id, ids in found.items():
+            e = ents.async_get(ids["need"])
+            dev = devs.async_get(e.device_id) if e and e.device_id else None
+            if dev and (dev.name_by_user or dev.name):
+                names[car_id] = str(dev.name_by_user or dev.name)
+        self._car_ids, self._car_names = found, names
+        return found
+
+    def _car_step(self, now: datetime) -> None:
+        """Car battery (autoakku.py): the state of charge and the last charge of every Plugwhen car; only read, only local.
+        The charge plan switches of the guard and its devices are not touched."""
+        readings: dict[str, dict[str, Any]] = {}
+        for car_id, ids in self._plugwhen_cars(now).items():
+            need, sun = self.hass.states.get(ids["need"]), self.hass.states.get(ids["sun"])
+            if need is None:
+                continue
+            readings[car_id] = {"name": self._car_names.get(car_id), "soc": need.attributes.get("soc"),
+                                "rated_per_pct": need.attributes.get("energy_per_pct_rated_kwh"),
+                                "last": sun.attributes.get("last") if sun is not None else None}
+        if readings and self.cars.observe(now, readings):
+            self._cars_store.async_delay_save(self.cars.to_dict, 30)
+
+    def car_battery_rows(self) -> list[dict[str, Any]]:
+        """What the device check shows of the car batteries (only cars Plugwhen has now); [] without Plugwhen."""
+        return self.cars.rows(dt_util.now(), list(self._car_ids))
+
     async def _check_step(self, now: datetime, readings: dict[str, Reading]) -> None:
         self._ask_check_consent()   # also when measuring fails: the note does not depend on it
+        try:
+            self._car_step(now)
+        except Exception:  # noqa: BLE001 - the car battery must never stop the guard or the device check
+            _LOGGER.debug("Car battery: reading Plugwhen failed", exc_info=True)
         try:
             self.check.step(now, self._check_samples(readings), self._temp_at(now))
         except Exception:  # noqa: BLE001 - the device check must never stop the guard
