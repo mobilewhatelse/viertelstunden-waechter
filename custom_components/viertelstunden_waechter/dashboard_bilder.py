@@ -64,6 +64,11 @@ T = {
         w_alt="Wetterkorrektur: {d} von 14 Tagen gelernt{rest}",
         c_ok="alles gut", c_learn="lernt noch", c_none="kein Check", c_warn="Warnung", c_hint="Hinweis",
         c_of="{a} von {b} {what}", c_alt="Geräte-Check: {list}",
+        c_unsteady="Leistung zu unterschiedlich (wechselnde Geräte an dieser Steckdose).",
+        c_tip="Ein Gerät je Steckdose gibt einen Check.", c_none_why="Zu unterschiedlich oder nichts zu prüfen.",
+        h_ok="Alles gut", h_warn_1="{n} Warnung", h_warn_n="{n} Warnungen", h_hint_1="{n} Hinweis", h_hint_n="{n} Hinweise",
+        h_checked_1="{n} Gerät geprüft", h_checked_n="{n} Geräte geprüft", h_nothing="Kein Gerät geprüft",
+        h_learn_1="{n} Gerät lernt noch", h_learn_n="{n} Geräte lernen noch", h_more="+{n} weitere",
         c_charges="gemessenen Ladungen", c_swings="Ladehüben ab 40 %", c_runs="Läufen ab 10 Minuten",
         c_heat="Heiztagen unter 15 °C", c_days="Tagen mit Verbrauch",
         r_peak="höchste ¼ h", r_over="über der Grenze", r_iv="Eingriffe", r_days="Tage",
@@ -94,6 +99,11 @@ T = {
         w_alt="Weather correction: {d} of 14 days learned{rest}",
         c_ok="all fine", c_learn="still learning", c_none="no check", c_warn="warning", c_hint="note",
         c_of="{a} of {b} {what}", c_alt="Device check: {list}",
+        c_unsteady="Power too uneven (changing devices on this socket).",
+        c_tip="One device per socket gives a check.", c_none_why="Too varied or nothing to check.",
+        h_ok="All fine", h_warn_1="{n} warning", h_warn_n="{n} warnings", h_hint_1="{n} note", h_hint_n="{n} notes",
+        h_checked_1="{n} device checked", h_checked_n="{n} devices checked", h_nothing="No device checked",
+        h_learn_1="{n} device still learning", h_learn_n="{n} devices still learning", h_more="+{n} more",
         c_charges="measured charges", c_swings="charge swings of 40 %+", c_runs="runs of 10 min+",
         c_heat="heating days below 15 °C", c_days="days with use",
         r_peak="highest ¼ h", r_over="above the limit", r_iv="interventions", r_days="days",
@@ -647,8 +657,164 @@ def geraete(devices: Any, lang: str | None) -> tuple[str | None, str | None]:
                 y += 18
             y += 22
             alt += f"; {f['text']}"
+        if not found and d.get("status") != "ok" and not (d.get("status") == "learning" and lern):
+            why = _why_none(d, t)
+            for line in _why_lines(d, t, R - 4):
+                body.append(ui.text(4, y + 4, line))
+                y += 18
+            alt += f"; {why}"
         y += 8
         alts.append(alt)
+    alt = t["c_alt"].format(list="; ".join(alts))
+    return ui.svg(y + 4, alt, "".join(body)), alt
+
+
+def _why_parts(d: dict, t: dict[str, Any]) -> list[str]:
+    """Why a device has 'no check': the reason of the service (`values.grund`) and a hint what helps, else the general sentence."""
+    v = d.get("values") if isinstance(d.get("values"), dict) else {}
+    if v.get("grund") == "unsteady":
+        return [t["c_unsteady"], t["c_tip"]]
+    return [t["c_none_why"]]
+
+
+def _why_none(d: dict, t: dict[str, Any]) -> str:
+    return " ".join(_why_parts(d, t))
+
+
+def _why_lines(d: dict, t: dict[str, Any], room: float) -> list[str]:
+    """The reason in its lines: each sentence of its own, so a single word never hangs alone on a line."""
+    return [ln for part in _why_parts(d, t) for ln in _wrap(part, ui.MIN_SCHRIFT, room, 2)]
+
+
+def _wrap(text: str, size: float, room: float, n: int) -> list[str]:
+    """A text in at most `n` lines by words; what does not fit into the last one is cut with … (the whole text is in the alt)."""
+    out, rest = [], text
+    for k in range(n):
+        line, rest = _split(rest, size, room)
+        if k == n - 1 and rest:
+            line = f"{line} {rest}"
+        out.append(ui.fit(line, size, room))
+        if not rest:
+            break
+    return out
+
+
+def _count(n: int, one: str, many: str) -> str:
+    return (one if n == 1 else many).format(n=n)
+
+
+def _status_chip(x: float, y: float, label: str, farbe: str) -> str:
+    """A chip with the status sign in front of the name (`ui.chips` draws symbols of its own); y = top."""
+    w = _chip_w(label)
+    s = ui.satt(farbe)
+    if s:
+        rect = f"<rect x='{x:.1f}' y='{y:.1f}' width='{w:.1f}' height='{ui.CHIP_H}' rx='7' fill='{s[0]}'/>"
+    else:
+        rect = (f"<rect x='{x:.1f}' y='{y:.1f}' width='{w:.1f}' height='{ui.CHIP_H}' rx='7' fill='{farbe}' fill-opacity='0.14' "
+                f"stroke='{farbe}' stroke-opacity='0.5' stroke-width='1'/>")
+    return rect + ui.text(x + 9, y + 18.5, label, size=ui.MIN_SCHRIFT, weight="700", fill=s[1] if s else ui.TEXT_STARK)
+
+
+def _chip_w(label: str) -> float:
+    return ui.breite_von(label, ui.MIN_SCHRIFT, True) + 18
+
+
+def geraete_heute(devices: Any, lang: str | None) -> tuple[str | None, str | None]:
+    """The device check small, for the tab Today: one line (how many devices were checked, a pill with the worst result), the
+    devices with a finding first (name and sentence), a chip per device that is fine, a line per device without a check (with
+    the reason); devices that still learn only as a number. The long card stays under Settings."""
+    t = _t(lang)
+    rows = [d for d in (devices or []) if isinstance(d, dict) and d.get("name")]
+    finds, oks, nones, learn = [], [], [], 0
+    for d in rows:
+        found = [f for f in (d.get("found") or []) if isinstance(f, dict) and f.get("text")]
+        if found:
+            finds.append((d, found))
+        elif d.get("status") == "learning" and isinstance(d.get("learning"), list) and len(d.get("learning")) == 2:
+            learn += 1
+        elif d.get("status") == "ok":
+            oks.append(d)
+        else:
+            nones.append(d)
+    if not rows:
+        return None, None
+    finds.sort(key=lambda e: 0 if any(f.get("level") == "warn" for f in e[1]) else 1)
+    warn = sum(1 for _, f in finds if any(x.get("level") == "warn" for x in f))
+    hint = len(finds) - warn
+    checked = len(finds) + len(oks)
+    pills = []
+    if warn:
+        pills.append((ui.WARNUNG, _count(warn, t["h_warn_1"], t["h_warn_n"])))
+    if hint:
+        pills.append((ui.INFO, _count(hint, t["h_hint_1"], t["h_hint_n"])))
+    if not pills and checked:
+        pills.append((ui.OK, t["h_ok"]))
+    body, xr, used = [], R, 0.0
+    for farbe, label in pills:
+        pill = f"{ui.STATUS_ZEICHEN[farbe]} {label}"
+        body.append(ui.marke(xr, 22, pill, farbe))
+        w = ui.breite_von(pill, ui.MIN_SCHRIFT, True) + 16 + 6
+        xr -= w
+        used += w
+    if checked:
+        head = _count(checked, t["h_checked_1"], t["h_checked_n"])
+    elif learn:
+        head = _count(learn, t["h_learn_1"], t["h_learn_n"])
+    else:
+        head = t["h_nothing"]
+    body.append(ui.text(4, 22, ui.fit(head, ui.S_TITEL, R - 4 - used - 6, True), weight="700", size=ui.S_TITEL, fill=ui.TEXT_STARK))
+    alts = [", ".join([label for _, label in pills] + [head])]
+    y = 34.0
+    if checked and learn:
+        line = _count(learn, t["h_learn_1"], t["h_learn_n"])
+        body.append(ui.text(4, y + 12, line))
+        alts.append(line)
+        y += 24
+    for d, found in finds:
+        farbe = ui.WARNUNG if any(f.get("level") == "warn" for f in found) else ui.INFO
+        body.append(ui.text(4, y + 16, ui.STATUS_ZEICHEN[farbe], fill=farbe, weight="700", size=ui.S_TEXT + 1))
+        body.append(ui.text(24, y + 16, ui.fit(d["name"], ui.S_TEXT + 1, R - 24, True), weight="700", size=ui.S_TEXT + 1,
+                            fill=ui.TEXT_STARK))
+        y += 20
+        sentence = " ".join(str(f["text"]) for f in found)
+        for line in _wrap(sentence, ui.MIN_SCHRIFT, R - 22, 3):
+            body.append(ui.text(22, y + 12, line, fill=ui.TEXT_STARK))
+            y += 18
+        y += 8
+        alts.append(f"{d['name']}: {sentence}")
+    if oks:
+        xx, row, cut = 4.0, 0, 0
+        for k, d in enumerate(oks):
+            label = ui.fit(f"{ui.STATUS_ZEICHEN[ui.OK]} {d['name']}", ui.MIN_SCHRIFT, 170, True)
+            w = _chip_w(label)
+            if xx > 4 and xx + w > R:
+                row, xx = row + 1, 4.0
+            if row >= 2:
+                cut = len(oks) - k
+                row = 1
+                break
+            body.append(_status_chip(xx, y + row * (ui.CHIP_H + 6), label, ui.OK))
+            xx += w + 6
+        if cut:
+            more = t["h_more"].format(n=cut)
+            if xx + ui.breite_von(more, ui.MIN_SCHRIFT) > R:
+                row, xx = row, max(4.0, R - ui.breite_von(more, ui.MIN_SCHRIFT))
+            body.append(ui.text(xx, y + row * (ui.CHIP_H + 6) + 18.5, more))
+        y += (row + 1) * (ui.CHIP_H + 6) + 4
+        alts.append(f"{t['c_ok']}: " + ", ".join(str(d["name"]) for d in oks))
+    for d in nones:
+        pill = f"{ui.STATUS_ZEICHEN.get(ui.FLAECHE, '')} {t['c_none']}".strip()
+        pw = ui.breite_von(pill, ui.MIN_SCHRIFT, True) + 16
+        body.append(ui.text(4, y + 16, ui.fit(d["name"], ui.S_TEXT + 1, R - pw - 12, True), weight="700", size=ui.S_TEXT + 1,
+                            fill=ui.TEXT_STARK))
+        body.append(ui.marke(R, y + 16, pill, ui.FLAECHE))
+        y += 20
+        why = _why_none(d, t)
+        for line in _why_lines(d, t, R - 4):
+            body.append(ui.text(4, y + 12, line))
+            y += 18
+        y += 8
+        alts.append(f"{d['name']}: {t['c_none']}, {why}")
     alt = t["c_alt"].format(list="; ".join(alts))
     return ui.svg(y + 4, alt, "".join(body)), alt
 

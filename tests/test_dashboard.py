@@ -77,10 +77,10 @@ class DashboardTests(unittest.TestCase):
             json.dumps(views)  # must be serialisable for the storage
 
     def test_few_cards_on_today(self):
-        """Today: at most five sections (with the Plugwhen card), each with few cards."""
+        """Today: at most six sections (with the Plugwhen card; the small device check of 29.11.2026 is the sixth), each with few cards."""
         for kwargs in ({}, {"plugwhen": False}, {"evcc": True, "precaution": True}):
             today = build_views({**IDS, "grid_power_sensor": "sensor.grid"}, "de", **kwargs)[0]
-            self.assertLessEqual(len(today["sections"]), 5)
+            self.assertLessEqual(len(today["sections"]), 6)
             for s in today["sections"]:
                 self.assertLessEqual(len(s["cards"]), 6)
 
@@ -497,7 +497,7 @@ class CheckLearningTests(unittest.TestCase):
             import jinja2
         except ImportError:
             raise unittest.SkipTest("jinja2 not installed")
-        card = [c for c in _cards(build_views(IDS, lang)) if c.get("type") == "markdown" and IDS["device_check"] in c["content"]]
+        card = [c for c in _cards(build_views(IDS, lang)) if c.get("type") == "markdown" and "state_attr(s, 'devices')" in c["content"]]
         attrs = {"checked_at": "2026-11-21T08:05", "devices": [{"name": "Gerät", "status": "learning", "found": [], **device}]}
         env = jinja2.Environment()
         env.globals.update(states=lambda e: "learning", state_attr=lambda e, a: attrs.get(a))

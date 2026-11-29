@@ -64,6 +64,11 @@ TEXTS: dict[str, dict[str, str]] = {
         "check_wait": "Die erste Prüfung kommt im Lauf der nächsten Stunde.", "check_last": "Zuletzt geprüft",
         "check_confirm": "Neu in 0.15: Der Geräte-Check sendet dafür einmal am Tag Messwerte der Geräte. Bitte einmal bestätigen.",
         "check_repairs": "Zu den Reparaturen",
+        "check_why_unsteady": "Leistung zu unterschiedlich (wechselnde Geräte an dieser Steckdose). Ein Gerät je Steckdose gibt einen Check.",
+        "check_today_off": "**Geräte-Check:** nur mit *Anonyme Daten teilen*. So schaltest du ihn ein: Reiter *Einstellungen* → "
+                           "Karte *Rückmeldung und Daten teilen* (oder *Geräte-Check*) → Schalter *Anonyme Daten teilen* einschalten.",
+        "check_today_none": "Zurzeit lässt sich kein Gerät prüfen (zu unterschiedlich oder nichts zu prüfen).",
+        "check_today_more": "Alle Geräte und Zahlen: Reiter *Einstellungen*.",
         "view_today": "Heute", "now_title": "Jetzt", "now_of": "Prognose dieser Viertelstunde / Ziel", "legend_now": "Weißer Strich = Ziel, roter gestrichelter Strich = Grenze. Grün = sicher darunter, gelb = knapp, rot = über der Grenze.", "quarters_title": "Die Viertelstunden von heute", "legend_quarters": "Jeder Balken eine abgeschlossene Viertelstunde, rot = über der Grenze.", "last_iv": "Letzte Eingriffe", "no_iv_today": "Heute noch keine Eingriffe.", "mode_title": "Betriebsart",
         "today": "Heute", "no_decisions": "Noch keine Entscheidungen heute.", "devices": "Geräte und Prioritäten",
         "measure": "Messung", "grid": "Netzbezug", "grid_now": "Netzbezug jetzt", "counter": "Bezugszähler", "lock": "Sperre „Aktiv“",
@@ -139,6 +144,11 @@ TEXTS: dict[str, dict[str, str]] = {
         "check_of": "of", "check_n_charges": "measured charges", "check_n_swings": "charge swings of 40 %+",
         "check_n_runs": "runs of 10 min+", "check_n_heat_days": "heating days below 15 °C", "check_n_days": "days with use",
         "check_wait": "The first check comes within the next hour.", "check_last": "Last checked",
+        "check_why_unsteady": "Power too uneven (changing devices on this socket). One device per socket gives a check.",
+        "check_today_off": "**Device check:** only with *Share anonymous data*. To switch it on: tab *Settings* → card "
+                           "*Feedback and data sharing* (or *Device check*) → switch on *Share anonymous data*.",
+        "check_today_none": "No device can be checked at the moment (too uneven or nothing to check).",
+        "check_today_more": "All devices and numbers: tab *Settings*.",
         "check_confirm": "New in 0.15: for this the device check sends measured values of the devices once a day. Please confirm once.",
         "check_repairs": "Go to Repairs",
         "view_today": "Today", "now_title": "Now", "now_of": "Forecast of this quarter hour / target", "legend_now": "White mark = target, red dashed mark = limit. Green = safely below, yellow = close, red = above the limit.", "quarters_title": "Today's quarter hours", "legend_quarters": "Each bar one finished quarter hour, red = above the limit.", "last_iv": "Latest interventions", "no_iv_today": "No interventions yet today.", "mode_title": "Mode",
@@ -328,6 +338,7 @@ def _check_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
         "{% if d['found'] %}{% for f in d['found'] %}{{ '⚠️' if f['level'] == 'warn' else 'ℹ️' }} {{ f['text'] }} {% endfor %}"
         "{% elif d['status'] == 'learning' and d['learning'] %}" + x["check_learning"] + " (" + _learning_count(x) + ")"
         "{% elif d['status'] == 'ok' %}✅ " + x["check_ok"] + ""
+        "{% elif (d.get('values') or {}).get('grund') == 'unsteady' %}" + x["check_none"].split(" (")[0] + " (" + x["check_why_unsteady"] + ")"
         "{% else %}" + x["check_none"] + "{% endif %}\n"
         "{% endfor %}{% set t = state_attr(s, 'checked_at') %}\n*" + x["check_last"] + ": {{ t[8:10] }}.{{ t[5:7] }}. {{ t[11:16] }}*"
         "{% endif %}"
@@ -544,6 +555,31 @@ def _now_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
     )
 
 
+def _check_today_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
+    """The small device check for Today: the graphic of the sensor (`today_chart`); without sharing one quiet line with the way
+    to switch it on; to be confirmed, not yet checked or nothing to check: one sentence. The sensor away: nothing."""
+    s = ids["device_check"]
+    return (
+        "{% set s = '" + s + "' %}{% set st = states(s) %}"
+        "{% if st == 'sharing_off' %}" + x["check_today_off"] + ""
+        "{% elif st in ['unknown', 'unavailable'] %}"
+        "{% elif st == 'confirm' %}" + x["check_confirm"] + " [" + x["check_repairs"] + "](/config/repairs)"
+        "{% else %}{% set c = state_attr(s, 'today_chart') %}{% if c %}"
+        "![" + _alt(s, "today_chart") + "](data:image/svg+xml;utf8,{{ c | urlencode }})\n\n*" + x["check_today_more"] + "*"
+        "{% elif not state_attr(s, 'checked_at') %}" + x["check_wait"] + ""
+        "{% else %}" + x["check_today_none"] + "{% endif %}{% endif %}"
+    )
+
+
+def _check_today(ids: dict[str, str], x: dict[str, str]) -> dict[str, Any]:
+    """Section Today: heading and card, both only while the sensor is there (not unavailable): no empty heading without it."""
+    hide = [{"condition": "state", "entity": ids["device_check"], "state_not": "unavailable"}]
+    return {"type": "grid", "cards": [
+        {"type": "heading", "heading": x["check_title"], "icon": "mdi:stethoscope", "visibility": hide},
+        {"type": "markdown", "show_empty": False, "content": _check_today_markdown(ids, x), "visibility": hide},
+    ]}
+
+
 def _weather_card(ids: dict[str, str], x: dict[str, str]) -> str:
     """The weather correction as a graphic (bar of the learned days, slopes as tiles); not set up or switched off: one sentence.
     Below it how many days the local forecast log holds (0.15.1)."""
@@ -598,6 +634,7 @@ def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, 
                  "card": {"type": "markdown", "title": x["ai_title"], "content": _explanation_markdown(ids, x)}},
                 _advisor_today(ids, x),
             ]},
+            _check_today(ids, x),
             *([plugwhen_section(lang)] if plugwhen is False and not planners else []),
         ],
     }
