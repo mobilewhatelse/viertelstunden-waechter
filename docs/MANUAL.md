@@ -675,6 +675,12 @@ returns the YAML. All services of the integration (`create_dashboard`, `import_h
   highest expected value, red with a ✕ above the target). While the forecast learns, the card says so.
 - **Latest interventions** as a timeline (an observed one with a dashed mark) and the explanation of the day when the AI
   explainer is on.
+- **Device check** (small, only while the sensor is there): one line with the number of devices checked and a pill with the
+  worst result (*✓ All fine*, *⚠ 1 warning*, *ⓘ 2 notes*), the devices with a finding first with their sentence, a chip per device
+  that is fine, devices that still learn only as a number (*2 devices still learning*), and for a device with *no check* the
+  reason (for example *Power too uneven (changing devices on this socket)*, with the hint that one device per socket gives a
+  check). Without *Share anonymous data* one quiet line says how to switch it on. The long card with every device stays on
+  **Settings**.
 
 **Week**: the highest quarter hour per day of the last 6 weeks (red with a ✕ above the effective limit; values from the
 history import are hourly means, a lower bound), the typical week as two heat maps (*typical* and *highest values*, only
@@ -683,7 +689,7 @@ cost calculation is on, and the last weekly report as tiles with its text below.
 
 **Settings**: every setting and feature as a full-width tile (mode, strategy, limit, safety margin, prices ...) with the
 effective limit and its reason, forecast and weather correction, the charge plan, the sources (with evcc), the device check
-and the feedback.
+(with the reason for every *no check*) and the feedback.
 
 A graphic without data yet is left out or the card says it is still learning; that is normal on a fresh installation. The
 quarter hours come from the attribute `today_quarters` of the sensor *Last quarter hour*. If images are not shown, reload the

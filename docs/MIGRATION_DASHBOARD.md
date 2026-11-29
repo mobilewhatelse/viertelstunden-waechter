@@ -21,7 +21,7 @@ Grundlage: `plugwhen/docs/DESIGN_DASHBOARD.md`, Abschnitt 8 („Migration Wächt
 
 | Reiter | Pfad | Symbol | Inhalt |
 |---|---|---|---|
-| Heute | `heute` | `mdi:shield-check-outline` | Was jetzt los ist, diese Viertelstunde, die Viertelstunden von heute, die nächsten 24 Stunden, letzte Eingriffe |
+| Heute | `heute` | `mdi:shield-check-outline` | Was jetzt los ist, diese Viertelstunde, die Viertelstunden von heute, die nächsten 24 Stunden, letzte Eingriffe, Geräte-Check (klein) |
 | Woche | `statistik` | `mdi:calendar-week` | höchste Viertelstunde je Tag, Wochenprofil, Monate mit Kosten und Ersparnis, Wochenbericht |
 | Einstellungen | `waechter` | `mdi:tune` | alle Einstellungen und Zusatzfunktionen, Prognose und Wetter, Ladeplan, Quellen, Geräte-Check, Rückmeldung |
 
@@ -31,7 +31,7 @@ Reiter mit den Einstellungen oben.
 
 ## Karten im Einzelnen
 
-### Heute (höchstens fünf Abschnitte)
+### Heute (höchstens sechs Abschnitte)
 
 1. **Was jetzt los ist** (`mdi:shield-check-outline`): eine Aussage als Überschrift aus dem Status („Alles im Rahmen“, „Der
    Wächter greift ein“, „Würde eingreifen – nur beobachtet“, „Messwerte fehlen“ …) mit einer Zeile Steuerung und Stand
@@ -68,7 +68,8 @@ Reiter mit den Einstellungen oben.
    Außentemperatur, gelernte Werte als Kacheln); nicht eingerichtet oder aus: ein Satz. Darunter klein das Prognose-Protokoll.
 3. **Ladeplan fürs Auto** (eigener Plan mit seinen zwei Schaltern) oder **Ladeplan vom Auto-Planer**.
 4. **Quellen** (nur mit evcc oder Anlaufleistung): Quellen im Vergleich, vorsorgliche Sperre.
-5. **Geräte-Check**: Status-Kachel, je Gerät eine Zeile mit Status-Pille (✓ / ⚠ / ⓘ), beim Lernen ein Balken „3 von 15
+5. **Geräte-Check** (auch klein auf Heute, nach „Letzte Eingriffe“: Gesamtzeile, Befunde zuerst, Chips, Zahl der Lernenden;
+   bei „kein Check“ steht der Grund): Status-Kachel, je Gerät eine Zeile mit Status-Pille (✓ / ⚠ / ⓘ), beim Lernen ein Balken „3 von 15
    Ladehüben“, Befunde mit Zeichen; ohne Teilen oder vor der ersten Prüfung der bisherige Satz. Schalter „Anonyme Daten teilen“.
 6. **Rückmeldung**: Text, Senden, Fehlerbericht, Anonyme Daten teilen.
 
@@ -117,6 +118,7 @@ Erklärung des Tages, Rückmeldung.
 | Letzte Eingriffe | `interventions_today` | `chart`, `chart_alt` |
 | Wetterkorrektur | `forecast_now` | `weather_chart`, `weather_chart_alt` |
 | Geräte-Check | `device_check` | `chart`, `chart_alt` |
+| Geräte-Check klein (Reiter Heute) | `device_check` | `today_chart`, `today_chart_alt` |
 | Wochenbericht | `weekly_report` | `chart`, `chart_alt` |
 
 Fehlen Daten, ist `chart` `None`: die Karte (`show_empty: false`) sagt „lernt noch“ oder bleibt weg. Ein Fehler beim

@@ -4,6 +4,28 @@ Format: newest first. German version below each English block is a short summary
 
 ## Unreleased - Dashboard im neuen Designsystem
 
+- **The device check is now on the tab Today, and every "no check" says why (user request).** Until now it was only on
+  *Settings*, which hid a strong feature. Today gets a small card *Device check* right after *Latest interventions*: one line
+  with the number of devices checked and a pill with the worst result (*✓ All fine*, *⚠ 1 warning*, *ⓘ 2 notes*), the devices with
+  a finding first with their sentence, one chip per device that is fine, and devices that still learn only as a number (*2
+  devices still learning*). Without *Share anonymous data* the card is one quiet line that tells you how to switch it on; the
+  card is not shown at all while the sensor is missing. The long card stays on *Settings*. A device with *no check* now shows
+  the reason on both cards: "Power too uneven (changing devices on this socket)" with the hint that one device per socket gives a
+  check; for any other reason the general sentence. New attributes `today_chart` and `today_chart_alt` of the sensor *Device
+  check* (about 1 to 3 KB, not recorded, drawn again only when the numbers change, i.e. about once a day when the check is
+  updated). Nothing new is sent anywhere. **Create the dashboard again** after the update (restart Home Assistant first).
+  *Deutsch:* **Der Geräte-Check steht jetzt auch auf dem Reiter Heute, und jedes „kein Check“ nennt den Grund (Wunsch des
+  Nutzers).** Bisher war er nur unter *Einstellungen* und damit versteckt. Heute bekommt direkt nach *Letzte Eingriffe* eine
+  kleine Karte *Geräte-Check*: eine Zeile mit der Zahl der geprüften Geräte und einer Kapsel mit dem schlechtesten Ergebnis (*✓ Alles
+  gut*, *⚠ 1 Warnung*, *ⓘ 2 Hinweise*), zuerst die Geräte mit Befund samt Satz, ein Chip je Gerät, das in Ordnung ist, und Geräte,
+  die noch lernen, nur als Zahl (*2 Geräte lernen noch*). Ohne *Anonyme Daten teilen* ist die Karte eine ruhige Zeile, die zeigt,
+  wie du es einschaltest; fehlt der Sensor, erscheint sie gar nicht. Die lange Karte bleibt unter *Einstellungen*. Bei einem Gerät
+  mit „kein Check“ steht auf beiden Karten der Grund: „Leistung zu unterschiedlich (wechselnde Geräte an dieser Steckdose)“ mit
+  dem Tipp, dass ein Gerät je Steckdose einen Check gibt; bei jedem anderen Grund der allgemeine Satz. Neue Attribute `today_chart`
+  und `today_chart_alt` am Sensor *Geräte-Check* (etwa 1 bis 3 KB, nicht aufgezeichnet, nur neu gezeichnet, wenn sich die Werte
+  ändern, also etwa einmal am Tag). Es wird nichts Neues gesendet. **Dashboard neu erstellen** nach dem Update (vorher Home
+  Assistant neu starten).
+
 - **All German texts now address you with "du" (user decision).** Set-up and options dialogs, messages, repairs, the dashboard
   and the German guides (ANLEITUNG, HAEUFIGE_FRAGEN, KOMPATIBILITAET) no longer use the formal "Sie"; the advisor already did.
   English texts are unchanged. A test makes sure no formal address comes back.

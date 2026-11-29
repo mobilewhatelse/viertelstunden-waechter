@@ -667,6 +667,12 @@ Dashboard**, er liefert nur das YAML. Alle Dienste der Integration (`create_dash
   typisch, hell = höchster erwarteter Wert, rot mit ✕ über dem Ziel). Solange die Prognose lernt, sagt die Karte das.
 - **Letzte Eingriffe** als Zeitstrahl (ein beobachteter mit gestrichelter Marke) und die Erklärung des Tages, wenn der
   KI-Erklärer an ist.
+- **Geräte-Check** (klein, nur wenn der Sensor da ist): eine Zeile mit der Zahl der geprüften Geräte und einer Kapsel mit dem
+  schlechtesten Ergebnis (*✓ Alles gut*, *⚠ 1 Warnung*, *ⓘ 2 Hinweise*), zuerst die Geräte mit Befund samt Satz, dann ein Chip je
+  Gerät, das in Ordnung ist; Geräte, die noch lernen, nur als Zahl (*2 Geräte lernen noch*); bei einem Gerät ohne Check der Grund
+  (zum Beispiel *Leistung zu unterschiedlich (wechselnde Geräte an dieser Steckdose)*, mit dem Tipp: ein Gerät je Steckdose gibt
+  einen Check). Ohne *Anonyme Daten teilen* steht eine ruhige Zeile da, die zeigt, wie du es einschaltest. Die lange Karte mit
+  allen Geräten bleibt im Reiter **Einstellungen**.
 
 **Woche**: die höchste Viertelstunde je Tag der letzten 6 Wochen (rot mit ✕ über der wirksamen Grenze; Werte aus dem
 Verlaufsimport sind Stundenmittel, also eine Untergrenze), die typische Woche als zwei Wärmebilder (*Typisch* und *Höchste
@@ -675,7 +681,7 @@ die Kostenberechnung an ist, und der letzte Wochenbericht als Kacheln mit seinem
 
 **Einstellungen**: alle Einstellungen und Zusatzfunktionen als Kacheln über die ganze Breite (Betriebsart, Strategie, Grenze,
 Sicherheitsabstand, Preise …) mit der wirksamen Grenze und ihrem Grund, Prognose und Wetterkorrektur, der Ladeplan, die Quellen
-(mit evcc), der Geräte-Check und die Rückmeldung.
+(mit evcc), der Geräte-Check (mit dem Grund für jedes *kein Check*) und die Rückmeldung.
 
 Eine Grafik ohne Daten fehlt, oder die Karte sagt, dass sie noch lernt; bei einer frischen Installation ist das normal. Die
 Viertelstunden kommen aus dem Attribut `today_quarters` des Sensors *Letzte Viertelstunde*. Werden die Bilder nicht angezeigt, das
@@ -925,8 +931,10 @@ dabei nichts, der Check sagt nur etwas.
 | Wärmepumpe | Tagesenergie gegen die Außentemperatur | Feld *Art des Geräts* = Wärmepumpe, eine Außentemperatur (Wetter) |
 | Boiler | Tagesenergie gegen das eigene Mittel | Feld *Art des Geräts* = Boiler/Heizstab |
 
-Am Anfang lernt der Check (die Karte zeigt z. B. „lernt noch, 3 von 10“). Zu sehen ist das Ergebnis am Sensor *Geräte-Check* und
-auf der Karte *Geräte-Check* im Reiter *Einstellungen*. Eine Warnung erscheint einmal unter **Reparaturen** und, wenn *Meldung bei
+Am Anfang lernt der Check (die Karte zeigt z. B. „lernt noch, 3 von 10“). Zu sehen ist das Ergebnis am Sensor *Geräte-Check*,
+kompakt auf dem Reiter *Heute* und ausführlich auf der Karte *Geräte-Check* im Reiter *Einstellungen*. Hat ein Gerät „kein Check“,
+steht der Grund dabei: Schwankt die Leistung der Läufe zu stark (wechselnde Geräte an einer Steckdose, etwa Wasserkocher und
+Toaster), lässt sich kein Normalwert bilden; ein Gerät je Steckdose gibt einen Check. Eine Warnung erscheint einmal unter **Reparaturen** und, wenn *Meldung bei
 Eingriff* an ist, als Meldung.
 
 **Was gesendet wird:** je Gerät Art, Hersteller und Modell (aus der Geräteliste von Home Assistant) und gerundete Messwerte der
