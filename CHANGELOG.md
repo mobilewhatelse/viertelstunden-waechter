@@ -4,6 +4,24 @@ Format: newest first. German version below each English block is a short summary
 
 ## Unreleased - Dashboard im neuen Designsystem
 
+- **Car battery in the device check, with Plugwhen (user request).** Where Plugwhen runs, both device check cards get a line
+  *Car battery* with a chip: *still learning, 1 of 3*, later *✓ 98 % of its start value*. Per charge with a rise of at least 40
+  percentage points the guard takes Plugwhen's energy of the charge (sensor *Sun share charging*, attribute `last`) and the state
+  of charge before and after it (sensor *Energy to charge*, attribute `soc`); the start value is the median of the first charges
+  (from 3 on), the value now the median of the latest ones. Shown is only the trend in percent of the car's own start value, with
+  "estimate, depends on the season", never kWh as a health. No note in the first 12 months, afterwards only below 90 %. The
+  guard finds the Plugwhen cars in the entity registry, only reads, creates no vehicle device and leaves both charge plan switches
+  alone. Everything stays local (also without *Share anonymous data*): nothing of it is sent. Without Plugwhen nothing changes.
+  New attribute `car_battery` of the sensor *Device check* (not recorded).
+  *Deutsch:* **Autoakku im Geräte-Check, mit Plugwhen (Wunsch des Nutzers).** Wo Plugwhen läuft, bekommen beide Karten des
+  Geräte-Checks die Zeile *Autoakku* mit einem Chip: *lernt noch, 1 von 3*, später *✓ 98 % vom Ausgangswert*. Je Ladung mit einem
+  Hub ab 40 Prozentpunkten nimmt der Wächter die Energie der Ladung von Plugwhen (Sensor *Sonnenanteil Laden*, Attribut `last`)
+  und den Ladestand davor und danach (Sensor *Zu ladende Energie*, Attribut `soc`); Ausgangswert ist der Median der ersten Ladungen
+  (ab 3), der Wert jetzt der Median der letzten. Angezeigt wird nur der Trend in Prozent des eigenen Ausgangswerts, mit „Schätzung,
+  jahreszeitabhängig“, nie kWh als Gesundheit. Kein Hinweis in den ersten 12 Monaten, danach nur unter 90 %. Der Wächter findet die
+  Plugwhen-Autos über die Entitäten-Registry, liest nur, legt kein Fahrzeug-Gerät an und lässt beide Ladeplan-Schalter in Ruhe.
+  Alles bleibt lokal (auch ohne *Anonyme Daten teilen*), nichts davon wird gesendet. Ohne Plugwhen ändert sich nichts.
+
 - **The device check is now on the tab Today, and every "no check" says why (user request).** Until now it was only on
   *Settings*, which hid a strong feature. Today gets a small card *Device check* right after *Latest interventions*: one line
   with the number of devices checked and a pill with the worst result (*✓ All fine*, *⚠ 1 warning*, *ⓘ 2 notes*), the devices with
