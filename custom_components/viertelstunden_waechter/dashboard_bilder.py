@@ -71,6 +71,9 @@ T = {
         h_learn_1="{n} Gerät lernt noch", h_learn_n="{n} Geräte lernen noch", h_more="+{n} weitere",
         c_charges="gemessenen Ladungen", c_swings="Ladehüben ab 40 %", c_runs="Läufen ab 10 Minuten",
         c_heat="Heiztagen unter 15 °C", c_days="Tagen mit Verbrauch",
+        k_name="Autoakku", k_ok="{pct} % vom Ausgangswert", k_learn="lernt noch, {n} von {b}",
+        k_note="Schätzung, jahreszeitabhängig.", k_learn_note="Zählt Ladungen ab 40 Prozentpunkten (Werte von Plugwhen).",
+        k_hint_note="Dein Autoakku nimmt seit Längerem deutlich weniger auf als am Anfang.",
         r_peak="höchste ¼ h", r_over="über der Grenze", r_iv="Eingriffe", r_days="Tage",
         r_alt="Wochenbericht {w}: höchste Viertelstunde {p} kW, {o} Tage über der Grenze, {i} Eingriffe",
     ),
@@ -106,6 +109,9 @@ T = {
         h_learn_1="{n} device still learning", h_learn_n="{n} devices still learning", h_more="+{n} more",
         c_charges="measured charges", c_swings="charge swings of 40 %+", c_runs="runs of 10 min+",
         c_heat="heating days below 15 °C", c_days="days with use",
+        k_name="Car battery", k_ok="{pct} % of its start value", k_learn="still learning, {n} of {b}",
+        k_note="Estimate, depends on the season.", k_learn_note="Counts charges of 40 percentage points or more (values from Plugwhen).",
+        k_hint_note="Your car battery has taken clearly less than at the start for a while.",
         r_peak="highest ¼ h", r_over="above the limit", r_iv="interventions", r_days="days",
         r_alt="Weekly report {w}: highest quarter hour {p} kW, {o} days above the limit, {i} interventions",
     ),
@@ -608,11 +614,13 @@ def _what(d: dict, t: dict[str, Any]) -> str | None:
     return None
 
 
-def geraete(devices: Any, lang: str | None) -> tuple[str | None, str | None]:
-    """One row per device: the name and a status pill with its sign; learning: a bar 'have of need'; found: its sentences."""
+def geraete(devices: Any, lang: str | None, cars: Any = None) -> tuple[str | None, str | None]:
+    """One row per device: the name and a status pill with its sign; learning: a bar 'have of need'; found: its sentences.
+    `cars`: the car battery from Plugwhen (autoakku.py) at the end, as on the tab Today."""
     t = _t(lang)
     rows = [d for d in (devices or []) if isinstance(d, dict) and d.get("name")]
-    if not rows:
+    car_items = _car_items(cars, t)
+    if not rows and not car_items:
         return None, None
     body, y, alts = [], 0.0, []
     for d in rows:
@@ -665,6 +673,10 @@ def geraete(devices: Any, lang: str | None) -> tuple[str | None, str | None]:
             alt += f"; {why}"
         y += 8
         alts.append(alt)
+    if car_items:
+        part, y, car_alts = _car_block(car_items, y)
+        body += part
+        alts += car_alts
     alt = t["c_alt"].format(list="; ".join(alts))
     return ui.svg(y + 4, alt, "".join(body)), alt
 
@@ -719,12 +731,53 @@ def _chip_w(label: str) -> float:
     return ui.breite_von(label, ui.MIN_SCHRIFT, True) + 18
 
 
-def geraete_heute(devices: Any, lang: str | None) -> tuple[str | None, str | None]:
+def _car_items(cars: Any, t: dict[str, Any]) -> list[tuple[str, str, str, list[str]]]:
+    """The car battery rows (autoakku.py, from Plugwhen): (name, chip text with its sign, colour, notes). Only a trend against
+    the car's own starting value, never kWh; learning: 'n of 3'."""
+    rows = [c for c in (cars or []) if isinstance(c, dict) and c.get("level") in ("learning", "ok", "hint")]
+    out = []
+    for c in rows:
+        name = t["k_name"] + (f" {c['name']}" if len(rows) > 1 and c.get("name") else "")
+        pct = c.get("pct")
+        if c["level"] == "learning" or not isinstance(pct, (int, float)):
+            n, b = int(_f(c.get("hubs")) or 0), int(_f(c.get("need")) or 3)
+            out.append((name, t["k_learn"].format(n=min(n, b), b=b), ui.AKZENT, [t["k_learn_note"], t["k_note"]]))
+        elif c["level"] == "hint":
+            out.append((name, f"{ui.STATUS_ZEICHEN[ui.INFO]} " + t["k_ok"].format(pct=int(round(pct))), ui.INFO,
+                        [t["k_hint_note"], t["k_note"]]))
+        else:
+            out.append((name, f"{ui.STATUS_ZEICHEN[ui.OK]} " + t["k_ok"].format(pct=int(round(pct))), ui.OK, [t["k_note"]]))
+    return out
+
+
+def _car_block(items: list[tuple[str, str, str, list[str]]], y: float) -> tuple[list[str], float, list[str]]:
+    """One line per car: 'Car battery' on the left, a saturated chip on the right (as the chips of the devices), the notes
+    below. Returns (svg parts, new y, alt parts)."""
+    body, alts = [], []
+    for name, label, farbe, notes in items:
+        lab = ui.fit(label, ui.MIN_SCHRIFT, 230, True)
+        w = _chip_w(lab)
+        body.append(ui.text(4, y + 18.5, ui.fit(name, ui.S_TEXT + 1, R - w - 16, True), weight="700", size=ui.S_TEXT + 1,
+                            fill=ui.TEXT_STARK))
+        body.append(_status_chip(R - w, y, lab, farbe))
+        y += ui.CHIP_H + 4
+        for note in notes:
+            for line in _wrap(note, ui.MIN_SCHRIFT, R - 4, 2):
+                body.append(ui.text(4, y + 12, line))
+                y += 18
+        y += 8
+        alts.append(f"{name}: {label}, " + " ".join(notes))
+    return body, y, alts
+
+
+def geraete_heute(devices: Any, lang: str | None, cars: Any = None) -> tuple[str | None, str | None]:
     """The device check small, for the tab Today: one line (how many devices were checked, a pill with the worst result), the
     devices with a finding first (name and sentence), a chip per device that is fine, a line per device without a check (with
-    the reason); devices that still learn only as a number. The long card stays under Settings."""
+    the reason); devices that still learn only as a number. The long card stays under Settings. `cars`: the car battery
+    from Plugwhen (autoakku.py, local only) as a line with a chip at the end, also without devices (then without the head line)."""
     t = _t(lang)
     rows = [d for d in (devices or []) if isinstance(d, dict) and d.get("name")]
+    car_items = _car_items(cars, t)
     finds, oks, nones, learn = [], [], [], 0
     for d in rows:
         found = [f for f in (d.get("found") or []) if isinstance(f, dict) and f.get("text")]
@@ -736,11 +789,15 @@ def geraete_heute(devices: Any, lang: str | None) -> tuple[str | None, str | Non
             oks.append(d)
         else:
             nones.append(d)
-    if not rows:
+    if not rows and not car_items:
         return None, None
+    if not rows:   # only the car battery (sharing off or no device): no head line about devices
+        body, y, alts = _car_block(car_items, 4.0)
+        alt = t["c_alt"].format(list="; ".join(alts))
+        return ui.svg(y, alt, "".join(body)), alt
     finds.sort(key=lambda e: 0 if any(f.get("level") == "warn" for f in e[1]) else 1)
     warn = sum(1 for _, f in finds if any(x.get("level") == "warn" for x in f))
-    hint = len(finds) - warn
+    hint = len(finds) - warn + sum(1 for c in car_items if c[2] == ui.INFO)
     checked = len(finds) + len(oks)
     pills = []
     if warn:
@@ -815,6 +872,10 @@ def geraete_heute(devices: Any, lang: str | None) -> tuple[str | None, str | Non
             y += 18
         y += 8
         alts.append(f"{d['name']}: {t['c_none']}, {why}")
+    if car_items:
+        part, y, car_alts = _car_block(car_items, y)
+        body += part
+        alts += car_alts
     alt = t["c_alt"].format(list="; ".join(alts))
     return ui.svg(y + 4, alt, "".join(body)), alt
 
