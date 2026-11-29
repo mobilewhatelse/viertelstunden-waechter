@@ -429,6 +429,11 @@
           "none": "Noch keine Prüfung",
           "sharing_off": "Braucht Datenfreigabe",
           "confirm": "Bitte unter Reparaturen bestätigen"
+        },
+        "state_attributes": {
+          "car_battery": {
+            "name": "Autoakku"
+          }
         }
       },
       "advisor": {

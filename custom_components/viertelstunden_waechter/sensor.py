@@ -140,7 +140,7 @@ class AdvisorSensor(ChartMixin, WaechterEntity, SensorEntity):
 class DeviceCheckSensor(ChartMixin, WaechterEntity, SensorEntity):
     """Device check (0.15): ok / hint / warning / learning / no check / sharing off; per device what was found."""
 
-    _unrecorded_attributes = frozenset({"devices", "checked_at", "today_chart", "today_chart_alt"}) | CHART_ATTRS
+    _unrecorded_attributes = frozenset({"devices", "checked_at", "car_battery", "today_chart", "today_chart_alt"}) | CHART_ATTRS
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = ["ok", "hint", "warn", "learning", "none", "sharing_off", "confirm"]
     _attr_icon = "mdi:stethoscope"
@@ -157,10 +157,25 @@ class DeviceCheckSensor(ChartMixin, WaechterEntity, SensorEntity):
         w = self.waechter
         devices = w.check_devices()
         shown = bool(w.check.checked_at) and w.check_state() not in ("sharing_off", "confirm")
-        return {"checked_at": w.check.checked_at, "devices": devices,
-                **self._chart("check", bilder.geraete, devices if shown else [], self._lang),
+        # the car battery from Plugwhen (autoakku.py): local, also without sharing; never part of the check request
+        cars = _cars(w)
+        return {"checked_at": w.check.checked_at, "devices": devices, "car_battery": cars,
+                **self._chart("check", bilder.geraete, devices if shown else [], self._lang, cars),
                 # the small one for the tab Today (drawn again only when the numbers change)
-                **self._chart("check_today", bilder.geraete_heute, devices if shown else [], self._lang, prefix="today_chart")}
+                **self._chart("check_today", bilder.geraete_heute, devices if shown else [], self._lang, cars, prefix="today_chart")}
+
+
+def _cars(w) -> list[dict[str, Any]]:
+    """The car battery rows of the guard, [] without Plugwhen or when reading them fails (the device check stays as it was)."""
+    rows = getattr(w, "car_battery_rows", None)
+    if not callable(rows):
+        return []
+    try:
+        out = rows()
+    except Exception:  # noqa: BLE001 - display only
+        _chart_failed("car_battery")
+        return []
+    return out if isinstance(out, list) else []
 
 
 class StatusSensor(WaechterEntity, SensorEntity):

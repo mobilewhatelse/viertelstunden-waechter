@@ -429,6 +429,11 @@
           "none": "No check yet",
           "sharing_off": "Needs data sharing",
           "confirm": "Please confirm under Repairs"
+        },
+        "state_attributes": {
+          "car_battery": {
+            "name": "Car battery"
+          }
         }
       },
       "advisor": {

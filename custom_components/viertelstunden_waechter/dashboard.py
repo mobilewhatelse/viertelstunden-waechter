@@ -559,13 +559,16 @@ def _check_today_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
     """The small device check for Today: the graphic of the sensor (`today_chart`); without sharing one quiet line with the way
     to switch it on; to be confirmed, not yet checked or nothing to check: one sentence. The sensor away: nothing."""
     s = ids["device_check"]
+    img = "![" + _alt(s, "today_chart") + "](data:image/svg+xml;utf8,{{ c | urlencode }})"
+    # without sharing (or before the consent) the graphic holds only the car battery from Plugwhen (local), if there is one
+    car = "{% if c %}" + img + "\n\n{% endif %}"
     return (
-        "{% set s = '" + s + "' %}{% set st = states(s) %}"
-        "{% if st == 'sharing_off' %}" + x["check_today_off"] + ""
+        "{% set s = '" + s + "' %}{% set st = states(s) %}{% set c = state_attr(s, 'today_chart') %}"
+        "{% if st == 'sharing_off' %}" + car + x["check_today_off"] + ""
         "{% elif st in ['unknown', 'unavailable'] %}"
-        "{% elif st == 'confirm' %}" + x["check_confirm"] + " [" + x["check_repairs"] + "](/config/repairs)"
-        "{% else %}{% set c = state_attr(s, 'today_chart') %}{% if c %}"
-        "![" + _alt(s, "today_chart") + "](data:image/svg+xml;utf8,{{ c | urlencode }})\n\n*" + x["check_today_more"] + "*"
+        "{% elif st == 'confirm' %}" + car + x["check_confirm"] + " [" + x["check_repairs"] + "](/config/repairs)"
+        "{% else %}{% if c %}"
+        + img + "\n\n*" + x["check_today_more"] + "*"
         "{% elif not state_attr(s, 'checked_at') %}" + x["check_wait"] + ""
         "{% else %}" + x["check_today_none"] + "{% endif %}{% endif %}"
     )

@@ -191,5 +191,148 @@ class AllCarsTests(unittest.TestCase):
         self.assertEqual(again.rows(T0, ["abc"]), cars.rows(T0, ["abc"]))
 
 
+# ---------- the device check cards (dashboard_bilder), the sensor and the dashboard ----------
+
+import json  # noqa: E402
+
+import dashboard_bilder as bilder  # noqa: E402
+import ui_bausteine as ui  # noqa: E402
+from dashboard import build_views  # noqa: E402
+from test_dashboard import SVG, _render, _view  # noqa: E402
+from test_du_form import formal_hits  # noqa: E402
+from test_farbschema import _fill, _rect_vor, _textfarbe, kontrast  # noqa: E402
+from test_geraete_heute import IDS, OK1, WARN, HINT  # noqa: E402
+from test_ui_bausteine import check_image  # noqa: E402
+
+CAR_LEARN = {"car": "abc", "name": "Mercedes", "level": "learning", "hubs": 1, "need": 3, "pct": None, "quiet": True}
+CAR_OK = {"car": "abc", "name": "Mercedes", "level": "ok", "hubs": 6, "need": 3, "pct": 98, "quiet": True}
+CAR_HINT = {"car": "abc", "name": "Mercedes", "level": "hint", "hubs": 30, "need": 3, "pct": 87, "quiet": False}
+
+
+class GraphicTests(unittest.TestCase):
+    def test_the_line_car_battery_with_its_chip(self):
+        for car, chip in ((CAR_LEARN, "lernt noch, 1 von 3"), (CAR_OK, "✓ 98 % vom Ausgangswert"),
+                          (CAR_HINT, "ⓘ 87 % vom Ausgangswert")):
+            for devices in ([], [OK1], [OK1, WARN]):
+                for fn in (bilder.geraete_heute, bilder.geraete):
+                    svg, alt = fn(devices, "de", [car])
+                    check_image(self, svg)
+                    self.assertIn(">Autoakku<", svg)
+                    self.assertIn(chip, svg)
+                    self.assertIn("Schätzung, jahreszeitabhängig.", svg)
+                    self.assertIn("Autoakku: " + chip, alt)
+                    self.assertNotIn("kWh", svg + alt)              # never absolute kWh as health
+                    self.assertNotIn("Mercedes", svg)                # one car: just "Autoakku"
+                    self.assertEqual(formal_hits(svg + alt), [])
+        svg, alt = bilder.geraete_heute([], "en", [CAR_LEARN])
+        self.assertIn("still learning, 1 of 3", svg)
+        self.assertIn("Estimate, depends on the season.", svg)
+        self.assertIn(">Car battery<", svg)
+
+    def test_learning_says_what_it_counts(self):
+        svg, _ = bilder.geraete_heute([], "de", [CAR_LEARN])
+        self.assertIn("Zählt Ladungen ab 40 Prozentpunkten", svg)
+        self.assertIn("lernt noch, 3 von 3", bilder.geraete_heute([], "de", [{**CAR_LEARN, "hubs": 7}])[0])
+
+    def test_without_plugwhen_the_cards_stay_as_they_were(self):
+        for devices in ([], [OK1, WARN, HINT]):
+            for fn in (bilder.geraete_heute, bilder.geraete):
+                self.assertEqual(fn(devices, "de", []), fn(devices, "de"))
+                self.assertEqual(fn(devices, "de", None), fn(devices, "de"))
+                self.assertEqual(fn(devices, "de", [{"level": "kaputt"}, "x"]), fn(devices, "de"))
+        self.assertEqual(bilder.geraete_heute([], "de", []), (None, None))
+
+    def test_only_the_car_has_no_head_line_about_devices(self):
+        svg, _ = bilder.geraete_heute([], "de", [CAR_OK])
+        self.assertNotIn("Kein Gerät geprüft", svg)
+        self.assertNotIn("Alles gut", svg)
+
+    def test_a_note_of_the_car_counts_in_the_head_line(self):
+        svg, alt = bilder.geraete_heute([OK1], "de", [CAR_HINT])
+        self.assertIn("ⓘ 1 Hinweis", svg)
+        self.assertNotIn("✓ Alles gut", svg)
+        self.assertIn("deutlich weniger auf als am Anfang", alt)
+        svg, _ = bilder.geraete_heute([OK1], "de", [CAR_OK])
+        self.assertIn("✓ Alles gut", svg)
+        self.assertIn("1 Gerät geprüft", svg)                     # the car is no device of the guard
+
+    def test_several_cars_get_their_names(self):
+        svg, _ = bilder.geraete_heute([], "de", [CAR_OK, {**CAR_LEARN, "car": "z", "name": "Zoe"}])
+        self.assertIn("Autoakku Mercedes", svg)
+        self.assertIn("Autoakku Zoe", svg)
+
+    def test_saturated_chips_read_in_every_scheme(self):
+        for name in ui.FARBSCHEMATA:
+            with ui.im_farbschema(name):
+                p = ui.FARBSCHEMATA[name]
+                if "CHIP_OK" not in p:
+                    continue
+                for car, chip, key in ((CAR_OK, "✓ 98 % vom Ausgangswert", "CHIP_OK"),
+                                       (CAR_HINT, "ⓘ 87 % vom Ausgangswert", "CHIP_INFO"),
+                                       (CAR_LEARN, "lernt noch, 1 von 3", None)):
+                    svg, _ = bilder.geraete_heute([OK1], "de", [car])
+                    rect = _rect_vor(svg, chip)
+                    if key:
+                        self.assertEqual(_fill(rect), p[key], (name, chip))
+                    self.assertGreaterEqual(kontrast(_fill(rect), _textfarbe(svg, chip)), 4.5, (name, chip))
+
+
+class SensorAndDashboardTests(unittest.TestCase):
+    def _sensor(self, state, checked_at, devices, cars):
+        from types import SimpleNamespace
+        from test_sensor_bilder import fake, se, sensor
+        w = fake()
+        w.check_devices = lambda: devices
+        w.check = SimpleNamespace(checked_at=checked_at)
+        w.check_state = lambda: state
+        if cars is not None:
+            w.car_battery_rows = cars if callable(cars) else (lambda: cars)
+        return sensor(se.DeviceCheckSensor, w)
+
+    def test_the_car_is_shown_also_without_sharing(self):
+        s = self._sensor("sharing_off", None, [OK1], [CAR_OK])
+        a = s.extra_state_attributes
+        self.assertEqual(a["car_battery"], [CAR_OK])
+        self.assertIn("vom Ausgangswert", a["today_chart"])
+        self.assertNotIn("Wallbox", a["today_chart"])            # the devices only with sharing, as before
+        self.assertIn("car_battery", s._unrecorded_attributes)
+
+    def test_without_plugwhen_or_when_it_fails_nothing_changes(self):
+        for cars in (None, [], lambda: 1 / 0, lambda: "x"):
+            a = self._sensor("sharing_off", None, [OK1], cars).extra_state_attributes
+            self.assertEqual(a["car_battery"], [])
+            self.assertIsNone(a["today_chart"])
+        a = self._sensor("ok", "2026-11-29T08:05", [OK1], None).extra_state_attributes
+        self.assertIn("Wallbox", a["today_chart"])
+
+    def test_the_today_card_shows_the_car_while_sharing_is_off_or_to_be_confirmed(self):
+        md = [c for s in _view(build_views(IDS, "de"), "heute")["sections"] if IDS["device_check"] in json.dumps(s)
+              for c in s["cards"] if c.get("type") == "markdown"][0]
+        a = {"today_chart": SVG, "today_chart_alt": "Geräte-Check: Autoakku"}
+        out = _render(md["content"], "sharing_off", a)
+        self.assertIn("data:image", out)
+        self.assertIn("nur mit *Anonyme Daten teilen*", out)
+        out = _render(md["content"], "confirm", a)
+        self.assertIn("data:image", out)
+        self.assertIn("/config/repairs", out)
+        self.assertNotIn("data:image", _render(md["content"], "sharing_off", {}))
+        self.assertEqual(_render(md["content"], "unavailable", a).strip(), "")
+
+
+class NothingIsSentTests(unittest.TestCase):
+    def test_the_check_request_knows_nothing_of_the_car(self):
+        import geraete_check as gc
+        body = json.dumps(gc.DeviceCheck().request(T0, {}, "0.16.1")).lower()
+        self.assertNotIn("auto", body)
+        self.assertNotIn("car", body)
+
+    def test_the_module_has_no_network_and_no_home_assistant(self):
+        from pathlib import Path
+        src = (Path(__file__).resolve().parents[1] / "custom_components" / "viertelstunden_waechter" / "autoakku.py").read_text(encoding="utf-8")
+        code = src.split('"""', 2)[2]
+        for word in ("aiohttp", "SERVICE_URL", "requests", "urllib", "import homeassistant", "from homeassistant"):
+            self.assertNotIn(word, code, word)
+
+
 if __name__ == "__main__":
     unittest.main()
