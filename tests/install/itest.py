@@ -13,6 +13,10 @@ BASE = "http://localhost:18123"
 CONTAINER = "vw-test"
 REPORT = []
 TOKEN = None
+# the access token of Home Assistant lives 30 minutes; the test runs longer (real quarter hours), so it is renewed with the refresh
+# token (30.11.2026: every request after 30 minutes got 401)
+REFRESH = None
+TOKEN_AT = 0.0
 
 
 def log(ok, name, detail=""):
@@ -21,7 +25,20 @@ def log(ok, name, detail=""):
     print(line, flush=True)
 
 
-def api(method, path, body=None, form=None, token=True, ok_codes=(200, 201)):
+def refresh_token(force=False):
+    """A new access token from the refresh token when the old one is older than 20 minutes (or `force`)."""
+    global TOKEN, TOKEN_AT
+    if not REFRESH or (not force and time.time() - TOKEN_AT < 20 * 60):
+        return
+    s, d = api("POST", "/auth/token", form={"grant_type": "refresh_token", "refresh_token": REFRESH, "client_id": BASE + "/"},
+               token=False)
+    if s == 200 and isinstance(d, dict) and d.get("access_token"):
+        TOKEN, TOKEN_AT = d["access_token"], time.time()
+
+
+def api(method, path, body=None, form=None, token=True, ok_codes=(200, 201), _retry=True):
+    if token:
+        refresh_token()
     url = BASE + path
     data = None
     headers = {}
@@ -40,6 +57,9 @@ def api(method, path, body=None, form=None, token=True, ok_codes=(200, 201)):
             return r.status, (json.loads(txt) if txt.strip().startswith(("{", "[")) else txt)
     except urllib.error.HTTPError as e:
         txt = e.read().decode()
+        if e.code == 401 and token and REFRESH and _retry:
+            refresh_token(force=True)
+            return api(method, path, body, form, token, ok_codes, _retry=False)
         try:
             return e.code, json.loads(txt)
         except ValueError:
@@ -60,7 +80,7 @@ def wait_ready(timeout=420):
 
 
 def onboard():
-    global TOKEN
+    global TOKEN, REFRESH, TOKEN_AT
     pw = secrets.token_urlsafe(16)
     cid = BASE + "/"
     s, d = api("POST", "/api/onboarding/users", {"client_id": cid, "name": "Test", "username": "testuser", "password": pw, "language": "de"}, token=False)
@@ -69,7 +89,7 @@ def onboard():
     s, d = api("POST", "/auth/token", form={"grant_type": "authorization_code", "code": d["auth_code"], "client_id": cid}, token=False)
     if s != 200:
         return False, f"token {s} {d}"
-    TOKEN = d["access_token"]
+    TOKEN, REFRESH, TOKEN_AT = d["access_token"], d.get("refresh_token"), time.time()
     return True, ""
 
 
@@ -101,6 +121,7 @@ def ws_session():
     """Minimal websocket client (package `websockets`): returns send(msg) -> list of messages up to the result."""
     from websockets.sync.client import connect
 
+    refresh_token()
     ws = connect(BASE.replace("http", "ws") + "/api/websocket", max_size=None)
     ws.recv()
     ws.send(json.dumps({"type": "auth", "access_token": TOKEN}))
