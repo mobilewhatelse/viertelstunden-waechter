@@ -254,6 +254,16 @@ Speicher sofort aus dem Netz nachlädt, wenn der Mindest-Ladestand wieder höher
 und BatteryLife, z. B. der Zustand *Sustain*), nicht der Wächter. Der Wächter setzt nur den Min-SOC und den Ladestrom; die Werte stehen im Fehlerbericht
 (`mindest_ladestand_folgt`).
 
+**Ich will den Mindest-Ladestand dauerhaft höher haben (z. B. 40 statt 30 %). Muss ich ihn einmal selbst umstellen? Ab der Nachladezeit lädt er nicht auf 40 %.**
+Ja, einmal von Hand: Stell den Mindest-Ladestand direkt am Akku (z. B. Victron „ESS Minimum SOC“) auf den neuen Wert, am besten tagsüber.
+Der Wächter legt den Mindest-Ladestand nie selbst neu fest. Bei einer Freigabe merkt er sich den Wert, der **vorher** eingestellt war, und
+stellt genau diesen wieder her. *Nachladen ab* greift nur nach einer echten Freigabe; ohne Eingriff vorher passiert zur Uhrzeit nichts. Ab der
+nächsten Freigabe merkt er sich den neuen Wert und lädt ab der Nachladezeit bis dorthin nach.
+- *Wert beim Nachladen* (z. B. `40`) ist der Wert der *Einstellung beim Nachladen*, meist der Ladestrom in A, **keine** Prozent.
+- *Wert, der die Ladung hält* wirkt nur, wenn darüber eine *Einstellung, die die Ladung hält* gewählt ist; ohne sie macht der Wert nichts.
+- Änderst du den Mindest-Ladestand, während der Wächter nach einer Freigabe gerade zurückregelt, gilt das als deine Entscheidung: Er hört für
+  diese Runde auf und stellt auch den Ladestrom zurück. Danach läuft alles mit dem neuen Wert.
+
 **Welchen Leistungssensor trage ich bei der Wallbox ein?**
 Möglichst einen, der direkt von der Wallbox kommt und die **gesamte** Ladeleistung zeigt, nicht nur eine Phase (L1) und nicht den
 Wert aus der Cloud des Autos. Ein Sensor für nur eine Phase zeigt bei dreiphasigem Laden ein Drittel; ein Wert, der über eine

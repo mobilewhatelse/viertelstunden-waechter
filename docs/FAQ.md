@@ -244,6 +244,16 @@ old minimum SOC (e.g. 30 %), the guard puts the current back to the old value (e
 recharges from the grid at once when the minimum SOC is higher than the state of charge is decided by the **inverter** (with Victron the ESS mode and BatteryLife, e.g.
 the state *Sustain*), not by the guard. The guard only sets the minimum SOC and the charge current; the values are in the bug report (`mindest_ladestand_folgt`).
 
+**I want a higher minimum state of charge for good (e.g. 40 instead of 30 %). Do I have to change it once myself? From the recharge time it does not charge to 40 %.**
+Yes, once by hand: set the minimum SOC at the battery itself (e.g. Victron "ESS minimum SOC") to the new value, best during the day.
+The guard never sets a new minimum SOC on its own. At a release it remembers the value that was set **before** and puts exactly that one
+back. *Recharge from* only acts after a real release; without an intervention before, nothing happens at that time. From the next release on it
+remembers the new value and recharges up to it from the recharge time.
+- *Value while recharging* (e.g. `40`) is the value of the *setting while recharging*, usually the charge current in A, **not** percent.
+- *Value that keeps the charge* only acts when a *setting that keeps the charge* is chosen above it; without one the value does nothing.
+- If you change the minimum SOC while the guard is stepping it back up after a release, that counts as your decision: it stops for this
+  round and also puts the charge current back. After that everything runs with the new value.
+
 **Which power sensor do I enter for the wallbox?**
 If possible one that comes straight from the wallbox and shows the **whole** charging power, not a single phase (L1) and not the
 value from the car's cloud. A sensor of one phase shows a third while charging on three phases; a value that comes through a cloud
