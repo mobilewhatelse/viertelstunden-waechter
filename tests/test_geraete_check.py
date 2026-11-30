@@ -56,6 +56,18 @@ class WallboxTests(unittest.TestCase):
         charge(c, t, 8, 4000)
         self.assertEqual(sessions(c), [])
 
+    def test_full_power_is_the_mean_of_the_last_three_like_the_service(self):
+        """Field 30.11.2026: two weak and three full charges gave 7.36 kW here (mean of up to 10) and 10.61 kW at the
+        service (mean of the last 3). Both now show the mean of the last 3 charges at full current."""
+        c = DeviceCheck()
+        t = T0
+        for w in (2500, 2500, 10600, 10600, 10600):
+            t = charge(c, t, 40, w) + timedelta(hours=2)
+        full = [r[2] for r in sessions(c)]
+        self.assertEqual(len(full), 5)
+        self.assertAlmostEqual(c.measured()["wb"]["full_kw"], round(sum(full[-3:]) / 3, 2))
+        self.assertAlmostEqual(c.measured()["wb"]["full_kw"], 10.6, places=1)
+
     def test_request_days_ago_without_date(self):
         c = DeviceCheck()
         charge(c, T0, 40, 7300)

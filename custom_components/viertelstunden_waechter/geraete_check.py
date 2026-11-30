@@ -39,6 +39,7 @@ RUN_MIN_S = 600                # a run is kept from 10 minutes on
 QUIET_W_SHARE = 0.10           # "on without drawing": below 10 % of its usual run power
 
 KEEP_SESSIONS = 60
+FULL_LAST = 3                  # the full power shown: mean of the last 3 charges at full current (as the service, WB_TREND_LETZTE)
 KEEP_RUNS = 80
 KEEP_SWINGS = 40
 KEEP_DAYS = 400
@@ -497,8 +498,8 @@ class DeviceCheck:
                 if ss:
                     m["last_share_pct"] = round(ss[-1][1] * 100)
                 full = [r[2] for r in ss if r[2]]
-                if full:
-                    m["full_kw"] = round(_mean(full[-10:]) or 0.0, 2)
+                if full:   # the same mean as the check service's "volle_kw" (field 30.11.2026: 7.36 here, 10.61 there)
+                    m["full_kw"] = round(_mean(full[-FULL_LAST:]) or 0.0, 2)
             elif st.get("kind") in BATTERY_KINDS:
                 b = st.get("bat") or {}
                 sw = b.get("base", []) + b.get("swings", [])

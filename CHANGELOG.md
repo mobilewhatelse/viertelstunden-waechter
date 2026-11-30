@@ -4,6 +4,11 @@ Format: newest first. German version below each English block is a short summary
 
 ## Unreleased - Dashboard im neuen Designsystem
 
+- **Device check: one full power of the wallbox (field 30.11.2026).** The local value (*full_kw*) was the mean of up to 10 charges at
+  full current, the check service shows the mean of the last 3 (*volle_kw*): with two weak and three full charges 7.36 kW against
+  10.61 kW. Both now use the last 3 charges. *Deutsch:* **Geräte-Check: eine volle Leistung der Wallbox.** Der Wert vor Ort war das
+  Mittel von bis zu 10 Ladungen bei vollem Strom, der Prüfdienst zeigt das Mittel der letzten 3: bei zwei schwachen und drei vollen
+  Ladungen 7,36 kW gegen 10,61 kW. Jetzt nehmen beide die letzten 3 Ladungen.
 - **Car battery in the device check, with Plugwhen (user request).** Where Plugwhen runs, both device check cards get a line
   *Car battery* with a chip: *still learning, 1 of 3*, later *✓ 98 % of its start value*. Per charge with a rise of at least 40
   percentage points the guard takes Plugwhen's energy of the charge (sensor *Sun share charging*, attribute `last`) and the state
