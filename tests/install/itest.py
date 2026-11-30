@@ -518,7 +518,17 @@ def restart_container():
     ok = wait_ready(300)
     wait_for(lambda: (state(PAUSE) or {}).get("state") not in (None, "unavailable", "unknown")
              and (state(STATUS) or {}).get("state") not in (None, "unavailable", "unknown"), 200)
+    # the helpers of the test house must be back before anything is computed with them (input_boolean.auto_laedt starts off:
+    # `initial: false`), so the test load is set again by the caller
+    wait_for(lambda: all((state(e) or {}).get("state") not in (None, "unavailable", "unknown")
+                         for e in ("input_number.wb_strom", "input_number.hauslast_w", "input_boolean.auto_laedt",
+                                   "input_boolean.pool_pumpe")), 120, 2)
     return ok
+
+
+def high_load():
+    svc("input_boolean", "turn_on", {"entity_id": "input_boolean.auto_laedt"})
+    svc("input_number", "set_value", {"entity_id": "input_number.hauslast_w", "value": 2000})
 
 
 def pause_tests(entry_id, val):
@@ -548,10 +558,16 @@ def pause_tests(entry_id, val):
         "Pause: trotz hoher Last kein Eingriff", f"{val(STATUS)} {val('input_number.wb_strom')} A Pool {val('input_boolean.pool_pumpe')}")
     until = a.get("pause_until")
     log(restart_container(), "Pause: Neustart mitten in der Pause")
+    high_load()   # auto_laedt starts off after a restart: the high load again, the pause must keep the guard out
+    # the select shows the stored pause right after the start (before the first cycle, 20 s): Plugwhen reads these attributes
+    shown = wait_for(lambda: _attrs(PAUSE).get("pause_until") == until, 15, 1)
     a2 = _attrs(PAUSE)
+    log(bool(shown) and val(PAUSE) == "1h" and a2.get("pause_source") == "hand",
+        "Pause: nach dem Neustart zeigt die Auswahl sofort die gespeicherte Pause (gleiches Ende, gleiche Quelle)", str(a2))
     ok = wait_for(lambda: val(STATUS) == "paused", 120, 5)
-    log(bool(ok) and val(PAUSE) == "1h" and a2.get("pause_until") == until and a2.get("pause_source") == "hand",
-        "Pause: nach dem Neustart geht sie weiter (gleiches Ende, gleiche Quelle)", f"{val(STATUS)} {a2}")
+    time.sleep(45)
+    log(bool(ok) and val(STATUS) == "paused" and float(val("input_number.wb_strom") or 0) == 16.0,
+        "Pause: nach dem Neustart geht sie weiter, kein Eingriff trotz hoher Last", f"{val(STATUS)} {val('input_number.wb_strom')} A")
     log(val("select.viertelstunden_wachter_betriebsart") == "active" and val(COUPLED) == "on",
         "Pause: Betriebsart und Kopplungsschalter nach dem Neustart erhalten")
     # the dashboard: the select under the settings; the coupling switch only with Plugwhen (here: not installed)
@@ -565,7 +581,7 @@ def pause_tests(entry_id, val):
     log(bool(ok) and a3.get("pause_until") is None and a3.get("pause_source") == "hand" and a3.get("pause_set_at") != a2.get("pause_set_at"),
         "Pause beendet von Hand: Ende leer, neue Eingabezeit (fuer Plugwhen)", str(a3))
     log("Pause beendet" in _today(), "Pause beendet: im Protokoll")
-    low = wait_for(lambda: float(val("input_number.wb_strom")) < 16.0, 960, 10)
+    low = wait_for(lambda: float(val("input_number.wb_strom") or 16) < 16.0, 960, 10)
     log(bool(low), "Nach der Pause greift der Waechter wieder ein", f"{val('input_number.wb_strom')} A nach {int(time.time() - t_set)} s")
     svc("input_boolean", "turn_off", {"entity_id": "input_boolean.auto_laedt"})
     svc("input_number", "set_value", {"entity_id": "input_number.hauslast_w", "value": 300})
