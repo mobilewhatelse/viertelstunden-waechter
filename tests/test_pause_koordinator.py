@@ -141,6 +141,15 @@ class StoreTests(unittest.TestCase):
         self.assertIn('Pause.from_dict(data.get("pause"))', start)
         self.assertIn('Reach.from_dict(data.get("reach"))', start)
 
+    def test_entities_show_the_stored_pause_right_after_the_start(self):
+        """The platforms are set up before the store is loaded (__init__.py): without a signal at the end of the start the select
+        showed an empty pause for up to one cycle (20 s), and Plugwhen read empty attributes (install test 30.11.2026)."""
+        start = _code("coordinator.py", "async_start")
+        self.assertIn("async_dispatcher_send(self.hass, self.signal)", start)
+        self.assertGreater(start.index("async_dispatcher_send(self.hass, self.signal)"), start.index('Pause.from_dict(data.get("pause"))'))
+        init = _src("__init__.py")
+        self.assertLess(init.index("async_forward_entry_setups"), init.index("await waechter.async_start()"))
+
 
 class CycleTests(unittest.TestCase):
     """What _tick and the charge plan do with a pause (source), and the helpers themselves with a fake guard."""

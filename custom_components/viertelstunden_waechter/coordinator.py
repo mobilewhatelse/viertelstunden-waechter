@@ -322,6 +322,9 @@ class Waechter:
         self.guard.load_day(data.get("precaution_day"))   # precautionary lock (draft): the hours locked today go on counting
         self.guard.resume_quarter(data.get("quarter"))   # a reload or restart within a quarter hour continues it instead of guessing
         self._unsub = async_track_time_interval(self.hass, self._tick, UPDATE_INTERVAL)
+        # the entities were added before the store was loaded: show what is stored now (the pause and its attributes, read by
+        # Plugwhen for the coupling), not only after the first cycle
+        async_dispatcher_send(self.hass, self.signal)
 
     async def async_stop(self) -> None:
         logging.getLogger(__package__).removeHandler(self._diag_lines)
