@@ -120,4 +120,4 @@ CONF_CHART_SCHEME = "chart_scheme"
 CHART_SCHEMES = ["mittel", "dunkel", "hell"]
 CHART_SCHEME_DEFAULT = "mittel"
 
-STATUS_OPTIONS = ["off", "locked", "idle", "no_data", "observing", "would_intervene", "ready", "intervening"]
+STATUS_OPTIONS = ["off", "locked", "paused", "idle", "no_data", "observing", "would_intervene", "ready", "intervening"]

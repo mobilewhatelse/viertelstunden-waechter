@@ -179,7 +179,7 @@ def _cars(w) -> list[dict[str, Any]]:
 
 
 class StatusSensor(WaechterEntity, SensorEntity):
-    _unrecorded_attributes = frozenset({"profile", "hours", "hours_house", "windows", "days", "months", "peaks_by_day", "today", "recent", "configuration", "text", "precaution", "limit_note", "notify_hint"})
+    _unrecorded_attributes = frozenset({"profile", "hours", "hours_house", "windows", "days", "months", "peaks_by_day", "today", "recent", "configuration", "text", "precaution", "limit_note", "notify_hint", "pause_until", "pause_remaining_min", "unreachable"})
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = STATUS_OPTIONS
     _attr_icon = "mdi:shield-half-full"
@@ -194,8 +194,13 @@ class StatusSensor(WaechterEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         w = self.waechter
+        now = dt_util.now()
         return {
             "mode": w.mode,
+            # 0.16.2: a running pause and the devices without a state for a while (only while there is one)
+            **({"pause_until": w.pause.until.isoformat(), "pause_remaining_min": w.pause.remaining_min(now)}
+               if w.pause.active(now) else {}),
+            **({"unreachable": u} if (u := w.reach.names()) else {}),
             "interventions": w.intervention_names(),
             # 0.16.0 (Beta): wallboxes paused by the guard as the last measure (only while there is one), for Plugwhen and the dashboard
             **({"paused_by_guard": pz} if (pz := w.paused_names()) else {}),
@@ -204,7 +209,7 @@ class StatusSensor(WaechterEntity, SensorEntity):
             "room_kw": w.guard.values.get("room_kw"),
             "forecast_reserve_kw": w.guard.values.get("reserve_kw"),
             "target_kw": w.guard.values.get("target_kw"),
-            **w.limit_info(dt_util.now()),   # 0.16.0: limit_kw, effective_limit_kw, limit_note (a sentence when they differ)
+            **w.limit_info(now),   # 0.16.0: limit_kw, effective_limit_kw, limit_note (a sentence when they differ)
             "notify_hint": w.notify_hint(),   # 0.16.0: message switch on, but no notify service entered
             "grid_age_s": w.grid_age,
             "grid_stale": w.grid_stale,

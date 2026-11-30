@@ -191,6 +191,8 @@ TEXTS["de"].update({
     "view_week": "Woche", "view_settings": "Einstellungen", "h_now": "Was jetzt los ist", "h_next24": "Die nächsten 24 Stunden",
     "h_forecast": "Prognose und Wetter", "h_sources": "Quellen",
     "hl_off": "Der Wächter ist aus", "hl_locked": "„Aktiv“ ist gesperrt", "hl_idle": "Nichts zu tun",
+    "hl_paused": "Pause: der Wächter greift nicht ein", "pause": "Pause (der Wächter greift nicht ein)",
+    "pause_until": "Pause bis", "unreachable": "Nicht erreichbar",
     "hl_no_data": "Messwerte fehlen", "hl_observing": "Nur beobachten – alles im Rahmen",
     "hl_would_intervene": "Würde jetzt eingreifen (nur beobachtet)", "hl_ready": "Alles im Rahmen", "hl_intervening": "Der Wächter greift ein",
     "ln_quarters": "Noch keine fertige Viertelstunde heute: die erste ist bald fertig.",
@@ -203,6 +205,8 @@ TEXTS["en"].update({
     "view_week": "Week", "view_settings": "Settings", "h_now": "What is going on", "h_next24": "The next 24 hours",
     "h_forecast": "Forecast and weather", "h_sources": "Sources",
     "hl_off": "The guard is off", "hl_locked": "\"Active\" is locked", "hl_idle": "Nothing to do",
+    "hl_paused": "Paused: the guard does not intervene", "pause": "Pause (the guard does not intervene)",
+    "pause_until": "Paused until", "unreachable": "Not reachable",
     "hl_no_data": "Measurements missing", "hl_observing": "Observing only – all within the limit",
     "hl_would_intervene": "Would intervene now (observed only)", "hl_ready": "All within the limit", "hl_intervening": "The guard intervenes",
     "ln_quarters": "No finished quarter hour today yet: the first one will be finished soon.",
@@ -538,11 +542,11 @@ def _visible(cards: list[dict[str, Any]], entity: str) -> list[dict[str, Any]]:
 
 def _now_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
     """What is going on now, as one headline from the status, and one small line: the mode, the effective limit (0.16.0) and a
-    wallbox paused by the guard (0.16.0). Without the status sensor (right after a restart): the loading line."""
+    wallbox paused by the guard (0.16.0), the end of a pause and devices not reachable (0.16.2). Without the status sensor (right after a restart): the loading line."""
     s = ids["status"]
     # as JSON, which is also a Jinja literal: an apostrophe or a quote in a text cannot break the template
     heads = json.dumps({k: x["hl_" + k] for k in (
-        "off", "locked", "idle", "no_data", "observing", "would_intervene", "ready", "intervening")}, ensure_ascii=False)
+        "off", "locked", "paused", "idle", "no_data", "observing", "would_intervene", "ready", "intervening")}, ensure_ascii=False)
     return (
         "{% set s = '" + s + "' %}{% set st = states(s) %}{% set hl = " + heads + " %}"
         "{% if st in hl %}## {{ hl[st] }}"
@@ -551,6 +555,9 @@ def _now_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
         "{% set g = state_attr(s, 'effective_limit_kw') %}{% if g is not none %} · " + x["eff_limit"]
         + " {{ '%.1f' | format(g | float(0)) }} kW{% endif %}"
         "{% set pz = state_attr(s, 'paused_by_guard') or [] %}{% if pz %}\n\n⏸️ **" + x["paused"] + ":** {{ pz | join(', ') }}{% endif %}"
+        # 0.16.2: the end of a pause and the devices without a state for a while (only while there is one)
+        "{% set pu = state_attr(s, 'pause_until') %}{% if pu %}\n\n⏸️ **" + x["pause_until"] + "** {{ pu[11:16] }}{% endif %}"
+        "{% set nr = state_attr(s, 'unreachable') or [] %}{% if nr %}\n\n⚠️ **" + x["unreachable"] + ":** {{ nr | join(', ') }}{% endif %}"
         "{% else %}" + x["loading"] + "{% endif %}"
     )
 
@@ -676,7 +683,8 @@ def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, 
     settings_cards = [
         {"type": "heading", "heading": x["settings"], "icon": "mdi:tune"},
         # one full-width tile per setting: on a phone the names in an entities row were cut off (field 17.11.2026)
-        *[_setting(ids[k], x[n]) for k, n in (("mode", "mode"), ("strategy", "strategy"), ("limit", "limit"), ("margin", "margin"))],
+        *[_setting(ids[k], x[n]) for k, n in (("mode", "mode"), ("pause", "pause"), ("strategy", "strategy"), ("limit", "limit"),
+                                                   ("margin", "margin"))],
         {"type": "heading", "heading": x["features"], "heading_style": "subtitle"},
         *[_setting(ids[k], x[n]) for k, n in (("paid_peak", "paid_peak"), ("notify_intervention", "notify"))],
         {"type": "markdown", "content": _limit_markdown(ids, x)},   # 0.16.0: the effective limit and why, the notify hint
@@ -721,7 +729,7 @@ def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, 
 
 
 ENTITY_KEYS: dict[str, str] = {
-    "mode": "select", "strategy": "select",
+    "mode": "select", "strategy": "select", "pause": "select",   # pause for some hours (0.16.2)
     "limit": "number", "margin": "number", "price_low": "number", "price_high": "number", "price_threshold": "number",
     "paid_peak": "switch", "notify_intervention": "switch", "prewarn": "switch", "forecast_smooth": "switch", "predictive": "switch", "battery_reserve": "switch", "ai_explainer": "switch", "ai_explanation": "sensor", "weekly_report_enabled": "switch", "weekly_report": "sensor", "costs_enabled": "switch", "forecast_enabled": "switch", "weather_enabled": "switch",
     "status": "sensor", "forecast": "sensor", "allowed": "sensor", "quarter_energy": "sensor", "last_quarter": "sensor",

@@ -1,4 +1,4 @@
-"""Selects: operating mode (off / observe / active), strategy, and the day the advisor shows."""
+"""Selects: operating mode (off / observe / active), strategy, a pause for some hours, and the day the advisor shows."""
 
 from __future__ import annotations
 
@@ -11,11 +11,12 @@ from . import WaechterEntry
 from .const import CONF_STARTUP_MODE, MODE_OBSERVE, MODES, STARTUP_RESTORE
 from .engine import STRATEGY_COMFORT, STRATEGY_ORDER
 from .entity import WaechterEntity
+from .pause import OPTIONS as PAUSE_OPTIONS
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: WaechterEntry, add: AddEntitiesCallback) -> None:
     w = entry.runtime_data
-    add([ModeSelect(w), StrategySelect(w), AdvisorDaySelect(w)])
+    add([ModeSelect(w), StrategySelect(w), PauseSelect(w), AdvisorDaySelect(w)])
 
 
 NO_DAY = "–"
@@ -83,6 +84,25 @@ class ModeSelect(WaechterEntity, SelectEntity, RestoreEntity):
 
     async def async_select_option(self, option: str) -> None:
         await self.waechter.async_set_mode(option)
+        self.async_write_ha_state()
+
+
+class PauseSelect(WaechterEntity, SelectEntity):
+    """*Pause* (0.16.2): the guard gives everything back and does not intervene for some hours, then works as before by itself.
+    Not restored by the entity: the end of the pause is kept in the guard's store."""
+
+    _attr_options = list(PAUSE_OPTIONS)
+    _attr_icon = "mdi:pause-circle-outline"
+
+    def __init__(self, w) -> None:
+        super().__init__(w, "pause")
+
+    @property
+    def current_option(self) -> str:
+        return self.waechter.pause.option
+
+    async def async_select_option(self, option: str) -> None:
+        await self.waechter.async_set_pause(option)
         self.async_write_ha_state()
 
 

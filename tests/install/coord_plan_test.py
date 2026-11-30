@@ -17,6 +17,7 @@ sys.path.append(str(Path(__file__).resolve().parents[2]))
 
 from custom_components.viertelstunden_waechter import coordinator as co  # noqa: E402
 from custom_components.viertelstunden_waechter.messages import Messages  # noqa: E402
+from custom_components.viertelstunden_waechter.pause import Pause  # noqa: E402
 
 T0 = datetime(2026, 11, 15, 1, 12, 9)
 CYCLE = timedelta(seconds=20)
@@ -26,6 +27,7 @@ def make(lang: str = "de"):
     w = object.__new__(co.Waechter)
     w.t = Messages(lang)
     w.plan_execute, w.plan_enabled, w.plan = True, True, {"status": "planned"}
+    w.pause = Pause()   # 0.16.2: no pause running
     w._plan_paused, w._plan_cmd_at, w._plan_retry_at = False, None, None
     w.lines, w.calls, w.fail, w.want = [], [], None, False
     w._vehicle = lambda: {"stop_entity": "switch.wallbox", "stop_value": "off",

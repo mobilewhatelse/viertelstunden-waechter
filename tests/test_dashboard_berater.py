@@ -41,7 +41,8 @@ class EntityTests(unittest.TestCase):
     def test_old_entities_stay_and_three_new_ones(self):
         for k, d in BEFORE.items():
             self.assertEqual(ENTITY_KEYS[k], d, k)
-        self.assertEqual({k: d for k, d in ENTITY_KEYS.items() if k not in BEFORE},
+        later = {"pause": "select"}   # 0.16.2: pause for some hours (tests/test_pause_koordinator.py)
+        self.assertEqual({k: d for k, d in ENTITY_KEYS.items() if k not in BEFORE and k not in later},
                          {"advisor": "sensor", "advisor_limit": "number", "advisor_day": "select"})
 
     def test_paths_stay(self):

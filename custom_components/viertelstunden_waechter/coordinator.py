@@ -33,6 +33,8 @@ from . import autoakku as ak
 from . import berater
 from . import geraete_check as gc
 from . import protokoll as pr
+from .erreichbar import Reach
+from .pause import Pause
 from .evcc import (SOURCES_DIFFER_AFTER_S, EvccClient, GridDiffer, choose_grid, parse_grid_kw, parse_loadpoint, target_ceiling,
                    virtual_current)
 from .explain import build_instructions, extract_text, plain_summary
@@ -239,6 +241,9 @@ class Waechter:
         self._proto_saved: datetime | None = None
         self._proto_failed = False
         self._model_store: Store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.model")
+        # pause for some hours (0.16.2) and devices without a state (0.16.2): both kept in the store, so a restart goes on
+        self.pause = Pause()
+        self.reach = Reach()
         self._store: Store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         self._unsub = None
         self._lock = asyncio.Lock()
@@ -262,6 +267,8 @@ class Waechter:
         self._ratchet = data.get("ratchet", {}) if isinstance(data.get("ratchet"), dict) else {}  # continues after a restart
         self._evcc_orig = data.get("evcc_orig", {})
         self._plan_paused = bool(data.get("plan_paused"))  # resumed by the first cycle (the plan switch is off)
+        self.pause = Pause.from_dict(data.get("pause"))   # a restart in the middle of a pause goes on with the rest of it
+        self.reach = Reach.from_dict(data.get("reach"))
         if self.month_peak.get("month") and self.month_peak["month"] not in self.months:
             kw = float(self.month_peak.get("kw") or 0.0)  # taken over from version 0.2
             self.months[self.month_peak["month"]] = {"kw": kw, "ug": kw}
@@ -346,6 +353,40 @@ class Waechter:
         self.check_observe_only()
         if self._unsub is not None:
             await self._tick()
+
+    async def async_set_pause(self, option: str) -> None:
+        """Pause for some hours (0.16.2): 'off' ends a running pause, any other option starts one (the mode itself stays)."""
+        now = dt_util.now()
+        if option == "off":
+            if self.pause.cancel():
+                await self._announce(self.t("pause_cancel"))
+        else:
+            self.pause.start(now, option)
+            if self.pause.until is not None:
+                await self._announce(self.t("pause_start", until=f"{self.pause.until:%H:%M}"))
+        self._store.async_delay_save(self._data, 1)
+        if self._unsub is not None:
+            await self._tick()
+
+    async def _announce(self, text: str) -> None:
+        """A line in the log and, with *Message on intervention* on, the same text as a message."""
+        if self.notify_intervention:
+            await self._run([Action("", "notify", None, text, False)], True)   # logs the text and sends it
+        else:
+            self._log(Action("", "log", None, text, False), False)
+
+    async def _pause_step(self, now: datetime) -> bool:
+        """True while a pause runs; its end is announced once."""
+        if self.pause.expire(now):
+            await self._announce(self.t("pause_end"))
+        return self.pause.active(now)
+
+    async def _reach_step(self, now: datetime, readings: dict[str, Reading]) -> None:
+        """Devices without a state for longer than 30 minutes: announced once, and once more when they are back."""
+        devices = {dev_id: (self.raw_devices[dev_id].get(D_NAME, dev_id), r.available)
+                   for dev_id, r in readings.items() if dev_id in self.raw_devices}
+        for kind, name, since in self.reach.step(now, devices):
+            await self._announce(self.t(kind, name=name, since=since))
 
     def observe_only_names(self) -> list[str]:
         """Devices (not cars) that are set to 'observe only': the guard never acts on them, also in the mode 'active'."""
@@ -774,11 +815,14 @@ class Waechter:
             now = dt_util.now()
             await self._poll_evcc()
             readings = self._readings()
+            if self.mode != MODE_OFF:
+                await self._reach_step(now, readings)
             locked = self._is_on(self.cfg.get(CONF_LOCK), False)
-            execute = self.mode == MODE_ACTIVE and not locked
+            paused = await self._pause_step(now)   # a pause works like the mode off, the mode itself stays
+            execute = self.mode == MODE_ACTIVE and not locked and not paused
             if execute != self.executing:
                 if self.executing:  # leaving active mode: give back what was really changed
-                    await self._run(self.guard.release_all(now, readings, self.t("r_mode")), True)
+                    await self._run(self.guard.release_all(now, readings, self.t("r_pause" if paused else "r_mode")), True)
                 self.guard.forget()  # interventions seen in observe mode never happened
                 self.executing = execute
             self._wb_accumulate(now, readings)
@@ -788,7 +832,7 @@ class Waechter:
             grid = self._grid_reading(now)
             self.guard.real_effect = execute
             reserve, info = 0.0, None
-            if self.predictive and self.forecast_enabled and self.mode != MODE_OFF:
+            if self.predictive and self.forecast_enabled and self.mode != MODE_OFF and not paused:
                 reserve, info = reserve_kw(self._view_now(), now, self.effective_limit(now) - self.margin_kw,
                                            temp=self._temp_at(now), curve=self.curve if self.weather_enabled else None)
             acts = self.guard.step(
@@ -798,14 +842,14 @@ class Waechter:
                 readings,
                 self.effective_limit(now),
                 self.margin_kw,
-                self.mode != MODE_OFF and needed,
+                self.mode != MODE_OFF and needed and not paused,
                 reserve,
                 self.t("why_forecast", high=info["high"], typ=info["typical"]) if info else "",
             )
             await self._run(acts, execute)
             if execute:
                 await self._push_intervention(acts, now)
-            await self._prewarning(now, needed)
+            await self._prewarning(now, needed and not paused)
             await self._weekly_due(now)
             self._usage_step(now)
             if self.guard.finished_quarter_kw is not None and self.guard.finished_estimated:
@@ -820,7 +864,7 @@ class Waechter:
             await self._battery_step(now, execute)
             await self._battery_reserve_step(now, execute)
             await self._explain_due(now)
-            self.status = self._status(locked, needed)
+            self.status = self._status(locked, needed, paused)
             self._store.async_delay_save(self._data, 10)
         async_dispatcher_send(self.hass, self.signal)
 
@@ -881,11 +925,13 @@ class Waechter:
         typical = f.get("typical") if f.get("t") == q else None
         return smoothed_forecast(raw, typical, (self.guard._now - q).total_seconds())
 
-    def _status(self, locked: bool, needed: bool) -> str:
+    def _status(self, locked: bool, needed: bool, paused: bool = False) -> str:
         if self.mode == MODE_OFF:
             return "off"
         if self.guard.state == "no_data":
             return "no_data"
+        if paused:
+            return "paused"
         if self.mode == MODE_ACTIVE and locked:
             return "locked"
         if not needed:
@@ -2128,7 +2174,7 @@ class Waechter:
         lets the car charge normally."""
         v = self._vehicle()
         active = (v is not None and self.plan_execute and self.plan_enabled and self.plan.get("status") == "planned"
-                  and self._vehicle_connected(v))
+                  and self._vehicle_connected(v) and not self.pause.active(now))   # a pause pauses nothing
         want = charging_allowed(self.plan, now) if active else None
         paused_wanted = want is False
         if v is None or paused_wanted == self._plan_paused:
@@ -2411,6 +2457,8 @@ class Waechter:
             "ai_calls": self._ai_calls,
             "usage": self._usage,
             "reserve": self._reserve,
+            "pause": self.pause.to_dict(),
+            "reach": self.reach.to_dict(),
             "last_quarter_kw": self.last_quarter_kw,
             "executing": self.executing,
             "interventions": self.guard.interventions if self.executing else {},

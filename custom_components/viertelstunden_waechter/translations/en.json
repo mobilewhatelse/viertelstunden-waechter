@@ -299,6 +299,17 @@
           "order": "Strict priority order"
         }
       },
+      "pause": {
+        "name": "Pause",
+        "state": {
+          "off": "None",
+          "1h": "1 hour",
+          "2h": "2 hours",
+          "4h": "4 hours",
+          "8h": "8 hours",
+          "24h": "24 hours"
+        }
+      },
       "advisor_day": {
         "name": "Choose a day (advisor)"
       }
@@ -329,6 +340,7 @@
         "state": {
           "off": "Off",
           "locked": "Blocked",
+          "paused": "Paused",
           "idle": "Not needed",
           "no_data": "Readings missing",
           "observing": "Observing",
@@ -348,6 +360,15 @@
           },
           "notify_hint": {
             "name": "Note on messages"
+          },
+          "pause_until": {
+            "name": "Paused until"
+          },
+          "pause_remaining_min": {
+            "name": "Pause remaining (min)"
+          },
+          "unreachable": {
+            "name": "Not reachable"
           }
         }
       },
