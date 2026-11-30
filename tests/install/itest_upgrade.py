@@ -61,7 +61,10 @@ def last_releases(n: int = 3) -> list[str]:
     import json
     tags = subprocess.run(["git", "-C", str(REPO), "tag", "--sort=-v:refname", "--list", "v*"], capture_output=True, text=True).stdout.split()
     current = "v" + json.loads((REPO / COMP / "manifest.json").read_text(encoding="utf-8"))["version"]
-    return [t for t in tags if t != current][:n]
+    # the tag of the manifest version counts too while the working copy is not that release (the version is raised only at the
+    # release, so before it the last release has the same number; 30.11.2026: the update from 0.16.0 was left out)
+    changed = subprocess.run(["git", "-C", str(REPO), "diff", "--quiet", current, "--", COMP], capture_output=True).returncode != 0
+    return [t for t in tags if t != current or changed][:n]
 
 
 def upgrade_from(OLD: str) -> None:

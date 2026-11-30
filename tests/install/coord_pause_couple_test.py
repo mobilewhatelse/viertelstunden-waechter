@@ -372,6 +372,59 @@ class CycleTests(unittest.TestCase):
         self.assertEqual(w._evcc_orig, {})
         self.assertEqual(w.paused_names(), [])
 
+    def test_cycle_in_a_pause_like_mode_off_and_back_afterwards(self):
+        """Concept case 3: execute false, everything back with the reason pause, no prewarning, no predictive reserve, the mode
+        stays, status paused; after the end as before."""
+        w = make_cycle(self, evcc=False)
+        w.predictive = w.forecast_enabled = True
+        warned, reserved = [], []
+
+        async def prewarning(now, needed):
+            warned.append(needed)
+
+        w._prewarning = prewarning
+        w._view_now = lambda: None
+        w._temp_at = lambda now: None
+        old = co.reserve_kw
+
+        def reserve(*a, **k):
+            reserved.append(a[1])
+            return 0.0, None
+
+        co.reserve_kw = reserve
+        self.addCleanup(setattr, co, "reserve_kw", old)
+        self.ticks(w, 3)
+        self.assertTrue(warned[-1] and reserved, "before the pause: prewarning asked and the reserve computed")
+        run(w.async_set_pause("2h"))
+        warned.clear(), reserved.clear()
+        self.ticks(w, 10)
+        self.assertEqual((w.status, w.mode, w.executing), ("paused", "active", False))
+        self.assertEqual(set(warned), {False}, "no prewarning in a pause")
+        self.assertEqual(reserved, [], "no predictive reserve in a pause")
+        self.clock[0] = T0 + timedelta(hours=2, minutes=1)
+        warned.clear()
+        self.ticks(w, 3)
+        self.assertNotEqual(w.status, "paused")
+        self.assertTrue(w.executing and warned[-1] and reserved, "afterwards as before")
+
+    def test_everything_given_back_with_the_reason_pause(self):
+        w = make_cycle(self)
+        self.ticks(w, 30)
+        self.assertTrue(w.guard.interventions)
+        run(w.async_set_pause("1h"))
+        self.ticks(w, 1)
+        self.assertIn("Alles freigegeben: Pause", w.lines)
+
+    def test_messages_only_with_the_switch_the_log_always(self):
+        """Concept case 5: start, end and end by hand are pushed only with *Message on intervention*; the log always."""
+        w = make(self, plugwhen=False, notify=False)
+        run(w.async_set_pause("1h"))
+        run(w._pause_step(T0 + timedelta(hours=1, seconds=1)))
+        run(w.async_set_pause("2h"))
+        run(w.async_set_pause("off"))
+        self.assertEqual(w.sent, [])
+        self.assertEqual([ln.split(":")[0] for ln in w.lines], ["Pause bis 21", "Pause vorbei", "Pause bis 22", "Pause beendet"])
+
     def test_without_evcc_the_pause_never_touches_evcc(self):
         w = make_cycle(self, evcc=False)
         self.ticks(w, 10)
