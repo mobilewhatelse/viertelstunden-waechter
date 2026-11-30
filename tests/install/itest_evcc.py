@@ -129,6 +129,24 @@ def main():
     it.wait_for(lambda: evcc_lp(1)["maxCurrent"] == 16, 240, 5)
     log(evcc_lp(1)["maxCurrent"] == 16, "restart during an intervention: the original ceiling is given back", f"before {before} A, after {evcc_lp(1)['maxCurrent']} A")
 
+    # ---- pause for some hours (0.16.2, concept cases 10 and 11): evcc's ceiling back, nothing sent during it, afterwards as before ----
+    pause, status = "select.viertelstunden_wachter_pause", "sensor.viertelstunden_wachter_status"
+    low = it.wait_for(lambda: evcc_lp(1)["maxCurrent"] < 16, 960, 5)
+    log(bool(low), "pause: before it the guard lowers evcc's ceiling", f"{evcc_lp(1)['maxCurrent']} A")
+    it.svc("select", "select_option", {"entity_id": pause, "option": "1h"})
+    back = it.wait_for(lambda: evcc_lp(1)["maxCurrent"] == 16 and val(status) == "paused", 120, 5)
+    log(bool(back), "pause: the original ceiling of evcc is given back, status paused", f"{evcc_lp(1)['maxCurrent']} A, {val(status)}")
+    log(evcc_lp(1).get("mode") == lp0.get("mode") and val("select.viertelstunden_wachter_betriebsart") == "active",
+        "pause: the evcc mode and the mode of the guard stay", f"{evcc_lp(1).get('mode')} / {val('select.viertelstunden_wachter_betriebsart')}")
+    evcc_post("/api/loadpoints/1/maxcurrent/13")   # someone changes evcc during the pause: the guard leaves it alone
+    time.sleep(100)
+    log(evcc_lp(1)["maxCurrent"] == 13 and val(status) == "paused", "pause: nothing is sent to evcc during it (high load, 100 s)",
+        f"{evcc_lp(1)['maxCurrent']} A, {val(status)}")
+    evcc_post("/api/loadpoints/1/maxcurrent/16")
+    it.svc("select", "select_option", {"entity_id": pause, "option": "off"})
+    low = it.wait_for(lambda: evcc_lp(1)["maxCurrent"] < 16, 960, 5)
+    log(bool(low) and val(status) != "paused", "after the pause the guard lowers evcc's ceiling again", f"{evcc_lp(1)['maxCurrent']} A, {val(status)}")
+
     # ---- the grid import from evcc: own sensor wins, evcc fills gaps, never an average ----
     def options(values):
         s, d = it.api("POST", "/api/config/config_entries/options/flow", {"handler": entry_id})

@@ -111,6 +111,19 @@ def upgrade_from(OLD: str) -> None:
     subs = call({"type": "config_entries/subentries/list", "entry_id": eid})[0]["result"]
     log(len(subs) == 1 and "Wallbox" in subs[0]["title"], "the wallbox is still there", str([s["title"] for s in subs]))
 
+    # pause (0.16.2) and its coupling with Plugwhen (0.16.3): new after the update, off, the switch on, a pause works
+    pause = it.state("select.viertelstunden_wachter_pause") or {}
+    log(pause.get("state") == "off" and {"pause_until", "pause_set_at", "pause_source"} <= set(pause.get("attributes") or {}),
+        "after the update: the select 'Pause' is there, off, with its attributes", str(pause)[:160])
+    log((it.state("switch.viertelstunden_wachter_pause_mit_plugwhen_koppeln") or {}).get("state") == "on",
+        "after the update: 'Link pause with Plugwhen' is there and on")
+    it.svc("select", "select_option", {"entity_id": "select.viertelstunden_wachter_pause", "option": "1h"})
+    ok = it.wait_for(lambda: (it.state("sensor.viertelstunden_wachter_status") or {}).get("state") == "paused", 60, 5)
+    log(bool(ok) and (it.state("select.viertelstunden_wachter_betriebsart") or {}).get("state") == "active",
+        "after the update: a pause works and the mode stays", str((it.state("sensor.viertelstunden_wachter_status") or {}).get("state")))
+    it.svc("select", "select_option", {"entity_id": "select.viertelstunden_wachter_pause", "option": "off"})
+    it.wait_for(lambda: (it.state("sensor.viertelstunden_wachter_status") or {}).get("state") != "paused", 60, 5)
+
     def issues():
         return [i["issue_id"] for i in call({"type": "repairs/list_issues"})[0]["result"]["issues"] if i["domain"] == "viertelstunden_waechter"]
 

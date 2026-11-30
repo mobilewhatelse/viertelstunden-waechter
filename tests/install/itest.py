@@ -488,12 +488,135 @@ def main():
     log(bool(gone), "Danach: Wallbox greift wieder ein, Hinweis weg", str((wb_sub() or {}).get("title")))
     ws.close()
 
+    pause_tests(entry_id, val)
+    reach_tests(entry_id, val)
+
     # ---------- Log ----------
     logs = subprocess.run(["docker", "logs", CONTAINER], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace").stdout
     errs = [l for l in logs.splitlines() if ("viertelstunden" in l.lower() and ("ERROR" in l or "Traceback" in l or "Exception" in l))]
     log(not errs, "Keine Fehler der Integration im Protokoll", f"{len(errs)} Zeilen" if errs else "")
     for e in errs[:8]:
         print("   ", e[:240])
+
+
+PAUSE = "select.viertelstunden_wachter_pause"
+COUPLED = "switch.viertelstunden_wachter_pause_mit_plugwhen_koppeln"
+STATUS = "sensor.viertelstunden_wachter_status"
+
+
+def _attrs(eid):
+    return (state(eid) or {}).get("attributes", {})
+
+
+def _today():
+    return "\n".join(_attrs(STATUS).get("today") or [])
+
+
+def restart_container():
+    subprocess.run(["docker", "restart", CONTAINER], check=False, capture_output=True)
+    time.sleep(10)
+    ok = wait_ready(300)
+    wait_for(lambda: (state(PAUSE) or {}).get("state") not in (None, "unavailable", "unknown")
+             and (state(STATUS) or {}).get("state") not in (None, "unavailable", "unknown"), 200)
+    return ok
+
+
+def pause_tests(entry_id, val):
+    """Pause for some hours (0.16.2) and its coupling with Plugwhen (0.16.3), without Plugwhen (concept cases 1, 3, 6, 15)."""
+    a = _attrs(PAUSE)
+    log(val(PAUSE) == "off" and {"pause_until", "pause_set_at", "pause_source"} <= set(a) and a.get("pause_until") is None,
+        "Pause: Auswahl da, 'off', Attribute pause_until/pause_set_at/pause_source (Schnittstelle zu Plugwhen)", str(a))
+    log(val(COUPLED) == "on", "Pause mit Plugwhen koppeln: Schalter da, Standard an (ohne Plugwhen wirkungslos)", str(val(COUPLED)))
+    # a load the guard acts on, then a pause: everything back, the mode stays
+    svc("input_boolean", "turn_on", {"entity_id": "input_boolean.auto_laedt"})
+    svc("input_number", "set_value", {"entity_id": "input_number.hauslast_w", "value": 2000})
+    low = wait_for(lambda: float(val("input_number.wb_strom")) < 16.0, 960, 10)
+    log(bool(low), "Pause: vorher greift der Waechter ein (Wallbox gesenkt)", f"{val('input_number.wb_strom')} A")
+    t_set = time.time()
+    svc("select", "select_option", {"entity_id": PAUSE, "option": "1h"})
+    ok = wait_for(lambda: val(STATUS) == "paused" and float(val("input_number.wb_strom")) == 16.0, 120, 5)
+    a, st = _attrs(PAUSE), _attrs(STATUS)
+    log(bool(ok), "Pause 1 h: Status 'paused', Wallbox zurueck auf 16 A", f"{val(STATUS)} {val('input_number.wb_strom')} A")
+    log(val(PAUSE) == "1h" and a.get("pause_source") == "hand" and a.get("pause_set_at") and a.get("pause_until"),
+        "Pause: Auswahl '1h', Quelle 'hand', Eingabezeit und Ende gesetzt", str(a))
+    log(st.get("pause_until") == a.get("pause_until") and isinstance(st.get("pause_remaining_min"), (int, float))
+        and "pause_linked" not in st, "Status: pause_until und Restzeit, ohne Plugwhen kein pause_linked", str({k: st.get(k) for k in ("pause_until", "pause_remaining_min", "pause_linked")}))
+    log(val("select.viertelstunden_wachter_betriebsart") == "active", "Pause: Betriebsart bleibt 'Aktiv'")
+    log("Pause bis" in _today() and "Alles freigegeben: Pause" in _today(), "Pause: Start und Rueckgabe im Protokoll", _today()[-200:])
+    time.sleep(90)   # several cycles with the high load: the guard stays out
+    log(val(STATUS) == "paused" and float(val("input_number.wb_strom")) == 16.0 and val("input_boolean.pool_pumpe") == "on",
+        "Pause: trotz hoher Last kein Eingriff", f"{val(STATUS)} {val('input_number.wb_strom')} A Pool {val('input_boolean.pool_pumpe')}")
+    until = a.get("pause_until")
+    log(restart_container(), "Pause: Neustart mitten in der Pause")
+    a2 = _attrs(PAUSE)
+    ok = wait_for(lambda: val(STATUS) == "paused", 120, 5)
+    log(bool(ok) and val(PAUSE) == "1h" and a2.get("pause_until") == until and a2.get("pause_source") == "hand",
+        "Pause: nach dem Neustart geht sie weiter (gleiches Ende, gleiche Quelle)", f"{val(STATUS)} {a2}")
+    log(val("select.viertelstunden_wachter_betriebsart") == "active" and val(COUPLED) == "on",
+        "Pause: Betriebsart und Kopplungsschalter nach dem Neustart erhalten")
+    # the dashboard: the select under the settings; the coupling switch only with Plugwhen (here: not installed)
+    s, d = svc("viertelstunden_waechter", "create_dashboard", {}, resp=True)
+    dash = str((d.get("service_response") or {}) if isinstance(d, dict) else {})
+    log(s == 200 and PAUSE in dash and COUPLED not in dash, "Dashboard: Auswahl Pause da, Kopplungsschalter ohne Plugwhen nicht", f"HTTP {s}")
+    # end by hand: the guard works as before
+    svc("select", "select_option", {"entity_id": PAUSE, "option": "off"})
+    ok = wait_for(lambda: val(STATUS) != "paused", 60, 5)
+    a3 = _attrs(PAUSE)
+    log(bool(ok) and a3.get("pause_until") is None and a3.get("pause_source") == "hand" and a3.get("pause_set_at") != a2.get("pause_set_at"),
+        "Pause beendet von Hand: Ende leer, neue Eingabezeit (fuer Plugwhen)", str(a3))
+    log("Pause beendet" in _today(), "Pause beendet: im Protokoll")
+    low = wait_for(lambda: float(val("input_number.wb_strom")) < 16.0, 960, 10)
+    log(bool(low), "Nach der Pause greift der Waechter wieder ein", f"{val('input_number.wb_strom')} A nach {int(time.time() - t_set)} s")
+    svc("input_boolean", "turn_off", {"entity_id": "input_boolean.auto_laedt"})
+    svc("input_number", "set_value", {"entity_id": "input_number.hauslast_w", "value": 300})
+
+
+def reach_tests(entry_id, val):
+    """E7 'device not reachable' (0.16.2, concept case 12): a switch device without a state; 30 minutes are skipped by setting the
+    stored start of the gap back while Home Assistant is stopped (the guard keeps it in its store), then it is announced once, and
+    once more when it is back."""
+    import os
+    import tempfile
+
+    svc("input_boolean", "turn_on", {"entity_id": "input_boolean.heizstab_erreichbar"})
+    res, err = flow_finish("/api/config/config_entries/subentries/flow", {"handler": [entry_id, "switch"]},
+                           {"name": "Heizstab", "priority": 3, "switch_entity": "switch.heizstab", "power_w": 2000, "max_off_min": 0,
+                            "pause_min": 0})
+    log(res is not None, "E7: Geraet 'Heizstab' (Schalter mit Verfuegbarkeit) hinzugefuegt", err)
+    time.sleep(30)
+    svc("input_boolean", "turn_off", {"entity_id": "input_boolean.heizstab_erreichbar"})
+    ok = wait_for(lambda: (state("switch.heizstab") or {}).get("state") == "unavailable", 30, 2)
+    log(bool(ok), "E7: Heizstab ist 'unavailable'", str((state("switch.heizstab") or {}).get("state")))
+    time.sleep(60)
+    log("nicht erreichbar" not in _today() and not _attrs(STATUS).get("unreachable"), "E7: kurzer Ausfall meldet nichts")
+    subprocess.run(["docker", "stop", "-t", "120", CONTAINER], check=False, capture_output=True)
+    src = f"{CONTAINER}:/config/.storage/viertelstunden_waechter.{entry_id}"
+    tmp = os.path.join(tempfile.mkdtemp(), "store.json")
+    subprocess.run(["docker", "cp", src, tmp], check=False, capture_output=True)
+    moved = 0
+    try:
+        with open(tmp, encoding="utf-8") as f:
+            data = json.load(f)
+        from datetime import datetime, timedelta
+        for g in ((data.get("data") or {}).get("reach") or {}).get("gone", {}).values():
+            g["since"] = (datetime.fromisoformat(g["since"]) - timedelta(minutes=31)).isoformat()
+            moved += 1
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        subprocess.run(["docker", "cp", tmp, src], check=False, capture_output=True)
+    except (OSError, ValueError) as err:
+        log(False, "E7: Speicher gelesen", str(err))
+    log(moved == 1, "E7: Beginn des Ausfalls im Speicher 31 min zurueckgesetzt (Zeit verschoben)", f"{moved} Eintraege")
+    subprocess.run(["docker", "start", CONTAINER], check=False, capture_output=True)
+    wait_ready(300)
+    ok = wait_for(lambda: _attrs(STATUS).get("unreachable") == ["Heizstab"], 180, 5)
+    log(bool(ok), "E7: nach 30 min 'nicht erreichbar' (Status-Attribut unreachable)", str(_attrs(STATUS).get("unreachable")))
+    log(_today().count("Heizstab ist nicht erreichbar seit") == 1, "E7: genau eine Meldung im Protokoll", _today()[-200:])
+    time.sleep(45)
+    log(_today().count("Heizstab ist nicht erreichbar seit") == 1, "E7: keine zweite Meldung")
+    svc("input_boolean", "turn_on", {"entity_id": "input_boolean.heizstab_erreichbar"})
+    ok = wait_for(lambda: "Heizstab ist wieder erreichbar" in _today(), 120, 5)
+    log(bool(ok) and not _attrs(STATUS).get("unreachable"), "E7: wieder da, eine Meldung, Attribut leer", _today()[-160:])
 
 
 if __name__ == "__main__":  # importing this file (itest_evcc.py uses its helpers) must not run the whole test

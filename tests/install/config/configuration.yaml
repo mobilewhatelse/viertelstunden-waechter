@@ -60,6 +60,11 @@ input_boolean:
   pool_pumpe:
     name: Poolpumpe
     initial: true
+  # E7 'device not reachable' (0.16.2): a switch whose availability the test sets (no initial: kept over a restart)
+  heizstab:
+    name: Heizstab an
+  heizstab_erreichbar:
+    name: Heizstab erreichbar
 
 input_datetime:
   abfahrt:
@@ -117,3 +122,16 @@ template:
           windows: >
             {% set s = now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=2) %}
             {{ [{'start': s.isoformat(), 'end': (s + timedelta(hours=1)).isoformat(), 'energy_kwh': 8.0, 'peak_kw': 11.0}] }}
+  - switch:
+      - name: Heizstab
+        unique_id: heizstab
+        state: "{{ is_state('input_boolean.heizstab', 'on') }}"
+        availability: "{{ is_state('input_boolean.heizstab_erreichbar', 'on') }}"
+        turn_on:
+          action: input_boolean.turn_on
+          target:
+            entity_id: input_boolean.heizstab
+        turn_off:
+          action: input_boolean.turn_off
+          target:
+            entity_id: input_boolean.heizstab
