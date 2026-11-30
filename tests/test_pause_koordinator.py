@@ -19,13 +19,13 @@ import messages
 from dashboard import build_views
 from engine import Action
 from erreichbar import DELAY, Reach
-from pause import OPTIONS, Pause
+from pause import OPTIONS, Pause, follow
 from test_dashboard import IDS, _cards, _render, _view
 from test_sensor_bilder import NOW, se, sensor
 
 PKG = Path(__file__).resolve().parents[1] / "custom_components" / "viertelstunden_waechter"
 FILES = ("strings.json", "translations/de.json", "translations/en.json")
-KEYS = ("pause_start", "pause_end", "pause_cancel", "r_pause", "lost", "back")
+KEYS = ("pause_start", "pause_end", "pause_cancel", "r_pause", "lost", "back", "pause_follow", "pause_follow_end")
 TZ = timezone(timedelta(hours=1))
 T0 = datetime(2027, 1, 4, 20, 0, tzinfo=TZ)
 
@@ -159,11 +159,22 @@ class CycleTests(unittest.TestCase):
     def test_the_charge_plan_pauses_nothing_during_a_pause(self):
         self.assertIn("not self.pause.active(now)", _code("coordinator.py", "_execute_plan"))
 
-    def _fake(self, notify=True):
-        ns = {"Action": Action, "D_NAME": "name", "dt_util": SimpleNamespace(now=lambda: T0)}
+    def _fake(self, notify=True, partner=None, coupled=True):
+        ns = {"Action": Action, "D_NAME": "name", "dt_util": SimpleNamespace(now=lambda: T0, as_local=lambda d: d), "follow": follow}
         w = SimpleNamespace(t=messages.Messages("de"), notify_intervention=notify, pause=Pause(), reach=Reach(),
                             raw_devices={"wb": {"name": "Wallbox"}, "wp": {"name": "Wärmepumpe"}},
-                            lines=[], sent=[], ticks=0, saved=0, _unsub=object(), _data=dict)
+                            lines=[], sent=[], ticks=0, saved=0, _unsub=object(), _data=dict, pause_coupled=coupled,
+                            states={}, service_calls=[])
+        w._partner_id = "select.plugwhen_pause" if partner else None
+        if partner:
+            w.states["select.plugwhen_pause"] = partner
+
+        async def call(*a, **k):
+            w.service_calls.append(a)
+
+        w.hass = SimpleNamespace(states=SimpleNamespace(get=lambda eid: w.states.get(eid)),
+                                 services=SimpleNamespace(async_call=call))
+        w._pause_partner = lambda now: w._partner_id
 
         async def run(acts, execute):
             for a in acts:
@@ -180,7 +191,7 @@ class CycleTests(unittest.TestCase):
         w._run, w._tick = run, tick
         w._log = lambda a, shadow: w.lines.append(a.text)
         w._store = SimpleNamespace(async_delay_save=delay_save)
-        for name in ("_announce", "_pause_step", "_reach_step", "async_set_pause"):
+        for name in ("_announce", "_pause_step", "_reach_step", "async_set_pause", "_couple_step", "pause_linked"):
             fn = _fn("coordinator.py", name, ns)
             setattr(w, name, (lambda f: lambda *a: f(w, *a))(fn))
         return w
@@ -224,6 +235,109 @@ class CycleTests(unittest.TestCase):
         self.assertEqual(len(w.sent), 2)
 
 
+def _partner(until=None, set_at=None, source="hand", option="off"):
+    return SimpleNamespace(state=option, attributes={"pause_until": until and until.isoformat(),
+                                                     "pause_set_at": set_at and set_at.isoformat(), "pause_source": source})
+
+
+class CouplingTests(CycleTests):
+    """The coupling with Plugwhen (0.16.3): read only, the last input wins, a message only on the side of the input."""
+
+    def test_follows_a_later_input_of_plugwhen_without_a_message(self):
+        w = self._fake(partner=_partner(T0 + timedelta(hours=2), T0, option="2h"))
+        w._couple_step(T0 + timedelta(seconds=10))
+        self.assertTrue(w.pause.active(T0 + timedelta(hours=1)))
+        self.assertEqual((w.pause.until, w.pause.set_at, w.pause.source, w.pause.option),
+                         (T0 + timedelta(hours=2), T0, "partner", "2h"))
+        self.assertEqual(w.sent, [], "no push on the following side")
+        self.assertEqual(w.lines, ["Pause aus Plugwhen übernommen: bis 22:00. Der Wächter gibt alles zurück und greift nicht ein."])
+        self.assertEqual(w.saved, 1)
+        w._couple_step(T0 + timedelta(seconds=20))   # the same input again: nothing (no echo)
+        self.assertEqual(len(w.lines), 1)
+        self.assertEqual(w.service_calls, [], "never a service at the partner")
+
+    def test_end_by_itself_only_in_the_log_when_followed(self):
+        w = self._fake(partner=_partner(T0 + timedelta(hours=1), T0, option="1h"))
+        w._couple_step(T0)
+        self.assertFalse(asyncio.run(w._pause_step(T0 + timedelta(hours=1))))
+        self.assertEqual(w.sent, [])
+        self.assertEqual(w.lines[-1], "Pause vorbei: Der Wächter arbeitet wieder wie vorher.")
+
+    def test_partner_ends_the_pause(self):
+        w = self._fake()
+        asyncio.run(w.async_set_pause("4h"))
+        w.states["select.plugwhen_pause"] = _partner(None, T0 + timedelta(minutes=30))
+        w._partner_id = "select.plugwhen_pause"
+        w._couple_step(T0 + timedelta(minutes=31))
+        self.assertFalse(w.pause.active(T0 + timedelta(minutes=31)))
+        self.assertEqual((w.pause.set_at, w.pause.source), (T0 + timedelta(minutes=30), "partner"))
+        self.assertEqual(len(w.sent), 1, "only the own start was pushed")
+        self.assertEqual(w.lines[-1], "Pause in Plugwhen beendet: Der Wächter arbeitet wieder wie vorher.")
+
+    def test_another_length_in_plugwhen_is_taken_over(self):
+        w = self._fake()
+        asyncio.run(w.async_set_pause("8h"))
+        w.states["select.plugwhen_pause"] = _partner(T0 + timedelta(hours=1, minutes=5), T0 + timedelta(minutes=5), option="1h")
+        w._partner_id = "select.plugwhen_pause"
+        w._couple_step(T0 + timedelta(minutes=6))
+        self.assertEqual((w.pause.until, w.pause.option), (T0 + timedelta(hours=1, minutes=5), "1h"))
+
+    def test_an_earlier_input_of_plugwhen_changes_nothing(self):
+        w = self._fake()
+        asyncio.run(w.async_set_pause("2h"))
+        w.states["select.plugwhen_pause"] = _partner(T0 + timedelta(hours=8), T0 - timedelta(hours=1), option="8h")
+        w._partner_id = "select.plugwhen_pause"
+        w._couple_step(T0)
+        self.assertEqual((w.pause.until, w.pause.source), (T0 + timedelta(hours=2), "hand"))
+
+    def test_switch_off_or_no_partner_nothing(self):
+        w = self._fake(partner=_partner(T0 + timedelta(hours=2), T0), coupled=False)
+        w._couple_step(T0)
+        self.assertFalse(w.pause.active(T0))
+        self.assertFalse(w.pause_linked())
+        w = self._fake()
+        w._couple_step(T0)
+        self.assertEqual((w.pause.until, w.pause.set_at, w.lines), (None, None, []))
+        self.assertFalse(w.pause_linked())
+        w = self._fake(partner=_partner(T0 + timedelta(hours=2), T0))
+        self.assertTrue(w.pause_linked())
+
+    def test_partner_without_state_or_with_broken_attributes(self):
+        w = self._fake(partner=_partner(T0 + timedelta(hours=2), T0))
+        w.states.clear()
+        w._couple_step(T0)
+        w.states["select.plugwhen_pause"] = SimpleNamespace(state="unavailable", attributes={"pause_set_at": "kaputt"})
+        w._couple_step(T0)
+        self.assertEqual((w.pause.until, w.lines), (None, []))
+
+    def test_own_input_is_hand_and_pushed(self):
+        w = self._fake(partner=_partner(None, T0 - timedelta(hours=3)))
+        asyncio.run(w.async_set_pause("1h"))
+        self.assertEqual(w.pause.source, "hand")
+        self.assertEqual(len(w.sent), 1)
+        w._couple_step(T0)   # the partner is older: it stays
+        self.assertTrue(w.pause.active(T0))
+
+    def test_restart_keeps_the_followed_state(self):
+        w = self._fake(partner=_partner(T0 + timedelta(hours=2), T0))
+        w._couple_step(T0)
+        again = Pause.from_dict(w.pause.to_dict())
+        self.assertEqual((again.until, again.set_at, again.source), (T0 + timedelta(hours=2), T0, "partner"))
+
+    def test_wired_into_the_cycle_the_store_and_the_stop(self):
+        tick = _code("coordinator.py", "_tick")
+        self.assertLess(tick.index("self._couple_step(now)"), tick.index("await self._pause_step(now)"))
+        self.assertIn("self._partner_forget()", _code("coordinator.py", "async_stop"))
+        self.assertIn("self._partner_unsub()", _code("coordinator.py", "_partner_forget"))
+        finder = _code("coordinator.py", "_pause_partner")
+        self.assertIn("find_partner(", finder)
+        self.assertIn("async_track_state_change_event(", finder)
+        self.assertIn("async_entries_for_config_entry", finder)
+        for name in ("_couple_step", "_pause_partner", "_partner_changed"):
+            self.assertNotIn("services.async_call", _code("coordinator.py", name), "the partner is only read")
+            self.assertNotIn("_call(", _code("coordinator.py", name))
+
+
 class SelectTests(unittest.TestCase):
     def test_select_entity(self):
         cls = _node("select.py", "PauseSelect")
@@ -236,6 +350,20 @@ class SelectTests(unittest.TestCase):
         self.assertIn("await self.waechter.async_set_pause(option)", code)
         self.assertIn("PauseSelect(w)", _code("select.py", "async_setup_entry"))
         self.assertIn("from .pause import OPTIONS as PAUSE_OPTIONS", _src("select.py"))
+
+    def test_attributes_are_the_interface(self):
+        cls = _node("select.py", "PauseSelect")
+        prop = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "extra_state_attributes")
+        prop.decorator_list = []
+        prop.returns = None
+        ns = {}
+        exec(compile(ast.Module(body=[prop], type_ignores=[]), "select.py", "exec"), ns)  # noqa: S102
+        p = Pause()
+        self.assertEqual(ns["extra_state_attributes"](SimpleNamespace(waechter=SimpleNamespace(pause=p))),
+                         {"pause_until": None, "pause_set_at": None, "pause_source": None})
+        p.start(T0, "2h")
+        self.assertEqual(ns["extra_state_attributes"](SimpleNamespace(waechter=SimpleNamespace(pause=p))),
+                         {"pause_until": (T0 + timedelta(hours=2)).isoformat(), "pause_set_at": T0.isoformat(), "pause_source": "hand"})
 
 
 def _status_guard(pause: Pause, reach: Reach):

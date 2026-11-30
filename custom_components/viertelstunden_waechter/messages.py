@@ -114,6 +114,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "pause_start": "Pause bis {until}: Der Wächter gibt alles zurück und greift nicht ein. Danach arbeitet er von selbst wieder wie vorher.",
         "pause_end": "Pause vorbei: Der Wächter arbeitet wieder wie vorher.",
         "pause_cancel": "Pause beendet: Der Wächter arbeitet wieder wie vorher.",
+        # coupled with the pause of Plugwhen (0.16.3): only in the log, the message comes from the side of the input
+        "pause_follow": "Pause aus Plugwhen übernommen: bis {until}. Der Wächter gibt alles zurück und greift nicht ein.",
+        "pause_follow_end": "Pause in Plugwhen beendet: Der Wächter arbeitet wieder wie vorher.",
         "lost": "{name} ist nicht erreichbar seit {since:%H:%M}.",
         "back": "{name} ist wieder erreichbar (war weg seit {since:%H:%M}).",
         "plan_go": "Ladeplan: Laden freigegeben",
@@ -224,6 +227,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "pause_start": "Paused until {until}: the guard gives everything back and does not intervene. Afterwards it works as before by itself.",
         "pause_end": "Pause over: the guard works as before again.",
         "pause_cancel": "Pause ended: the guard works as before again.",
+        "pause_follow": "Pause taken over from Plugwhen: until {until}. The guard gives everything back and does not intervene.",
+        "pause_follow_end": "Pause ended in Plugwhen: the guard works as before again.",
         "lost": "{name} not reachable since {since:%H:%M}.",
         "back": "{name} reachable again (gone since {since:%H:%M}).",
         "plan_go": "Charge plan: charging allowed",

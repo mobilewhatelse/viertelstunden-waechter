@@ -9,9 +9,9 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
@@ -34,7 +34,7 @@ from . import berater
 from . import geraete_check as gc
 from . import protokoll as pr
 from .erreichbar import Reach
-from .pause import Pause
+from .pause import Pause, find_partner, follow
 from .evcc import (SOURCES_DIFFER_AFTER_S, EvccClient, GridDiffer, choose_grid, parse_grid_kw, parse_loadpoint, target_ceiling,
                    virtual_current)
 from .explain import build_instructions, extract_text, plain_summary
@@ -244,6 +244,11 @@ class Waechter:
         # pause for some hours (0.16.2) and devices without a state (0.16.2): both kept in the store, so a restart goes on
         self.pause = Pause()
         self.reach = Reach()
+        # coupled with the pause of Plugwhen (0.16.3, only when both are installed): read only, never a service at Plugwhen
+        self.pause_coupled = True   # switch, default on; without Plugwhen it does nothing
+        self._partner_id: str | None = None
+        self._partner_scanned: datetime | None = None
+        self._partner_unsub = None
         self._store: Store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         self._unsub = None
         self._lock = asyncio.Lock()
@@ -323,6 +328,7 @@ class Waechter:
         if self._unsub:
             self._unsub()
             self._unsub = None
+        self._partner_forget()   # the listener on the pause of Plugwhen
         async with self._lock:
             self.plan_execute = False
             await self._execute_plan(dt_util.now())  # resume a charging the plan had paused
@@ -358,7 +364,7 @@ class Waechter:
         """Pause for some hours (0.16.2): 'off' ends a running pause, any other option starts one (the mode itself stays)."""
         now = dt_util.now()
         if option == "off":
-            if self.pause.cancel():
+            if self.pause.cancel(now):
                 await self._announce(self.t("pause_cancel"))
         else:
             self.pause.start(now, option)
@@ -376,10 +382,73 @@ class Waechter:
             self._log(Action("", "log", None, text, False), False)
 
     async def _pause_step(self, now: datetime) -> bool:
-        """True while a pause runs; its end is announced once."""
+        """True while a pause runs; its end is announced once (pushed only on the side where it was entered, else only logged)."""
         if self.pause.expire(now):
-            await self._announce(self.t("pause_end"))
+            if self.pause.source == "partner":
+                self._log(Action("", "log", None, self.t("pause_end"), False), False)
+            else:
+                await self._announce(self.t("pause_end"))
         return self.pause.active(now)
+
+    def _pause_partner(self, now: datetime) -> str | None:
+        """The pause select of Plugwhen (0.16.3): a select of a Plugwhen config entry whose unique_id ends with `_pause` (no fixed
+        entity id), looked up again every 10 minutes; None without Plugwhen. A listener on its state follows it at once."""
+        if self._partner_scanned is not None and now - self._partner_scanned < timedelta(minutes=10):
+            return self._partner_id
+        self._partner_scanned = now
+        found = None
+        try:
+            from homeassistant.helpers import entity_registry as er
+
+            entries = self.hass.config_entries.async_entries(ak.PLATFORM)
+            if entries:
+                reg = er.async_get(self.hass)
+                found = find_partner((e.entity_id, e.domain, e.unique_id, bool(e.disabled_by))
+                                     for c in entries for e in er.async_entries_for_config_entry(reg, c.entry_id))
+        except Exception:  # noqa: BLE001 - only the coupling: the guard goes on without it
+            _LOGGER.debug("Pause of Plugwhen not found", exc_info=True)
+        if found != self._partner_id:
+            self._partner_forget()
+            if found:
+                self._partner_unsub = async_track_state_change_event(self.hass, [found], self._partner_changed)
+            self._partner_id = found
+        return found
+
+    def _partner_forget(self) -> None:
+        """Remove the listener on the pause of Plugwhen (another one found, or the guard is unloaded)."""
+        if self._partner_unsub:
+            self._partner_unsub()
+        self._partner_unsub, self._partner_id = None, None
+
+    @callback
+    def _partner_changed(self, _event: Any) -> None:
+        """The pause select of Plugwhen changed: a cycle reads it (and follows a later input); a running cycle reads it anyway."""
+        if self._unsub is not None and self.pause_coupled:
+            self.hass.async_create_task(self.async_refresh())
+
+    def pause_linked(self) -> bool:
+        """Coupled with a Plugwhen that is there (dashboard: 'at the same time in Plugwhen')."""
+        return bool(self.pause_coupled and self._partner_id)
+
+    def _couple_step(self, now: datetime) -> None:
+        """Follow a later input of the pause in Plugwhen (pause.follow): only read, never written; only a line in the log."""
+        pid = self._pause_partner(now)
+        if not pid or not self.pause_coupled:
+            return
+        st = self.hass.states.get(pid)
+        if st is None:
+            return
+        a = st.attributes or {}
+        res = follow(self.pause, (a.get("pause_until"), a.get("pause_set_at"), a.get("pause_source")))
+        if res is None:
+            return
+        self.pause.take(*res)
+        if res[0] is None:
+            text = self.t("pause_follow_end")
+        else:
+            text = self.t("pause_follow", until=f"{dt_util.as_local(res[0]) if res[0].tzinfo else res[0]:%H:%M}")
+        self._log(Action("", "log", None, text, False), False)
+        self._store.async_delay_save(self._data, 1)
 
     async def _reach_step(self, now: datetime, readings: dict[str, Reading]) -> None:
         """Devices without a state for longer than 30 minutes: announced once, and once more when they are back."""
@@ -818,6 +887,7 @@ class Waechter:
             if self.mode != MODE_OFF:
                 await self._reach_step(now, readings)
             locked = self._is_on(self.cfg.get(CONF_LOCK), False)
+            self._couple_step(now)   # the pause of Plugwhen (0.16.3): follow a later input there (read only)
             paused = await self._pause_step(now)   # a pause works like the mode off, the mode itself stays
             execute = self.mode == MODE_ACTIVE and not locked and not paused
             if execute != self.executing:

@@ -101,6 +101,13 @@ class PauseSelect(WaechterEntity, SelectEntity):
     def current_option(self) -> str:
         return self.waechter.pause.option
 
+    @property
+    def extra_state_attributes(self) -> dict:
+        """The interface of the coupling with Plugwhen (0.16.3): end, time of the original input and source (hand or partner)."""
+        p = self.waechter.pause
+        return {"pause_until": p.until.isoformat() if p.until else None,
+                "pause_set_at": p.set_at.isoformat() if p.set_at else None, "pause_source": p.source}
+
     async def async_select_option(self, option: str) -> None:
         await self.waechter.async_set_pause(option)
         self.async_write_ha_state()
