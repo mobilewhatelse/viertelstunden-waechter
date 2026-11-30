@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 import sim  # noqa: F401  (puts the integration folder on sys.path)
 from erreichbar import DELAY, Reach
-from pause import OPTIONS, Pause, until_for
+from pause import OPTIONS, Pause, find_partner, follow, until_for
 
 TZ = timezone(timedelta(hours=1))
 T0 = datetime(2027, 1, 4, 20, 0, tzinfo=TZ)
@@ -36,9 +36,9 @@ class PauseTests(unittest.TestCase):
     def test_end_by_hand(self):
         p = Pause()
         p.start(T0, "4h")
-        self.assertTrue(p.cancel())
+        self.assertTrue(p.cancel(T0))
         self.assertFalse(p.active(T0))
-        self.assertFalse(p.cancel())   # nothing to end
+        self.assertFalse(p.cancel(T0))   # nothing to end
 
     def test_restart_goes_on(self):
         p = Pause()
@@ -63,6 +63,153 @@ class PauseTests(unittest.TestCase):
         self.assertEqual(p.option, "off")
         p.start(T0, "8h")
         self.assertEqual(p.option, "8h")
+
+
+    def test_input_time_and_source(self):
+        p = Pause()
+        self.assertEqual((p.set_at, p.source), (None, None))
+        p.start(T0, "2h")
+        self.assertEqual((p.set_at, p.source), (T0, "hand"))
+        later = T0 + timedelta(minutes=10)
+        p.cancel(later)
+        self.assertEqual((p.until, p.set_at, p.source), (None, later, "hand"))
+
+    def test_expiry_is_no_input(self):
+        p = Pause()
+        p.start(T0, "1h")
+        p.expire(T0 + timedelta(hours=2))
+        self.assertEqual((p.until, p.set_at, p.source), (None, T0, "hand"))
+
+    def test_store_keeps_input_time_and_source(self):
+        p = Pause()
+        p.start(T0, "4h")
+        q = Pause.from_dict(p.to_dict())
+        self.assertEqual((q.until, q.set_at, q.source, q.option), (p.until, T0, "hand", "4h"))
+        self.assertEqual(p.to_dict()["set_at"], T0.isoformat())
+        self.assertEqual(p.to_dict()["source"], "hand")
+
+    def test_old_store_without_the_new_fields(self):
+        q = Pause.from_dict({"until": (T0 + timedelta(hours=2)).isoformat(), "option": "2h"})
+        self.assertTrue(q.active(T0))
+        self.assertEqual((q.set_at, q.source), (None, None))
+        for bad in ({"set_at": "x", "source": 5}, {"set_at": 3, "source": "other"}, {"until": None, "set_at": None}):
+            r = Pause.from_dict(bad)
+            self.assertEqual((r.set_at, r.source), (None, None), bad)
+
+    def test_take_over(self):
+        p = Pause()
+        p.take(T0 + timedelta(hours=2), T0, "partner")
+        self.assertTrue(p.active(T0 + timedelta(minutes=30)))
+        self.assertEqual((p.set_at, p.source, p.option), (T0, "partner", "2h"))
+        p.take(None, T0 + timedelta(minutes=5), "partner")
+        self.assertEqual((p.until, p.option, p.source), (None, "off", "partner"))
+        p.take(T0 + timedelta(hours=3, minutes=7), T0, "partner")   # no exact option: the nearest one is shown
+        self.assertEqual(p.option, "4h")
+
+
+H = "hand"
+P = "partner"
+
+
+def _iso(dt):
+    return dt.isoformat() if dt else None
+
+
+class FollowTests(unittest.TestCase):
+    """The rule of the coupling (concept section 3), the same cases as on the Plugwhen side."""
+
+    def test_partner_set_later_is_followed(self):
+        own = (None, None, None)
+        partner = (_iso(T0 + timedelta(hours=2)), _iso(T0), H)
+        self.assertEqual(follow(own, partner), (T0 + timedelta(hours=2), T0, P))
+
+    def test_partner_set_later_than_an_own_input(self):
+        own = (None, T0 - timedelta(hours=1), H)   # ended here an hour before
+        self.assertEqual(follow(own, (_iso(T0 + timedelta(hours=1)), _iso(T0), H)), (T0 + timedelta(hours=1), T0, P))
+
+    def test_partner_set_earlier_nothing(self):
+        own = (T0 + timedelta(hours=2), T0, H)
+        self.assertIsNone(follow(own, (_iso(T0 + timedelta(hours=8)), _iso(T0 - timedelta(minutes=1)), H)))
+
+    def test_same_input_time_nothing_no_echo(self):
+        own = (T0 + timedelta(hours=2), T0, H)
+        self.assertIsNone(follow(own, (_iso(T0 + timedelta(hours=2)), _iso(T0), P)))
+        self.assertIsNone(follow(own, (_iso(T0 + timedelta(hours=5)), _iso(T0), H)))   # even with another end
+
+    def test_no_echo_after_following(self):
+        own = (None, None, None)
+        partner = (_iso(T0 + timedelta(hours=2)), _iso(T0), H)
+        res = follow(own, partner)
+        self.assertIsNone(follow(res, partner), "this side does not follow again")
+        back = (_iso(res[0]), _iso(res[1]), res[2])
+        self.assertIsNone(follow(partner, back), "the partner does not follow back")
+
+    def test_partner_ended_is_followed(self):
+        own = (T0 + timedelta(hours=4), T0, P)
+        later = T0 + timedelta(minutes=40)
+        self.assertEqual(follow(own, (None, _iso(later), H)), (None, later, P))
+        self.assertEqual(follow(own, ("", _iso(later), H)), (None, later, P))
+
+    def test_own_pause_running_partner_newer_with_another_end(self):
+        own = (T0 + timedelta(hours=8), T0, H)
+        newer = T0 + timedelta(hours=1)
+        self.assertEqual(follow(own, (_iso(newer + timedelta(hours=2)), _iso(newer), H)), (newer + timedelta(hours=2), newer, P))
+
+    def test_partner_missing_or_coupling_off(self):
+        self.assertIsNone(follow((None, None, None), None))
+        self.assertIsNone(follow((T0, T0, H), None))
+
+    def test_invalid_or_empty_times(self):
+        own = (None, None, None)
+        for partner in ((_iso(T0), None, H), (_iso(T0), "", H), (_iso(T0), "gestern", H), (_iso(T0), 5, H),
+                        ("bald", _iso(T0), H), (7, _iso(T0), H), (_iso(T0), "2027-13-40T00:00:00", H), "text", (1, 2), {}):
+            self.assertIsNone(follow(own, partner), partner)
+
+    def test_mixed_naive_and_aware_times_never_raise(self):
+        own = (None, T0, H)
+        self.assertIsNone(follow(own, (None, T0.replace(tzinfo=None).isoformat(), H)))
+
+    def test_datetimes_and_objects_as_well(self):
+        own = Pause()
+        partner = Pause()
+        partner.start(T0, "2h")
+        self.assertEqual(follow(own, partner), (T0 + timedelta(hours=2), T0, P))
+        self.assertEqual(follow((None, None, None), (T0 + timedelta(hours=2), T0, H)), (T0 + timedelta(hours=2), T0, P))
+
+    def test_both_end_at_the_same_time(self):
+        a, b = Pause(), Pause()
+        a.start(T0, "2h")
+        b.take(*follow(b, a))
+        self.assertEqual(a.until, b.until)
+        end = T0 + timedelta(hours=2)
+        self.assertEqual((a.expire(end), b.expire(end)), ("expired", "expired"))
+        self.assertIsNone(follow(a, b))
+        self.assertIsNone(follow(b, a))
+
+    def test_restart_keeps_the_followed_state(self):
+        b = Pause()
+        b.take(T0 + timedelta(hours=2), T0, P)
+        q = Pause.from_dict(b.to_dict())
+        self.assertEqual((q.until, q.set_at, q.source), (T0 + timedelta(hours=2), T0, P))
+        self.assertIsNone(follow(q, (_iso(T0 + timedelta(hours=2)), _iso(T0), H)))
+
+
+class FindPartnerTests(unittest.TestCase):
+    def test_the_pause_select_of_plugwhen(self):
+        rows = [("sensor.pw_status", "sensor", "abc_status", False), ("select.pw_mode", "select", "abc_mode", False),
+                ("select.irgendwas", "select", "abc_pause", False)]
+        self.assertEqual(find_partner(rows), "select.irgendwas")
+
+    def test_none_without_one(self):
+        self.assertIsNone(find_partner([]))
+        self.assertIsNone(find_partner([("switch.x_pause", "switch", "abc_pause", False)]))
+        self.assertIsNone(find_partner([("select.x", "select", "abc_pause", True)]), "disabled")
+        self.assertIsNone(find_partner([("select.x", "select", "abc_pause_car", False)]))
+        self.assertIsNone(find_partner([("select.x", "select", None, False)]))
+
+    def test_first_by_name_when_there_are_two(self):
+        rows = [("select.b", "select", "2_pause", False), ("select.a", "select", "1_pause", False)]
+        self.assertEqual(find_partner(rows), "select.a")
 
 
 class ReachTests(unittest.TestCase):
