@@ -774,12 +774,16 @@ from the database to keep it small.
    the car charging and the cooker on.
 4. Back: set **Observe only** – everything the guard changed is given back immediately.
 
+For a few hours without the guard (a party, guests who charge) choose **Pause** (1 to 24 hours) instead of changing the mode: it gives everything
+back at once and works as before by itself when the time is over.
+
 ## Entities
 
 | Entity | Meaning |
 |---|---|
 | `select` Mode | Off / Observe only / Active |
 | `select` Strategy | Least loss of comfort / Strict priority order |
+| `select` Pause | None / 1 / 2 / 4 / 8 / 24 hours: the guard does not intervene, then works as before by itself (0.16.2) |
 | `number` Limit, Safety margin | kW |
 | `sensor` Status | with attributes `interventions`, `recent`, `today` (log lines with reasons), `configuration` |
 | `sensor` Quarter-hour energy so far, forecast, allowed import now | running quarter hour |

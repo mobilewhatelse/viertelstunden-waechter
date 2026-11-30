@@ -4,6 +4,34 @@ Format: newest first. German version below each English block is a short summary
 
 ## Unreleased - Dashboard im neuen Designsystem
 
+- **Pause for some hours (idea E6).** New selection *Pause* (None, 1, 2, 4, 8 or 24 hours) for a party, guests who charge or a
+  test: the guard gives back everything it changed (reason "pause"), does not intervene, the charge plan pauses nothing, and after
+  the time it works as before by itself. Never longer than 24 hours, so it cannot stay on by mistake. The mode itself is not changed;
+  the end is kept in the store, so a restart in between goes on with the rest of the time. *None* ends it early. New status
+  *Paused* (above *Blocked* and *Not needed*, not above *Off* or *Readings missing*), on the dashboard the headline "Paused: the
+  guard does not intervene" with the end time, the selection under *Settings* right after the mode. A line in the log and, with
+  *Message on intervention*, a message at the start, at the end and when ended by hand. New status attributes `pause_until` and
+  `pause_remaining_min` (only during a pause, not recorded). **Create the dashboard again** after the update (restart Home
+  Assistant first). *Deutsch:* **Pause für ein paar Stunden (Idee E6).** Neue Auswahl *Pause* (Keine, 1, 2, 4, 8 oder 24 Stunden)
+  für eine Party, Gäste, die laden, oder einen Test: Der Wächter gibt alles zurück, was er verändert hat (Grund „Pause“), greift
+  nicht ein, der Ladeplan pausiert nichts, und nach der Zeit arbeitet er von selbst wie vorher. Nie länger als 24 Stunden, damit sie
+  nicht aus Versehen an bleibt. Die Betriebsart bleibt, wie sie ist; das Ende steht im Speicher, ein Neustart dazwischen setzt die
+  restliche Zeit fort. *Keine* beendet sie vorzeitig. Neuer Status *Pausiert* (vor *Gesperrt* und *Nicht nötig*, nicht vor *Aus*
+  oder *Messwerte fehlen*), im Dashboard die Überschrift „Pause: der Wächter greift nicht ein“ mit dem Ende, die Auswahl unter
+  *Einstellungen* direkt nach der Betriebsart. Eine Zeile im Protokoll und, mit *Meldung bei Eingriff*, eine Meldung beim Start,
+  am Ende und beim Beenden von Hand. Neue Statusattribute `pause_until` und `pause_remaining_min` (nur während einer Pause, nicht
+  aufgezeichnet). **Dashboard nach dem Update neu erstellen** (vorher Home Assistant neu starten).
+- **Device not reachable (idea E7).** A device whose entity has no state (unavailable, deleted) for longer than 30 minutes is
+  announced once ("Wallbox not reachable since 20:00.") and once more when it is back ("Wallbox reachable again (gone since
+  20:00)."). A short gap says nothing. Always in the log, as a message only with *Message on intervention*; not in the mode *Off*.
+  New status attribute `unreachable` (the names, only while there is one, not recorded), shown on the dashboard under *What is
+  going on*. This is not the device check: it only says whether Home Assistant gets a state at all. *Deutsch:* **Gerät nicht
+  erreichbar (Idee E7).** Ein Gerät, dessen Entität länger als 30 Minuten keinen Zustand hat (nicht verfügbar, gelöscht), wird
+  einmal gemeldet („Wallbox ist nicht erreichbar seit 20:00.“) und noch einmal, wenn es wieder da ist („Wallbox ist wieder
+  erreichbar (war weg seit 20:00).“). Eine kurze Lücke sagt nichts. Immer im Protokoll, als Meldung nur mit *Meldung bei
+  Eingriff*; nicht in der Betriebsart *Aus*. Neues Statusattribut `unreachable` (die Namen, nur solange es eines gibt, nicht
+  aufgezeichnet), im Dashboard unter *Was jetzt los ist*. Das ist nicht der Geräte-Check: Es sagt nur, ob Home Assistant überhaupt
+  einen Zustand bekommt.
 - **Device check: one full power of the wallbox (field 30.11.2026).** The local value (*full_kw*) was the mean of up to 10 charges at
   full current, the check service shows the mean of the last 3 (*volle_kw*): with two weak and three full charges 7.36 kW against
   10.61 kW. Both now use the last 3 charges. *Deutsch:* **Geräte-Check: eine volle Leistung der Wallbox.** Der Wert vor Ort war das

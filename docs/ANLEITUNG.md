@@ -837,6 +837,9 @@ Protokoll des Tages: Attribut `today` des Status-Sensors. Spitzen der letzten 31
 4. Zurück jederzeit: **„Nur beobachten“** oder **„Aus“** – alles, was der Wächter verändert hat, wird sofort
    zurückgegeben.
 
+Für ein paar Stunden ohne Wächter (Party, Gäste, die laden) wähle **„Pause“** (1 bis 24 Stunden), statt die Betriebsart zu ändern: Er gibt sofort
+alles zurück und arbeitet nach Ablauf von selbst wie vorher weiter.
+
 Hinweis: Im Beobachtungsmodus sieht der Wächter den Netzbezug, *nachdem* ein anderer Regler schon eingegriffen
 hat. Er braucht dann oft weniger zu tun – wichtig sind Abweichungen in Reihenfolge und Zeitpunkt.
 

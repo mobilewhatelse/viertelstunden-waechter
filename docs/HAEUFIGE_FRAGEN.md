@@ -231,6 +231,12 @@ Die Meldung geht über die **Benachrichtigungsdienste in den allgemeinen Einstel
 Ohne eingetragenen Dienst wird nichts gesendet; der Schalter allein reicht nicht. Im Beobachtungsmodus und bei *Nur beobachten* am Gerät kommt ebenfalls keine
 Meldung. Gesendet wird beim **ersten echten Eingriff** (höchstens alle 30 Minuten) und als **Zusammenfassung**, wenn alles wieder freigegeben ist.
 
+**Ich habe Gäste oder eine Party: wie schalte ich den Wächter kurz aus?**
+Ab 0.16.2 mit der Auswahl **Pause** (Dashboard, *Einstellungen*, direkt unter der Betriebsart): 1, 2, 4, 8 oder 24 Stunden. Der Wächter gibt sofort alles
+zurück, was er verändert hat, greift in der Zeit nicht ein (auch der Ladeplan pausiert nichts) und arbeitet danach von selbst wie vorher weiter. Die
+Betriebsart musst du dafür nicht ändern, und vergessen kannst du die Pause nicht: länger als 24 Stunden geht nicht. *Keine* beendet sie früher. Der Status
+zeigt *Pausiert* mit dem Ende, ein Neustart dazwischen setzt die restliche Zeit fort. Mit *Meldung bei Eingriff* kommt beim Start und am Ende eine Meldung.
+
 **Was ändert die Strategie (*Strenge Reihenfolge* oder *Geringster Komfortverlust*)?**
 *Strenge Reihenfolge* arbeitet wie eine feste Liste: erst Priorität 1 ganz ausreizen, dann 2, dann 3. *Geringster Komfortverlust* nimmt die günstigste Kombination
 (Summe der Prioritäten), die reicht. Beispiel: 0,7 kW zu viel, Pool Priorität 1, Wallbox 3: nur der Pool geht aus, das Auto lädt weiter. Es macht nur einen
