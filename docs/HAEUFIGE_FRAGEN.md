@@ -236,6 +236,9 @@ Ab 0.16.2 mit der Auswahl **Pause** (Dashboard, *Einstellungen*, direkt unter de
 zurück, was er verändert hat, greift in der Zeit nicht ein (auch der Ladeplan pausiert nichts) und arbeitet danach von selbst wie vorher weiter. Die
 Betriebsart musst du dafür nicht ändern, und vergessen kannst du die Pause nicht: länger als 24 Stunden geht nicht. *Keine* beendet sie früher. Der Status
 zeigt *Pausiert* mit dem Ende, ein Neustart dazwischen setzt die restliche Zeit fort. Mit *Meldung bei Eingriff* kommt beim Start und am Ende eine Meldung.
+Ist Plugwhen installiert, pausiert es mit (und eine Pause in Plugwhen pausiert den Wächter); die letzte Eingabe gilt für beide, gemeldet wird nur auf der Seite,
+an der du sie eingegeben hast. Abschalten kannst du das mit *Pause mit Plugwhen koppeln*. Falls evcc eingerichtet ist, gilt die Pause auch für evcc-Ladepunkte:
+der Wächter gibt sie zurück und sendet in der Zeit nichts an evcc.
 
 **Was ändert die Strategie (*Strenge Reihenfolge* oder *Geringster Komfortverlust*)?**
 *Strenge Reihenfolge* arbeitet wie eine feste Liste: erst Priorität 1 ganz ausreizen, dann 2, dann 3. *Geringster Komfortverlust* nimmt die günstigste Kombination

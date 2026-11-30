@@ -838,7 +838,8 @@ Protokoll des Tages: Attribut `today` des Status-Sensors. Spitzen der letzten 31
    zurückgegeben.
 
 Für ein paar Stunden ohne Wächter (Party, Gäste, die laden) wähle **„Pause“** (1 bis 24 Stunden), statt die Betriebsart zu ändern: Er gibt sofort
-alles zurück und arbeitet nach Ablauf von selbst wie vorher weiter.
+alles zurück und arbeitet nach Ablauf von selbst wie vorher weiter. Ist Plugwhen installiert, pausiert es mit und umgekehrt (Schalter *Pause mit
+Plugwhen koppeln*, standardmäßig an); falls evcc eingerichtet ist, auch für die evcc-Ladepunkte. Nach dem Update das Dashboard neu erstellen.
 
 Hinweis: Im Beobachtungsmodus sieht der Wächter den Netzbezug, *nachdem* ein anderer Regler schon eingegriffen
 hat. Er braucht dann oft weniger zu tun – wichtig sind Abweichungen in Reihenfolge und Zeitpunkt.

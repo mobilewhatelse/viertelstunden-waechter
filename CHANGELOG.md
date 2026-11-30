@@ -4,6 +4,27 @@ Format: newest first. German version below each English block is a short summary
 
 ## Unreleased - Dashboard im neuen Designsystem
 
+- **Pause linked with Plugwhen.** If Plugwhen is installed too, the pause of the guard and the pause of Plugwhen belong together:
+  a pause in the guard is a pause in Plugwhen and the other way round; ending it (or another length) in one of them counts for both.
+  The last input wins, the other side follows by only reading it (never through a service, so nothing goes back and forth). The
+  message comes only from the side where you entered the pause; the side that follows writes only a line in its log. New switch
+  *Link pause with Plugwhen* (on by default, without Plugwhen it does nothing) right below the pause under *Settings* (shown when
+  Plugwhen is not known to be missing). The selection *Pause* now has the attributes `pause_until`, `pause_set_at` (time of the
+  original input) and `pause_source` (`hand` or `partner`); the status sensor has `pause_linked` while a linked pause runs, and the
+  dashboard says "Paused until 22:00, at the same time in Plugwhen". If evcc is set up, the pause also covers evcc loadpoints: the
+  ceiling and a loadpoint the guard paused are given back, nothing is sent to evcc during the pause, afterwards as before. Without
+  Plugwhen and without a pause nothing changes. **Create the dashboard again** after the update. *Deutsch:* **Pause mit Plugwhen
+  gekoppelt.** Ist Plugwhen auch installiert, gehören die Pause des Wächters und die Pause von Plugwhen zusammen: Pause im Wächter
+  heißt Pause in Plugwhen und umgekehrt; Beenden (oder eine andere Dauer) in einem gilt für beide. Die letzte Eingabe gewinnt, die
+  andere Seite folgt, indem sie nur liest (nie über einen Dienst, also kein Hin und Her). Die Meldung kommt nur von der Seite, an der
+  du die Pause eingegeben hast; die folgende Seite schreibt nur eine Zeile ins Protokoll. Neuer Schalter *Pause mit Plugwhen
+  koppeln* (standardmäßig an, ohne Plugwhen wirkungslos) direkt unter der Pause in den *Einstellungen* (angezeigt, solange Plugwhen
+  nicht sicher fehlt). Die Auswahl *Pause* hat jetzt die Attribute `pause_until`, `pause_set_at` (Zeitpunkt der ursprünglichen
+  Eingabe) und `pause_source` (`hand` oder `partner`); der Statussensor hat `pause_linked`, solange eine gekoppelte Pause läuft, und
+  das Dashboard zeigt „Pause bis 22:00, gleichzeitig in Plugwhen“. Falls evcc eingerichtet ist, gilt die Pause auch für
+  evcc-Ladepunkte: die Obergrenze und ein vom Wächter pausierter Ladepunkt werden zurückgegeben, während der Pause sendet der
+  Wächter nichts an evcc, danach wie vorher. Ohne Plugwhen und ohne Pause ändert sich nichts. **Dashboard nach dem Update neu
+  erstellen.**
 - **Pause for some hours (idea E6).** New selection *Pause* (None, 1, 2, 4, 8 or 24 hours) for a party, guests who charge or a
   test: the guard gives back everything it changed (reason "pause"), does not intervene, the charge plan pauses nothing, and after
   the time it works as before by itself. Never longer than 24 hours, so it cannot stay on by mistake. The mode itself is not changed;
