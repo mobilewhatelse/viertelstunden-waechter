@@ -366,9 +366,9 @@ class SelectTests(unittest.TestCase):
                          {"pause_until": (T0 + timedelta(hours=2)).isoformat(), "pause_set_at": T0.isoformat(), "pause_source": "hand"})
 
 
-def _status_guard(pause: Pause, reach: Reach):
+def _status_guard(pause: Pause, reach: Reach, linked: bool = False):
     return SimpleNamespace(
-        mode="active", pause=pause, reach=reach, intervention_names=lambda: [], paused_names=lambda: [],
+        mode="active", pause=pause, reach=reach, intervention_names=lambda: [], paused_names=lambda: [], pause_linked=lambda: linked,
         log_lines=lambda n, today_only=False: [], guard=SimpleNamespace(values={}), limit_info=lambda now: {},
         notify_hint=lambda: None, grid_age=None, grid_stale=False, grid_source=None, grid_evcc_kw=None, sources_differ=False,
         wallbox_twice=None, configuration=lambda: {}, precaution_info=lambda: [])
@@ -390,15 +390,71 @@ class StatusAttributeTests(unittest.TestCase):
         self.assertEqual(a["pause_remaining_min"], 90)
         self.assertEqual(a["unreachable"], ["Wallbox"])
 
+    def test_linked_only_with_a_running_pause_and_a_partner(self):
+        p = Pause()
+        self.assertNotIn("pause_linked", sensor(se.StatusSensor, _status_guard(p, Reach(), True)).extra_state_attributes)
+        p.start(NOW - timedelta(minutes=30), "2h")
+        self.assertNotIn("pause_linked", sensor(se.StatusSensor, _status_guard(p, Reach(), False)).extra_state_attributes)
+        self.assertIs(sensor(se.StatusSensor, _status_guard(p, Reach(), True)).extra_state_attributes["pause_linked"], True)
+
     def test_not_recorded(self):
-        for k in ("pause_until", "pause_remaining_min", "unreachable"):
+        for k in ("pause_until", "pause_remaining_min", "unreachable", "pause_linked"):
             self.assertIn(k, se.StatusSensor._unrecorded_attributes)
+
+
+class CouplingSwitchTests(unittest.TestCase):
+    """The switch *Link pause with Plugwhen* (0.16.3): restored, default on, in every language, on the dashboard."""
+
+    def test_switch_default_on_and_restored(self):
+        code = _code("switch.py", "async_setup_entry")
+        self.assertIn('FeatureSwitch(w, "pause_coupled", "pause_coupled", ', code)
+        self.assertIn("RestoreEntity", [ast.unparse(b) for b in _node("switch.py", "FeatureSwitch").bases])
+        self.assertIn("self.pause_coupled = True", _code("coordinator.py", "__init__"))
+
+    def test_names(self):
+        names = {f: json.loads((PKG / f).read_text(encoding="utf-8"))["entity"]["switch"]["pause_coupled"]["name"] for f in FILES}
+        self.assertEqual(names, {"strings.json": "Link pause with Plugwhen", "translations/de.json": "Pause mit Plugwhen koppeln",
+                                 "translations/en.json": "Link pause with Plugwhen"})
+
+    def test_select_and_status_attributes_named_in_every_language(self):
+        for f in FILES:
+            e = json.loads((PKG / f).read_text(encoding="utf-8"))["entity"]
+            attrs = e["select"]["pause"]["state_attributes"]
+            self.assertEqual(set(attrs), {"pause_until", "pause_set_at", "pause_source"}, f)
+            self.assertEqual(set(attrs["pause_source"]["state"]), {"hand", "partner"}, f)
+            self.assertIn("pause_linked", e["sensor"]["status"]["state_attributes"], f)
+
+    def test_entity_key(self):
+        from dashboard import ENTITY_KEYS
+
+        self.assertEqual(ENTITY_KEYS["pause_coupled"], "switch")
 
 
 class DashboardTests(unittest.TestCase):
     def test_select_under_the_settings_right_after_the_mode(self):
         settings = [c.get("entity") for c in _cards([_view(build_views(IDS, "de"), "waechter")])]
         self.assertEqual(settings.index(IDS["pause"]), settings.index(IDS["mode"]) + 1)
+        self.assertEqual(settings.index(IDS["pause_coupled"]), settings.index(IDS["pause"]) + 1, "the switch right below the pause")
+
+    def test_switch_shown_with_its_name_and_not_without_plugwhen(self):
+        for lang, name in (("de", "Pause mit Plugwhen koppeln"), ("en", "Link pause with Plugwhen")):
+            cards = _cards([_view(build_views(IDS, lang), "waechter")])
+            card = next(c for c in cards if c.get("entity") == IDS["pause_coupled"])
+            self.assertEqual(card.get("name"), name, lang)
+            self.assertNotIn(IDS["pause_coupled"], json.dumps(build_views(IDS, lang, plugwhen=False)), "Plugwhen known not to be there")
+            self.assertIn(IDS["pause_coupled"], json.dumps(build_views(IDS, lang, plugwhen=True)))
+
+    def test_line_at_the_same_time_in_plugwhen(self):
+        for lang, line, plain in (("de", "Pause bis** 22:00, gleichzeitig in Plugwhen", "Pause bis** 22:00"),
+                                  ("en", "Paused until** 22:00, at the same time in Plugwhen", "Paused until** 22:00")):
+            now = next(c for c in _cards([_view(build_views(IDS, lang), "heute")])
+                       if c.get("type") == "markdown" and "set hl" in c.get("content", ""))
+            linked = _render(now["content"], "paused", {"pause_until": "2027-01-04T22:00:00+01:00", "pause_linked": True})
+            self.assertIn(line, linked, lang)
+            alone = _render(now["content"], "paused", {"pause_until": "2027-01-04T22:00:00+01:00"})
+            self.assertIn(plain, alone, lang)
+            self.assertNotIn("Plugwhen", alone.split(plain)[1].split("\n")[0], lang)
+            self.assertNotIn("Plugwhen", _render(now["content"], "ready", {"pause_linked": True}), lang)
         self.assertNotIn(IDS["pause"], json.dumps(_view(build_views(IDS, "de"), "heute")), "no new card on Today")
 
     def test_headline_end_and_unreachable(self):

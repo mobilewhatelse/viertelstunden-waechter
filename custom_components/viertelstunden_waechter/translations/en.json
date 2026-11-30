@@ -308,6 +308,21 @@
           "4h": "4 hours",
           "8h": "8 hours",
           "24h": "24 hours"
+        },
+        "state_attributes": {
+          "pause_until": {
+            "name": "Pause until"
+          },
+          "pause_set_at": {
+            "name": "Entered at"
+          },
+          "pause_source": {
+            "name": "Source",
+            "state": {
+              "hand": "By hand",
+              "partner": "Taken over from Plugwhen"
+            }
+          }
         }
       },
       "advisor_day": {
@@ -369,6 +384,9 @@
           },
           "unreachable": {
             "name": "Not reachable"
+          },
+          "pause_linked": {
+            "name": "Pause linked with Plugwhen"
           }
         }
       },
@@ -467,6 +485,9 @@
       },
       "notify_intervention": {
         "name": "Message on intervention"
+      },
+      "pause_coupled": {
+        "name": "Link pause with Plugwhen"
       },
       "costs_enabled": {
         "name": "Calculate cost and savings"

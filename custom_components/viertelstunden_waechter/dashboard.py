@@ -193,6 +193,7 @@ TEXTS["de"].update({
     "hl_off": "Der Wächter ist aus", "hl_locked": "„Aktiv“ ist gesperrt", "hl_idle": "Nichts zu tun",
     "hl_paused": "Pause: der Wächter greift nicht ein", "pause": "Pause (der Wächter greift nicht ein)",
     "pause_until": "Pause bis", "unreachable": "Nicht erreichbar",
+    "pause_coupled": "Pause mit Plugwhen koppeln", "pause_linked": "gleichzeitig in Plugwhen",
     "hl_no_data": "Messwerte fehlen", "hl_observing": "Nur beobachten – alles im Rahmen",
     "hl_would_intervene": "Würde jetzt eingreifen (nur beobachtet)", "hl_ready": "Alles im Rahmen", "hl_intervening": "Der Wächter greift ein",
     "ln_quarters": "Noch keine fertige Viertelstunde heute: die erste ist bald fertig.",
@@ -207,6 +208,7 @@ TEXTS["en"].update({
     "hl_off": "The guard is off", "hl_locked": "\"Active\" is locked", "hl_idle": "Nothing to do",
     "hl_paused": "Paused: the guard does not intervene", "pause": "Pause (the guard does not intervene)",
     "pause_until": "Paused until", "unreachable": "Not reachable",
+    "pause_coupled": "Link pause with Plugwhen", "pause_linked": "at the same time in Plugwhen",
     "hl_no_data": "Measurements missing", "hl_observing": "Observing only – all within the limit",
     "hl_would_intervene": "Would intervene now (observed only)", "hl_ready": "All within the limit", "hl_intervening": "The guard intervenes",
     "ln_quarters": "No finished quarter hour today yet: the first one will be finished soon.",
@@ -556,7 +558,8 @@ def _now_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
         + " {{ '%.1f' | format(g | float(0)) }} kW{% endif %}"
         "{% set pz = state_attr(s, 'paused_by_guard') or [] %}{% if pz %}\n\n⏸️ **" + x["paused"] + ":** {{ pz | join(', ') }}{% endif %}"
         # 0.16.2: the end of a pause and the devices without a state for a while (only while there is one)
-        "{% set pu = state_attr(s, 'pause_until') %}{% if pu %}\n\n⏸️ **" + x["pause_until"] + "** {{ pu[11:16] }}{% endif %}"
+        "{% set pu = state_attr(s, 'pause_until') %}{% if pu %}\n\n⏸️ **" + x["pause_until"] + "** {{ pu[11:16] }}"
+        "{% if state_attr(s, 'pause_linked') %}, " + x["pause_linked"] + "{% endif %}{% endif %}"   # 0.16.3: coupled with Plugwhen
         "{% set nr = state_attr(s, 'unreachable') or [] %}{% if nr %}\n\n⚠️ **" + x["unreachable"] + ":** {{ nr | join(', ') }}{% endif %}"
         "{% else %}" + x["loading"] + "{% endif %}"
     )
@@ -683,8 +686,10 @@ def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, 
     settings_cards = [
         {"type": "heading", "heading": x["settings"], "icon": "mdi:tune"},
         # one full-width tile per setting: on a phone the names in an entities row were cut off (field 17.11.2026)
-        *[_setting(ids[k], x[n]) for k, n in (("mode", "mode"), ("pause", "pause"), ("strategy", "strategy"), ("limit", "limit"),
-                                                   ("margin", "margin"))],
+        *[_setting(ids[k], x[n]) for k, n in (("mode", "mode"), ("pause", "pause"),
+                                                   # 0.16.3: right below the pause; not when Plugwhen is known not to be there
+                                                   *([("pause_coupled", "pause_coupled")] if plugwhen is not False else []),
+                                                   ("strategy", "strategy"), ("limit", "limit"), ("margin", "margin"))],
         {"type": "heading", "heading": x["features"], "heading_style": "subtitle"},
         *[_setting(ids[k], x[n]) for k, n in (("paid_peak", "paid_peak"), ("notify_intervention", "notify"))],
         {"type": "markdown", "content": _limit_markdown(ids, x)},   # 0.16.0: the effective limit and why, the notify hint
@@ -730,6 +735,7 @@ def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, 
 
 ENTITY_KEYS: dict[str, str] = {
     "mode": "select", "strategy": "select", "pause": "select",   # pause for some hours (0.16.2)
+    "pause_coupled": "switch",   # pause coupled with Plugwhen (0.16.3)
     "limit": "number", "margin": "number", "price_low": "number", "price_high": "number", "price_threshold": "number",
     "paid_peak": "switch", "notify_intervention": "switch", "prewarn": "switch", "forecast_smooth": "switch", "predictive": "switch", "battery_reserve": "switch", "ai_explainer": "switch", "ai_explanation": "sensor", "weekly_report_enabled": "switch", "weekly_report": "sensor", "costs_enabled": "switch", "forecast_enabled": "switch", "weather_enabled": "switch",
     "status": "sensor", "forecast": "sensor", "allowed": "sensor", "quarter_energy": "sensor", "last_quarter": "sensor",

@@ -179,7 +179,7 @@ def _cars(w) -> list[dict[str, Any]]:
 
 
 class StatusSensor(WaechterEntity, SensorEntity):
-    _unrecorded_attributes = frozenset({"profile", "hours", "hours_house", "windows", "days", "months", "peaks_by_day", "today", "recent", "configuration", "text", "precaution", "limit_note", "notify_hint", "pause_until", "pause_remaining_min", "unreachable"})
+    _unrecorded_attributes = frozenset({"profile", "hours", "hours_house", "windows", "days", "months", "peaks_by_day", "today", "recent", "configuration", "text", "precaution", "limit_note", "notify_hint", "pause_until", "pause_remaining_min", "unreachable", "pause_linked"})
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = STATUS_OPTIONS
     _attr_icon = "mdi:shield-half-full"
@@ -200,6 +200,8 @@ class StatusSensor(WaechterEntity, SensorEntity):
             # 0.16.2: a running pause and the devices without a state for a while (only while there is one)
             **({"pause_until": w.pause.until.isoformat(), "pause_remaining_min": w.pause.remaining_min(now)}
                if w.pause.active(now) else {}),
+            # 0.16.3: the same pause in Plugwhen (coupled, Plugwhen there), for the line on the dashboard
+            **({"pause_linked": True} if w.pause.active(now) and w.pause_linked() else {}),
             **({"unreachable": u} if (u := w.reach.names()) else {}),
             "interventions": w.intervention_names(),
             # 0.16.0 (Beta): wallboxes paused by the guard as the last measure (only while there is one), for Plugwhen and the dashboard

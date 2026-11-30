@@ -16,6 +16,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: WaechterEntry, add: AddE
     add([
         FeatureSwitch(w, "paid_peak", "paid_peak", "mdi:cash-check"),
         FeatureSwitch(w, "notify_intervention", "notify_intervention", "mdi:bell-ring"),
+        FeatureSwitch(w, "pause_coupled", "pause_coupled", "mdi:link-variant"),   # 0.16.3: only with Plugwhen it does something
         FeatureSwitch(w, "costs_enabled", "costs_enabled", "mdi:currency-eur"),
         FeatureSwitch(w, "forecast_enabled", "forecast_enabled", "mdi:chart-timeline-variant"),
         FeatureSwitch(w, "weather_enabled", "weather_enabled", "mdi:weather-partly-cloudy"),

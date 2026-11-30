@@ -429,7 +429,11 @@ class PlugwhenHintTests(unittest.TestCase):
         planner = [{"name": "Car", "plan": "sensor.p", "ready": "sensor.r"}]
         for kwargs in ({"plugwhen": True}, {"plugwhen": None}, {}, {"plugwhen": False, "planners": planner}):
             for lang in ("de", "en"):
-                self.assertNotIn("Plugwhen", json.dumps(build_views(IDS, lang, **kwargs), ensure_ascii=False).replace("Plugwhen)", ""))
+                text = json.dumps(build_views(IDS, lang, **kwargs), ensure_ascii=False).replace("Plugwhen)", "")
+                for coupling in ("Pause mit Plugwhen koppeln", "gleichzeitig in Plugwhen", "Link pause with Plugwhen",
+                                 "at the same time in Plugwhen"):   # 0.16.3: the pause coupled with Plugwhen, not the hint card
+                    text = text.replace(coupling, "")
+                self.assertNotIn("Plugwhen", text)
 
     def test_the_card_sits_at_the_end_of_today_and_the_feedback_at_the_end_of_the_settings(self):
         """Like Plugwhen: 'Goes well with' at the end of the first tab, the feedback at the end of the settings."""
