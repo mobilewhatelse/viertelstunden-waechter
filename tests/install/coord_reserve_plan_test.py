@@ -44,6 +44,7 @@ def make(**kw):
     w.model, w.wb_model, w.curve = model(), LoadModel(), WeatherCurve()
     w._wx_hourly, w._wx_daily = {}, {}
     w._car_may_charge = lambda: False
+    w.cfg = {}
     for k, v in kw.items():
         setattr(w, k, v)
     return w
@@ -85,6 +86,17 @@ class CoordinatorTests(unittest.TestCase):
         self.assertEqual(make(predictive=False).reserve_plan_attrs(T0)["reserve_plan"], [])
         self.assertEqual(make(mode="observe").reserve_plan_attrs(T0)["reserve_plan"], [])
         self.assertEqual(make(mode="off").reserve_plan_attrs(T0)["reserve_plan"], [])
+
+    def test_an_active_lock_empties_the_list(self):
+        # review 2 (01.12.2026), guard review fund 5: with the lock on the guard does not act in the mode active, so no reserve
+        # applies - before, Plugwhen got a reserve and planned more carefully than needed
+        lock = "input_boolean.alter_waechter"
+        w = make(cfg={co.CONF_LOCK: lock})
+        states = {lock: types.SimpleNamespace(state="on", attributes={})}
+        w.hass = types.SimpleNamespace(config=w.hass.config, states=types.SimpleNamespace(get=states.get))
+        self.assertEqual(w.reserve_plan_attrs(T0)["reserve_plan"], [])
+        states[lock] = types.SimpleNamespace(state="off", attributes={})
+        self.assertEqual(len(w.reserve_plan_attrs(T0 + timedelta(minutes=1))["reserve_plan"]), 96)
 
     def test_without_the_load_forecast_no_reserve(self):
         plan = make(forecast_enabled=False).reserve_plan_attrs(T0)["reserve_plan"]

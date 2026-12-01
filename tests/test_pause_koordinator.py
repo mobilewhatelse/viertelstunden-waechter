@@ -139,7 +139,7 @@ class StoreTests(unittest.TestCase):
         self.assertIn('"reach": self.reach.to_dict()', data)
         start = _code("coordinator.py", "async_start")
         self.assertIn('Pause.from_dict(data.get("pause"))', start)
-        self.assertIn('Reach.from_dict(data.get("reach"))', start)
+        self.assertIn('Reach.from_dict(data.get("reach"), dt_util.now())', start)   # review 2: a gap counts from the load
 
     def test_entities_show_the_stored_pause_right_after_the_start(self):
         """The platforms are set up before the store is loaded (__init__.py): without a signal at the end of the start the select

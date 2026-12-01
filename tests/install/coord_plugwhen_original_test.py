@@ -117,7 +117,7 @@ class HintTests(NowPatch):
     def test_throttle_with_the_number_too(self):
         w = make(self, kind="throttle")
         throttled(w)
-        plan(w, until=T0 - timedelta(minutes=1))
+        plan(w, until=T0 - timedelta(minutes=1), why="restore_pending")   # review 2: "foreign" holds (a state of a running window)
         r = self.hinted(w, "throttle")
         self.assertEqual((r.outer_set, r.outer_orig, r.outer_hold), (10.0, 16.0, False))
 
@@ -181,6 +181,31 @@ class CycleTests(NowPatch):
         self.assertEqual(w.guard.interventions["wb"]["orig_outer"], 16.0)
         del w.states[PLAN]                                   # Plugwhen dropped its value
         self.now = T0 + timedelta(hours=7)
+        out = {"wb": Reading(current_a=7, power_w=4830.0, phases=3)}
+        w._outer_hints(out)
+        acts = w.guard._wb_release(w.guard.devices["wb"], out["wb"], 10.0, self.now, False)
+        self.assertEqual([a.value for a in acts if a.kind == "set_current"], [16])
+
+    def test_plugwhens_sensor_gone_in_its_window_holds(self):
+        # review 2 (01.12.2026), guard fund 1: a restart or a reload of Plugwhen at 01:22, its window runs to 01:30; the sensor is
+        # unavailable without attributes until Plugwhen's first run. Before: 16 A in the window (with force at once)
+        w = make(self)
+        throttled(w)
+        plan(w)
+        out = {"wb": Reading(current_a=7, power_w=4830.0, phases=3)}
+        w._outer_hints(out)
+        w.guard.step(T0, None, None, out, 10.0, 0.5, True)
+        self.assertEqual(w.guard.interventions["wb"]["outer_until"], (T0 + timedelta(minutes=10)).isoformat())
+        w.states[PLAN] = types.SimpleNamespace(state="unavailable", attributes={})
+        for force in (False, True):
+            self.now = T0 + timedelta(minutes=2)
+            out = {"wb": Reading(current_a=7, power_w=4830.0, phases=3)}
+            w._outer_hints(out)
+            iv = dict(w.guard.interventions["wb"])
+            acts = w.guard._wb_release(w.guard.devices["wb"], out["wb"], 10.0, self.now, force)
+            self.assertEqual([a.value for a in acts if a.kind == "set_current"], [10], force)
+            w.guard.interventions["wb"] = iv
+        self.now = T0 + timedelta(minutes=11)
         out = {"wb": Reading(current_a=7, power_w=4830.0, phases=3)}
         w._outer_hints(out)
         acts = w.guard._wb_release(w.guard.devices["wb"], out["wb"], 10.0, self.now, False)

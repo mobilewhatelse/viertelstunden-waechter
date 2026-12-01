@@ -66,7 +66,7 @@ class WallboxWithPlugwhen(unittest.TestCase):
 
     def test_kept_when_plugwhen_has_forgotten_its_value(self):
         guard = wallbox_guard()
-        adopt(guard, {"wb": wb(outer_set=10, outer_orig=16, outer_hold=True)})
+        adopt(guard, {"wb": wb(outer_set=10, outer_orig=16, outer_hold=True, outer_until=START)})   # a give-back waits
         self.assertEqual(guard.interventions["wb"].get("orig_outer"), 16)
         self.assertEqual(guard.to_dict()["interventions"]["wb"]["orig_outer"], 16)   # stored with the intervention
         acts = guard._wb_release(guard.devices["wb"], wb(), 10.0, LATER, False)       # no hint any more (Plugwhen dropped it)
@@ -74,7 +74,7 @@ class WallboxWithPlugwhen(unittest.TestCase):
 
     def test_survives_a_restart(self):
         guard = wallbox_guard()
-        adopt(guard, {"wb": wb(outer_set=10, outer_orig=16, outer_hold=True)})
+        adopt(guard, {"wb": wb(outer_set=10, outer_orig=16, outer_hold=True, outer_until=START)})
         again = engine.Guard([D(id="wb", name="Wattpilot", kind="wallbox", priority=1, min_current=6, max_current=16)])
         again.load(guard.to_dict())
         acts = again.release_all(LATER, {"wb": wb()}, "Neustart")
@@ -91,6 +91,28 @@ class WallboxWithPlugwhen(unittest.TestCase):
         guard = wallbox_guard()
         acts = guard._wb_release(guard.devices["wb"], wb(outer_set=10, outer_orig=16), 0.0, LATER, True)
         self.assertEqual(amps(acts), [16])
+
+    def test_without_the_hint_held_until_the_stored_window_end(self):
+        # review 2 (01.12.2026), guard fund 1: a restart of HA or a reload of Plugwhen in Plugwhen's window - the attribute is empty
+        # until Plugwhen's first run. Before, no hint counted as "window over": 16 A in the window (with force at once)
+        for force in (False, True):
+            guard = wallbox_guard()
+            adopt(guard, {"wb": wb(outer_set=10, outer_orig=16, outer_hold=True, outer_until=LATER + timedelta(minutes=30))})
+            self.assertEqual(guard.interventions["wb"]["outer_until"], (LATER + timedelta(minutes=30)).isoformat())
+            acts = guard._wb_release(guard.devices["wb"], wb(), 10.0, LATER + timedelta(minutes=5), force)
+            self.assertEqual(amps(acts), [10], force)
+            guard = wallbox_guard()
+            adopt(guard, {"wb": wb(outer_set=10, outer_orig=16, outer_hold=True, outer_until=LATER + timedelta(minutes=30))})
+            acts = guard._wb_release(guard.devices["wb"], wb(), 10.0, LATER + timedelta(minutes=31), force)
+            self.assertEqual(amps(acts), [16], force)
+
+    def test_without_the_hint_and_without_a_stored_end_held(self):
+        guard = wallbox_guard()   # an intervention stored before the window's end was kept: Plugwhen's value, as before 0.16.1
+        guard.interventions["wb"]["orig_outer"] = 16.0
+        for force in (False, True):
+            self.assertEqual(amps(guard._wb_release(guard.devices["wb"], wb(), 10.0, LATER, force)), [10], force)
+            guard = wallbox_guard()
+            guard.interventions["wb"]["orig_outer"] = 16.0
 
     def test_never_above_the_wallbox_maximum(self):
         guard = wallbox_guard()
@@ -139,7 +161,7 @@ class ThrottleWithPlugwhen(unittest.TestCase):
     def test_after_the_window_on_up_to_the_original(self):
         guard = self.guard()
         dev = guard.devices["thr"]
-        acts = guard._thr_release(dev, R(value=10.0, outer_set=10, outer_orig=16), 5.0, LATER, False)
+        acts = guard._thr_release(dev, R(value=10.0, outer_set=10, outer_orig=16, outer_until=START), 5.0, LATER, False)
         self.assertEqual([a.value for a in acts if a.kind == "set_value"], [11.0])
         self.assertIn("thr", guard.interventions)
         acts = guard._thr_release(dev, R(value=15.0), 5.0, LATER + timedelta(minutes=10), False)   # Plugwhen forgot it meanwhile
@@ -170,9 +192,20 @@ class Hint(unittest.TestCase):
         self.assertEqual(po.hint([self.attrs()], EID, self.NOW), (10.0, 16.0, True))
 
     def test_window_over_or_give_back_waiting(self):
-        self.assertEqual(po.hint([self.attrs(window_until=(START - timedelta(minutes=1)).isoformat())], EID, self.NOW),
-                         (10.0, 16.0, False))
+        self.assertEqual(po.hint([self.attrs(window_until=(START - timedelta(minutes=1)).isoformat(), why="unreachable")], EID,
+                                 self.NOW), (10.0, 16.0, False))
         self.assertEqual(po.hint([self.attrs(why="restore_pending")], EID, self.NOW), (10.0, 16.0, False))
+
+    def test_the_states_of_a_running_window_always_hold(self):
+        # review 2 (01.12.2026), guard fund 2: Plugwhen showed the old window's end in a new window (a give-back still waited)
+        old = (START - timedelta(minutes=30)).isoformat()
+        for why in ("set", "same", "too_soon", "waiting", "foreign", "below_max"):
+            self.assertEqual(po.hint([self.attrs(window_until=old, why=why)], EID, self.NOW), (10.0, 16.0, True), why)
+
+    def test_the_window_end_with_the_hint(self):
+        until = START + timedelta(minutes=30)
+        self.assertEqual(po.hint([self.attrs()], EID, self.NOW, with_until=True), (10.0, 16.0, True, until))
+        self.assertEqual(po.hint([self.attrs(window_until=None)], EID, self.NOW, with_until=True), (10.0, 16.0, True, None))
 
     def test_no_window_end_known_counts_as_running(self):
         self.assertEqual(po.hint([self.attrs(window_until=None, why="set")], EID, self.NOW), (10.0, 16.0, True))

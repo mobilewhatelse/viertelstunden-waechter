@@ -262,8 +262,39 @@ class ReachTests(unittest.TestCase):
         self.assertEqual(q.names(), ["A"])
 
     def test_broken_store(self):
-        for bad in (None, {}, {"gone": "x"}, {"gone": {"a": 5}}, "text"):
+        for bad in (None, {}, {"gone": "x"}, {"gone": {"a": 5}}, "text", {"last": "x"}, {"last": {"a": 5}}):
             Reach.from_dict(bad)   # must not raise
+            Reach.from_dict(bad, T0)
+
+    def test_the_time_home_assistant_was_off_does_not_count(self):
+        # review 2 (01.12.2026), guard fund 3 (review fund 4): the wallbox was gone shortly before the shutdown at 17:50, Home
+        # Assistant was off for 35 minutes. Before: "not reachable since 17:50" in the first cycle, "back" a minute later
+        r = Reach()
+        r.step(T0, {"wb": ("Wallbox", False)})
+        start = T0 + timedelta(minutes=40)
+        q = Reach.from_dict(r.to_dict(), start)
+        self.assertEqual(q.step(start, {"wb": ("Wallbox", False)}), [])
+        self.assertEqual(q.step(start + timedelta(minutes=1), {"wb": ("Wallbox", True)}), [])
+        q = Reach.from_dict(r.to_dict(), start)
+        q.step(start, {"wb": ("Wallbox", False)})
+        ev = q.step(start + DELAY, {"wb": ("Wallbox", False)})
+        self.assertEqual([(e[0], e[1], e[2]) for e in ev], [("lost", "Wallbox", start)])   # counted from the start
+
+    def test_a_flickering_device_is_announced_once_in_six_hours(self):
+        r, said = Reach(), []
+        for i in range(4):   # gone 35 minutes, then back, four times in 2.2 hours
+            t = T0 + i * timedelta(minutes=35)
+            said += r.step(t, {"wb": ("Wallbox", False)})
+            said += r.step(t + DELAY, {"wb": ("Wallbox", False)})
+            said += r.step(t + DELAY + timedelta(minutes=1), {"wb": ("Wallbox", True)})
+        self.assertEqual([e[0] for e in said], ["lost", "back"])
+        q = Reach.from_dict(r.to_dict(), T0 + timedelta(hours=3))   # the limit survives a restart
+        q.step(T0 + timedelta(hours=3), {"wb": ("Wallbox", False)})
+        self.assertEqual(q.step(T0 + timedelta(hours=3) + DELAY, {"wb": ("Wallbox", False)}), [])
+        self.assertEqual(q.names(), ["Wallbox"])                    # the status shows it all the same
+        q.step(T0 + timedelta(hours=7), {"wb": ("Wallbox", True)})
+        q.step(T0 + timedelta(hours=7), {"wb": ("Wallbox", False)})
+        self.assertEqual([e[0] for e in q.step(T0 + timedelta(hours=7) + DELAY, {"wb": ("Wallbox", False)})], ["lost"])
 
 
 if __name__ == "__main__":
