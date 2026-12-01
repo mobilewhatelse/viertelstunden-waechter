@@ -596,8 +596,8 @@ can see why it acted; the status attribute `forecast_reserve_kw` shows the reser
 - `paused`: a pause is running (`pause_until` as before).
 - `reserve_plan`: one entry `{"start", "reserve_kw", "target_kw"}` per quarter hour of the next 24 hours, from the current one,
   ascending; `start` in ISO 8601 with time zone, `reserve_kw` the reserve the guard would apply there (the same calculation as in
-  the cycle), `target_kw` = effective limit minus margin for that quarter hour. **Empty** with the switch off, during a pause and
-  outside the mode *Active*. Without the load forecast every reserve is 0.
+  the cycle), `target_kw` = effective limit minus margin for that quarter hour. **Empty** with the switch off, during a pause,
+  outside the mode *Active* and while the lock entity is on (the guard acts on nothing then). Without the load forecast every reserve is 0.
 - `reserve_plan_computed_at`: when the list was worked out (once per quarter hour, at once after a change of switch, pause, mode,
   limit or margin).
 
@@ -612,10 +612,13 @@ attribute `current` of Plugwhen's charge plan sensors (unique_id ending with `_c
 - `entity`: the current entity Plugwhen wrote to; must be the guard's *charging current setting* (wallbox) or *number* (throttle).
 - `written_a`: Plugwhen's value. Only if it is the guard's original of the intervention is `orig_a` taken.
 - `orig_a`: the real original. It is kept with the intervention (also over a restart), so it stays when Plugwhen forgets its value.
-- `window_until`, `why`: while the window runs (`window_until` later than now, or unknown, and `why` not `restore_pending`) the
-  guard gives back only to Plugwhen's value, as before, and Plugwhen gives back its own original at the window's end. After it,
+- `window_until`, `why`: while the window runs (`window_until` later than now, or unknown, and `why` not `restore_pending`; a `why`
+  that only comes in a running window, `set`, `same`, `too_soon`, `waiting`, `foreign` or `below_max`, always counts as running)
+  the guard gives back only to Plugwhen's value, as before, and Plugwhen gives back its own original at the window's end. After it,
   the guard gives back up to `orig_a` (never above the device's maximum), stepwise as usual, or at once if the car stopped
-  charging, at a pause, a change of mode or a restart.
+  charging, at a pause, a change of mode or a restart. The window's end is kept with the intervention: when the attribute is
+  missing (a restart of Home Assistant or a reload of Plugwhen before its first run, its sensor gone for a moment) the guard gives
+  back only to Plugwhen's value until that end, also at a pause or a change of mode; without a kept end it stays at that value.
 
 Nothing is written at Plugwhen. Without Plugwhen, with another entity or without the attribute, everything stays as before. The
 control itself does not change; only the value it gives back to.

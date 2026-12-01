@@ -279,7 +279,7 @@ class Waechter:
         self._evcc_orig = data.get("evcc_orig", {})
         self._plan_paused = bool(data.get("plan_paused"))  # resumed by the first cycle (the plan switch is off)
         self.pause = Pause.from_dict(data.get("pause"))   # a restart in the middle of a pause goes on with the rest of it
-        self.reach = Reach.from_dict(data.get("reach"))
+        self.reach = Reach.from_dict(data.get("reach"), dt_util.now())   # review 2: the time HA was off does not count
         if self.month_peak.get("month") and self.month_peak["month"] not in self.months:
             kw = float(self.month_peak.get("kw") or 0.0)  # taken over from version 0.2
             self.months[self.month_peak["month"]] = {"kw": kw, "ug": kw}
@@ -912,9 +912,9 @@ class Waechter:
             for dev_id in ivs:
                 d, r = self.raw_devices.get(dev_id) or {}, out.get(dev_id)
                 eid = d.get(D_CURRENT) if d.get(D_KIND) == KIND_WALLBOX else d.get(D_VALUE) if d.get(D_KIND) == KIND_THROTTLE else None
-                h = po.hint(attrs, eid, now) if r is not None and eid else None
+                h = po.hint(attrs, eid, now, with_until=True) if r is not None and eid else None
                 if h is not None:
-                    r.outer_set, r.outer_orig, r.outer_hold = h
+                    r.outer_set, r.outer_orig, r.outer_hold, r.outer_until = h
         except Exception:  # noqa: BLE001 - only the hint: the guard goes on without it
             _LOGGER.debug("Charging current of Plugwhen not read", exc_info=True)
 
@@ -1091,7 +1091,9 @@ class Waechter:
             return reserve_plan(view, now, lambda t: self.effective_limit(t) - self.margin_kw, temp_at=self._temp_at,
                                 curve=self.curve if self.weather_enabled else None)
 
-        return reserve_plan_attributes(cache, now, self.predictive, paused, self.mode, key, compute)
+        # review 2 (01.12.2026): with the lock on, the mode active acts on nothing - no reserve applies, the list is empty
+        mode = "locked" if self._is_on(self.cfg.get(CONF_LOCK), False) else self.mode
+        return reserve_plan_attributes(cache, now, self.predictive, paused, mode, key, compute)
 
     def notify_hint(self) -> str | None:
         """0.16.0: *Message on intervention* on but no notify service entered (user case: waited for messages that could not come).

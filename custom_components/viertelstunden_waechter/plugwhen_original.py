@@ -20,6 +20,9 @@ from datetime import datetime
 from typing import Any, Iterable
 
 PLAN_SUFFIX = "_charge_plan"
+# review 2 (01.12.2026), fund 2: Plugwhen's states that only come while its window runs - they hold whatever `window_until` says
+# (with a give-back still waiting Plugwhen showed the old window's end in the next window)
+RUNNING = frozenset({"set", "same", "too_soon", "waiting", "foreign", "below_max"})
 _AMPS = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*A?\s*$", re.IGNORECASE)
 
 
@@ -46,9 +49,11 @@ def _time(x: Any) -> datetime | None:
         return None
 
 
-def hint(attributes: Iterable[Any], entity_id: str | None, now: datetime) -> tuple[float, float, bool] | None:
+def hint(attributes: Iterable[Any], entity_id: str | None, now: datetime,
+         with_until: bool = False) -> tuple[Any, ...] | None:
     """(Plugwhen's value, its original, its window still runs) for `entity_id` from the attributes of Plugwhen's charge plan
-    sensors; None if no car of Plugwhen holds a value on it."""
+    sensors; None if no car of Plugwhen holds a value on it. `with_until`: the window's end as a fourth value (None: unknown),
+    stored with the intervention (review 2, fund 1)."""
     if not entity_id:
         return None
     for attrs in attributes or ():
@@ -63,5 +68,7 @@ def hint(attributes: Iterable[Any], entity_id: str | None, now: datetime) -> tup
             ended = until is not None and until <= now
         except TypeError:   # one with and one without a time zone
             ended = False
-        return written, orig, cur.get("why") != "restore_pending" and not ended
+        why = cur.get("why")
+        hold = why != "restore_pending" and (not ended or why in RUNNING)
+        return (written, orig, hold, until) if with_until else (written, orig, hold)
     return None

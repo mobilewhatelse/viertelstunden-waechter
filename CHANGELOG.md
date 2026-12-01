@@ -4,6 +4,25 @@ Format: newest first. German version below each English block is a short summary
 
 ## Unreleased - Dashboard im neuen Designsystem
 
+- **Review fixes 2 for Plugwhen's original, "not reachable" and the reserve plan.** Without Plugwhen's attribute `current` (a
+  restart of Home Assistant or a reload of Plugwhen before its first run, its sensor gone for a moment) the guard took Plugwhen's
+  window as over and gave back up to the real original in the window, with a pause, the mode off or a car that does not charge at
+  once (16 A instead of 10 A). It now keeps the window's end with the intervention and gives back only to Plugwhen's value until
+  then (without a kept end it stays there). A state of Plugwhen that only comes while its window runs (`set`, `same`, `too_soon`,
+  `waiting`, `foreign`, `below_max`) always holds, also with an old `window_until`. "Not reachable" no longer counts the time Home
+  Assistant was off (a gap not announced yet starts anew at the load), and a device is announced at most once in 6 hours (a
+  flickering one sent two messages each time; the status still shows it). The reserve plan for Plugwhen is empty while the lock
+  entity is on (the guard acts on nothing then, Plugwhen planned more carefully than needed). No new setting. *Deutsch:*
+  **Review-Korrekturen 2 für Plugwhens Original, „nicht erreichbar“ und den Reserve-Plan.** Ohne Plugwhens Attribut `current`
+  (Neustart von Home Assistant oder Neuladen von Plugwhen vor dessen erstem Lauf, Sensor kurz weg) hielt der Wächter Plugwhens
+  Fenster für vorbei und gab mitten im Fenster bis zum echten Original frei, bei Pause, Betriebsart aus oder einem Auto, das gerade
+  nicht lädt, sofort (16 A statt 10 A). Jetzt speichert er das Fensterende mit dem Eingriff und gibt bis dahin nur bis zu Plugwhens
+  Wert frei (ohne gespeichertes Ende bleibt er dort). Ein Zustand von Plugwhen, den es nur im laufenden Fenster gibt (`set`,
+  `same`, `too_soon`, `waiting`, `foreign`, `below_max`), hält immer, auch mit einem alten `window_until`. „Nicht erreichbar“ zählt
+  die Zeit nicht mehr mit, in der Home Assistant aus war (eine noch nicht gemeldete Lücke beginnt beim Laden neu), und ein Gerät
+  meldet sich höchstens einmal in 6 Stunden (ein flatterndes schickte jedes Mal zwei Meldungen; der Status zeigt es trotzdem). Der
+  Reserve-Plan für Plugwhen ist leer, solange die Sperr-Entität an ist (der Wächter greift dann nirgends ein, Plugwhen plante
+  vorsichtiger als nötig). Keine neue Einstellung.
 - **Plugwhen's lowered charging current no longer becomes the guard's original.** When Plugwhen had lowered the charging
   current to its plan (e.g. 16 A -> 10 A) and the guard throttled in that window, the guard took 10 A as its original and gave
   back only to 10 A; if Plugwhen had forgotten its value by then, 10 A stayed on the wallbox. The guard now reads Plugwhen's

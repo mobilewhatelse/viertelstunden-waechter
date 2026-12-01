@@ -177,6 +177,7 @@ class Reading:
     outer_set: float | None = None
     outer_orig: float | None = None
     outer_hold: bool = False
+    outer_until: datetime | None = None   # the end of Plugwhen's window (review 2, 01.12.2026, fund 1), stored with the intervention
     paused: bool | None = None    # wallbox: it is paused now (evcc mode off, the pause command shows); None = cannot tell
 
 
@@ -499,6 +500,7 @@ class Guard:
             r = readings.get(dev_id)
             if r is not None and r.outer_set is not None and dev_id in self.devices:
                 self._outer_adopt(self.devices[dev_id], iv, r)
+                self._outer_until(iv, r)
         target = limit_kw - margin_kw
         q_end = self.quarter + timedelta(minutes=15)
         rest_h = max(1.0, (q_end - now).total_seconds()) / 3600.0
@@ -1178,21 +1180,37 @@ class Guard:
         if abs(base - float(r.outer_set)) < 1e-6 and float(r.outer_orig) > base + 1e-6:
             iv["orig_outer"] = float(r.outer_orig)
 
-    def _outer_top(self, dev: DeviceConfig, iv: dict[str, Any], r: Reading, orig: float, top: float) -> float:
+    @staticmethod
+    def _outer_until(iv: dict[str, Any], r: Reading) -> None:
+        """Review 2 (01.12.2026), fund 1: keep the end of Plugwhen's window with the intervention (the hint is missing after a
+        restart until Plugwhen's first run)."""
+        if "orig_outer" in iv and r.outer_set is not None and r.outer_until is not None:
+            iv["outer_until"] = r.outer_until.isoformat()
+
+    def _outer_top(self, dev: DeviceConfig, iv: dict[str, Any], r: Reading, orig: float, top: float, now: datetime) -> float:
         """What to give back to: the guard's original, or Plugwhen's real original once Plugwhen's window is over (never above
-        `top`, the device's maximum). Without Plugwhen: `orig`, as before."""
+        `top`, the device's maximum). Without Plugwhen: `orig`, as before. No hint (a restart, a reload of Plugwhen, its sensor
+        gone for a moment; review 2, fund 1): held until the window's end stored with the intervention, unknown: held."""
         if r.outer_set is not None:
             self._outer_adopt(dev, iv, r)
+            self._outer_until(iv, r)
         outer = iv.get("orig_outer")
         if outer is None or r.outer_hold:
             return orig
+        if r.outer_set is None:
+            try:
+                end = datetime.fromisoformat(str(iv.get("outer_until") or ""))
+                if end > now:
+                    return orig
+            except (TypeError, ValueError):
+                return orig
         return max(orig, min(float(outer), float(top)))
 
     def _thr_release(self, dev: DeviceConfig, r: Reading, room: float, now: datetime, force: bool) -> list[Action]:
         iv = self.interventions[dev.id]
         t = self._wbt(dev.id)
         cur = self._thr_value(dev, r)
-        orig = self._outer_top(dev, iv, r, float(iv.get("orig_value", dev.max_value)), dev.max_value)
+        orig = self._outer_top(dev, iv, r, float(iv.get("orig_value", dev.max_value)), dev.max_value, now)
         if force:
             del self.interventions[dev.id]
             return [Action(dev.id, "set_value", orig, self.t("thr_back", name=dev.name, v=orig), False)]
@@ -1359,7 +1377,7 @@ class Guard:
         if not force and _secs(t.get("resumed"), now) < RESUME_WAIT_S:
             return []   # allowed again after a pause: the car starts at the minimum current, raised only afterwards
         cur = int(r.current_a if r.current_a is not None else dev.max_current)
-        orig = int(self._outer_top(dev, iv, r, int(iv.get("orig_current") or dev.max_current), dev.max_current))
+        orig = int(self._outer_top(dev, iv, r, int(iv.get("orig_current") or dev.max_current), dev.max_current, now))
         if force or not self._charging(dev.id, r, now):
             acts = [Action(dev.id, "set_current", orig, self.t("wb_back", name=dev.name, a=orig), False)]
             if iv.get("switched") and iv.get("orig_phase"):
