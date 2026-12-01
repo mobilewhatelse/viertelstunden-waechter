@@ -1,4 +1,4 @@
-"""Which devices are not reachable (0.16.2, pure Python): a device whose state is gone ("unavailable", no state) for longer than
+"""Which devices are not reachable (0.16.1, pure Python): a device whose state is gone ("unavailable", no state) for longer than
 `DELAY` is announced once ("not reachable since ..."), and once more when it is back. A short gap says nothing. Not reachable
 is not the same as "does not work properly" (that is the device check): here only whether Home Assistant gets a state at all.
 Review 2 (01.12.2026): the time Home Assistant was off does not count (a gap not announced yet starts anew at the load), and a

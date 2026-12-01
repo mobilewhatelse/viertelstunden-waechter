@@ -232,7 +232,7 @@ Ohne eingetragenen Dienst wird nichts gesendet; der Schalter allein reicht nicht
 Meldung. Gesendet wird beim **ersten echten Eingriff** (höchstens alle 30 Minuten) und als **Zusammenfassung**, wenn alles wieder freigegeben ist.
 
 **Ich habe Gäste oder eine Party: wie schalte ich den Wächter kurz aus?**
-Ab 0.16.2 mit der Auswahl **Pause** (Dashboard, *Einstellungen*, direkt unter der Betriebsart): 1, 2, 4, 8 oder 24 Stunden. Der Wächter gibt sofort alles
+Ab 0.16.1 mit der Auswahl **Pause** (Dashboard, *Einstellungen*, direkt unter der Betriebsart): 1, 2, 4, 8 oder 24 Stunden. Der Wächter gibt sofort alles
 zurück, was er verändert hat, greift in der Zeit nicht ein (auch der Ladeplan pausiert nichts) und arbeitet danach von selbst wie vorher weiter. Die
 Betriebsart musst du dafür nicht ändern, und vergessen kannst du die Pause nicht: länger als 24 Stunden geht nicht. *Keine* beendet sie früher. Der Status
 zeigt *Pausiert* mit dem Ende, ein Neustart dazwischen setzt die restliche Zeit fort. Mit *Meldung bei Eingriff* kommt beim Start und am Ende eine Meldung.

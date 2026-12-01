@@ -431,7 +431,7 @@ class PlugwhenHintTests(unittest.TestCase):
             for lang in ("de", "en"):
                 text = json.dumps(build_views(IDS, lang, **kwargs), ensure_ascii=False).replace("Plugwhen)", "")
                 for coupling in ("Pause mit Plugwhen koppeln", "gleichzeitig in Plugwhen", "Link pause with Plugwhen",
-                                 "at the same time in Plugwhen"):   # 0.16.3: the pause coupled with Plugwhen, not the hint card
+                                 "at the same time in Plugwhen"):   # 0.16.1: the pause coupled with Plugwhen, not the hint card
                     text = text.replace(coupling, "")
                 self.assertNotIn("Plugwhen", text)
 

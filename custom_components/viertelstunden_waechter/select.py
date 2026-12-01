@@ -88,7 +88,7 @@ class ModeSelect(WaechterEntity, SelectEntity, RestoreEntity):
 
 
 class PauseSelect(WaechterEntity, SelectEntity):
-    """*Pause* (0.16.2): the guard gives everything back and does not intervene for some hours, then works as before by itself.
+    """*Pause* (0.16.1): the guard gives everything back and does not intervene for some hours, then works as before by itself.
     Not restored by the entity: the end of the pause is kept in the guard's store."""
 
     _attr_options = list(PAUSE_OPTIONS)
@@ -103,7 +103,7 @@ class PauseSelect(WaechterEntity, SelectEntity):
 
     @property
     def extra_state_attributes(self) -> dict:
-        """The interface of the coupling with Plugwhen (0.16.3): end, time of the original input and source (hand or partner)."""
+        """The interface of the coupling with Plugwhen (0.16.1): end, time of the original input and source (hand or partner)."""
         p = self.waechter.pause
         return {"pause_until": p.until.isoformat() if p.until else None,
                 "pause_set_at": p.set_at.isoformat() if p.set_at else None, "pause_source": p.source}

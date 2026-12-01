@@ -114,7 +114,7 @@ def upgrade_from(OLD: str) -> None:
     subs = call({"type": "config_entries/subentries/list", "entry_id": eid})[0]["result"]
     log(len(subs) == 1 and "Wallbox" in subs[0]["title"], "the wallbox is still there", str([s["title"] for s in subs]))
 
-    # pause (0.16.2) and its coupling with Plugwhen (0.16.3): new after the update, off, the switch on, a pause works
+    # pause (0.16.1) and its coupling with Plugwhen (0.16.1): new after the update, off, the switch on, a pause works
     pause = it.state("select.viertelstunden_wachter_pause") or {}
     log(pause.get("state") == "off" and {"pause_until", "pause_set_at", "pause_source"} <= set(pause.get("attributes") or {}),
         "after the update: the select 'Pause' is there, off, with its attributes", str(pause)[:160])

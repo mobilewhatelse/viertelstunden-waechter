@@ -553,7 +553,7 @@ def high_load():
 
 
 def pause_tests(entry_id, val):
-    """Pause for some hours (0.16.2) and its coupling with Plugwhen (0.16.3), without Plugwhen (concept cases 1, 3, 6, 15)."""
+    """Pause for some hours (0.16.1) and its coupling with Plugwhen (0.16.1), without Plugwhen (concept cases 1, 3, 6, 15)."""
     a = _attrs(PAUSE)
     log(val(PAUSE) == "off" and {"pause_until", "pause_set_at", "pause_source"} <= set(a) and a.get("pause_until") is None,
         "Pause: Auswahl da, 'off', Attribute pause_until/pause_set_at/pause_source (Schnittstelle zu Plugwhen)", str(a))
@@ -609,7 +609,7 @@ def pause_tests(entry_id, val):
 
 
 def reach_tests(entry_id, val):
-    """E7 'device not reachable' (0.16.2, concept case 12): a switch device without a state; 30 minutes are skipped by setting the
+    """E7 'device not reachable' (0.16.1, concept case 12): a switch device without a state; 30 minutes are skipped by setting the
     stored start of the gap back while Home Assistant is stopped (the guard keeps it in its store), then it is announced once, and
     once more when it is back."""
     import os

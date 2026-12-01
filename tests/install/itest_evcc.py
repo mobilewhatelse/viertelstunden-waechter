@@ -129,7 +129,7 @@ def main():
     it.wait_for(lambda: evcc_lp(1)["maxCurrent"] == 16, 240, 5)
     log(evcc_lp(1)["maxCurrent"] == 16, "restart during an intervention: the original ceiling is given back", f"before {before} A, after {evcc_lp(1)['maxCurrent']} A")
 
-    # ---- pause for some hours (0.16.2, concept cases 10 and 11): evcc's ceiling back, nothing sent during it, afterwards as before ----
+    # ---- pause for some hours (0.16.1, concept cases 10 and 11): evcc's ceiling back, nothing sent during it, afterwards as before ----
     pause, status = "select.viertelstunden_wachter_pause", "sensor.viertelstunden_wachter_status"
     low = it.wait_for(lambda: evcc_lp(1)["maxCurrent"] < 16, 960, 5)
     log(bool(low), "pause: before it the guard lowers evcc's ceiling", f"{evcc_lp(1)['maxCurrent']} A")

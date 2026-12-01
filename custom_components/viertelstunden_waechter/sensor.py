@@ -210,10 +210,10 @@ class StatusSensor(WaechterEntity, SensorEntity):
         now = dt_util.now()
         return {
             "mode": w.mode,
-            # 0.16.2: a running pause and the devices without a state for a while (only while there is one)
+            # 0.16.1: a running pause and the devices without a state for a while (only while there is one)
             **({"pause_until": w.pause.until.isoformat(), "pause_remaining_min": w.pause.remaining_min(now)}
                if w.pause.active(now) else {}),
-            # 0.16.3: the same pause in Plugwhen (coupled, Plugwhen there), for the line on the dashboard
+            # 0.16.1: the same pause in Plugwhen (coupled, Plugwhen there), for the line on the dashboard
             **({"pause_linked": True} if w.pause.active(now) and w.pause_linked() else {}),
             **({"unreachable": u} if (u := w.reach.names()) else {}),
             "interventions": w.intervention_names(),

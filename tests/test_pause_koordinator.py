@@ -1,4 +1,4 @@
-"""E6 pause for some hours and E7 'device not reachable' (0.16.2) in the integration: status, texts, translations, the select, the
+"""E6 pause for some hours and E7 'device not reachable' (0.16.1) in the integration: status, texts, translations, the select, the
 status attributes, the store and the cycle. coordinator.py and select.py import Home Assistant, so their functions are read from the
 source (ast), as in test_wallbox_pause_setup; the whole coordinator runs in tests/install/coord_pause_guard_test.py (Docker)."""
 
@@ -250,7 +250,7 @@ def _partner(until=None, set_at=None, source="hand", option="off"):
 
 
 class CouplingTests(CycleTests):
-    """The coupling with Plugwhen (0.16.3): read only, the last input wins, a message only on the side of the input."""
+    """The coupling with Plugwhen (0.16.1): read only, the last input wins, a message only on the side of the input."""
 
     def test_follows_a_later_input_of_plugwhen_without_a_message(self):
         w = self._fake(partner=_partner(T0 + timedelta(hours=2), T0, option="2h"))
@@ -412,7 +412,7 @@ class StatusAttributeTests(unittest.TestCase):
 
 
 class CouplingSwitchTests(unittest.TestCase):
-    """The switch *Link pause with Plugwhen* (0.16.3): restored, default on, in every language, on the dashboard."""
+    """The switch *Link pause with Plugwhen* (0.16.1): restored, default on, in every language, on the dashboard."""
 
     def test_switch_default_on_and_restored(self):
         code = _code("switch.py", "async_setup_entry")

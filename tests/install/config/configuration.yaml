@@ -60,7 +60,7 @@ input_boolean:
   pool_pumpe:
     name: Poolpumpe
     initial: true
-  # E7 'device not reachable' (0.16.2): a switch whose availability the test sets (no initial: kept over a restart)
+  # E7 'device not reachable' (0.16.1): a switch whose availability the test sets (no initial: kept over a restart)
   heizstab:
     name: Heizstab an
   heizstab_erreichbar:

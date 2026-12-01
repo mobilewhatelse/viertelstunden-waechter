@@ -110,11 +110,11 @@ MESSAGES: dict[str, dict[str, str]] = {
         "res_end": "Akku-Reserve beendet ({reason}): {name} wieder wie vorher",
         "res_end_changed": "Akku-Reserve beendet ({reason}): {name} inzwischen anders eingestellt, nichts geändert",
         "plan_pause": "Ladeplan: Laden pausiert (außerhalb der geplanten Zeiten)",
-        # pause for some hours and devices without a state (0.16.2)
+        # pause for some hours and devices without a state (0.16.1)
         "pause_start": "Pause bis {until}: Der Wächter gibt alles zurück und greift nicht ein. Danach arbeitet er von selbst wieder wie vorher.",
         "pause_end": "Pause vorbei: Der Wächter arbeitet wieder wie vorher.",
         "pause_cancel": "Pause beendet: Der Wächter arbeitet wieder wie vorher.",
-        # coupled with the pause of Plugwhen (0.16.3): only in the log, the message comes from the side of the input
+        # coupled with the pause of Plugwhen (0.16.1): only in the log, the message comes from the side of the input
         "pause_follow": "Pause aus Plugwhen übernommen: bis {until}. Der Wächter gibt alles zurück und greift nicht ein.",
         "pause_follow_end": "Pause in Plugwhen beendet: Der Wächter arbeitet wieder wie vorher.",
         "lost": "{name} ist nicht erreichbar seit {since:%H:%M}.",

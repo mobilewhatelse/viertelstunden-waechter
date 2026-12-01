@@ -818,8 +818,8 @@ pause with Plugwhen*, on by default); if evcc is set up, the pause also covers t
 |---|---|
 | `select` Mode | Off / Observe only / Active |
 | `select` Strategy | Least loss of comfort / Strict priority order |
-| `select` Pause | None / 1 / 2 / 4 / 8 / 24 hours: the guard does not intervene, then works as before by itself (0.16.2); attributes `pause_until`, `pause_set_at`, `pause_source` (0.16.3) |
-| `switch` Link pause with Plugwhen | on by default: the pause of the guard and of Plugwhen belong together, the last input wins (0.16.3) |
+| `select` Pause | None / 1 / 2 / 4 / 8 / 24 hours: the guard does not intervene, then works as before by itself (0.16.1); attributes `pause_until`, `pause_set_at`, `pause_source` (0.16.1) |
+| `switch` Link pause with Plugwhen | on by default: the pause of the guard and of Plugwhen belong together, the last input wins (0.16.1) |
 | `number` Limit, Safety margin | kW |
 | `sensor` Status | with attributes `interventions`, `recent`, `today` (log lines with reasons), `configuration` |
 | `sensor` Quarter-hour energy so far, forecast, allowed import now | running quarter hour |

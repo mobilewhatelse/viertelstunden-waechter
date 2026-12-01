@@ -1,4 +1,4 @@
-"""Pause for some hours and 'device not reachable' (0.16.2) in the coordinator: start, end by hand and by itself (once), the store
+"""Pause for some hours and 'device not reachable' (0.16.1) in the coordinator: start, end by hand and by itself (once), the store
 after a restart, the charge plan pauses nothing during a pause, and a switch without a state announced once and once when back.
 The coordinator's own methods with a fake Home Assistant. Needs Home Assistant installed, so it runs in its Docker image:
 

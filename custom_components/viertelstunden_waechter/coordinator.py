@@ -244,10 +244,10 @@ class Waechter:
         self._proto_saved: datetime | None = None
         self._proto_failed = False
         self._model_store: Store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.model")
-        # pause for some hours (0.16.2) and devices without a state (0.16.2): both kept in the store, so a restart goes on
+        # pause for some hours (0.16.1) and devices without a state (0.16.1): both kept in the store, so a restart goes on
         self.pause = Pause()
         self.reach = Reach()
-        # coupled with the pause of Plugwhen (0.16.3, only when both are installed): read only, never a service at Plugwhen
+        # coupled with the pause of Plugwhen (0.16.1, only when both are installed): read only, never a service at Plugwhen
         self.pause_coupled = True   # switch, default on; without Plugwhen it does nothing
         self._partner_id: str | None = None
         self._partner_scanned: datetime | None = None
@@ -370,7 +370,7 @@ class Waechter:
             await self._tick()
 
     async def async_set_pause(self, option: str) -> None:
-        """Pause for some hours (0.16.2): 'off' ends a running pause, any other option starts one (the mode itself stays)."""
+        """Pause for some hours (0.16.1): 'off' ends a running pause, any other option starts one (the mode itself stays)."""
         now = dt_util.now()
         if option == "off":
             if self.pause.cancel(now):
@@ -400,7 +400,7 @@ class Waechter:
         return self.pause.active(now)
 
     def _pause_partner(self, now: datetime) -> str | None:
-        """The pause select of Plugwhen (0.16.3): a select of a Plugwhen config entry whose unique_id ends with `_pause` (no fixed
+        """The pause select of Plugwhen (0.16.1): a select of a Plugwhen config entry whose unique_id ends with `_pause` (no fixed
         entity id), looked up again every 10 minutes; None without Plugwhen. A listener on its state follows it at once."""
         if self._partner_scanned is not None and now - self._partner_scanned < timedelta(minutes=10):
             return self._partner_id
@@ -939,7 +939,7 @@ class Waechter:
             if self.mode != MODE_OFF:
                 await self._reach_step(now, readings)
             locked = self._is_on(self.cfg.get(CONF_LOCK), False)
-            self._couple_step(now)   # the pause of Plugwhen (0.16.3): follow a later input there (read only)
+            self._couple_step(now)   # the pause of Plugwhen (0.16.1): follow a later input there (read only)
             paused = await self._pause_step(now)   # a pause works like the mode off, the mode itself stays
             execute = self.mode == MODE_ACTIVE and not locked and not paused
             if execute != self.executing:

@@ -234,7 +234,7 @@ entered service nothing is sent; the switch alone is not enough. In observe mode
 the **first real intervention** (at most every 30 minutes) and as a **summary** when everything is given back.
 
 **I have guests or a party: how do I switch the guard off for a while?**
-From 0.16.2 with the selection **Pause** (dashboard, *Settings*, right below the mode): 1, 2, 4, 8 or 24 hours. The guard gives back everything it changed at
+From 0.16.1 with the selection **Pause** (dashboard, *Settings*, right below the mode): 1, 2, 4, 8 or 24 hours. The guard gives back everything it changed at
 once, does not intervene in that time (the charge plan pauses nothing either) and afterwards works as before by itself. You do not need to change the mode, and
 you cannot forget the pause: longer than 24 hours is not possible. *None* ends it earlier. The status shows *Paused* with the end, a restart in between goes on
 with the rest of the time. With *Message on intervention* a message comes at the start and at the end.

@@ -1,10 +1,10 @@
-"""Pause for some hours (0.16.2): the guard hands everything back, watches nothing and comes back by itself (pure Python).
+"""Pause for some hours (0.16.1): the guard hands everything back, watches nothing and comes back by itself (pure Python).
 
 For a party, guests who charge, a test. The pause ends at its time (or by hand) and never stays on by mistake: the end is stored,
 so a restart in between goes on with the rest of the time. While it runs, the guard behaves as in the mode *off*; the chosen
 mode itself is not changed.
 
-Coupled with Plugwhen (0.16.3, only when both are installed): each side keeps its pause as (until, set_at, source) and shows the
+Coupled with Plugwhen (0.16.1, only when both are installed): each side keeps its pause as (until, set_at, source) and shows the
 three values as attributes of its pause select. The last input wins, the other side follows by reading only (`follow`), never by a
 service call, so there is no loop. `set_at` is the time of the original input, `source` is `hand` (entered here) or `partner`.
 """

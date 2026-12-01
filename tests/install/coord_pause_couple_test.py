@@ -1,4 +1,4 @@
-"""The pause coupled with Plugwhen (0.16.3) and the pause with evcc, in the coordinator (concept KONZEPT_PAUSE_KOPPLUNG, cases 3, 5, 8,
+"""The pause coupled with Plugwhen (0.16.1) and the pause with evcc, in the coordinator (concept KONZEPT_PAUSE_KOPPLUNG, cases 3, 5, 8,
 10, 11 on the side of the guard): finds the pause select of Plugwhen in the entity registry (unique_id ends with `_pause`), follows on
 a state change and in the cycle, never calls a service at Plugwhen, removes its listener when unloaded; messages only on the side of
 the input; the whole cycle in a pause (everything given back with the reason pause, nothing sent to evcc, the mode stays, afterwards
