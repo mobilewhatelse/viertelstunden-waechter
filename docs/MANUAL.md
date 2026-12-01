@@ -602,6 +602,24 @@ can see why it acted; the status attribute `forecast_reserve_kw` shows the reser
   limit or margin).
 
 `reserve_plan` and `reserve_plan_computed_at` are not written to the recorder.
+
+**Plugwhen's lowered charging current (read by the guard).** Plugwhen can lower the charging current of the wallbox to its
+planned power in a grid window (*charging current to plan*, e.g. 16 A -> 10 A) and gives its original back at the window's end.
+If the guard throttles in such a window, the value at the start of its intervention is Plugwhen's (10 A), not the real original.
+So that 10 A does not stay on the wallbox, the guard reads, **only while it holds a wallbox current or a throttle number**, the
+attribute `current` of Plugwhen's charge plan sensors (unique_id ending with `_charge_plan`, looked up every 10 minutes):
+
+- `entity`: the current entity Plugwhen wrote to; must be the guard's *charging current setting* (wallbox) or *number* (throttle).
+- `written_a`: Plugwhen's value. Only if it is the guard's original of the intervention is `orig_a` taken.
+- `orig_a`: the real original. It is kept with the intervention (also over a restart), so it stays when Plugwhen forgets its value.
+- `window_until`, `why`: while the window runs (`window_until` later than now, or unknown, and `why` not `restore_pending`) the
+  guard gives back only to Plugwhen's value, as before, and Plugwhen gives back its own original at the window's end. After it,
+  the guard gives back up to `orig_a` (never above the device's maximum), stepwise as usual, or at once if the car stopped
+  charging, at a pause, a change of mode or a restart.
+
+Nothing is written at Plugwhen. Without Plugwhen, with another entity or without the attribute, everything stays as before. The
+control itself does not change; only the value it gives back to.
+
 Needs *Learn and show the load forecast* (on) and enough samples: the history import fills the profile at first with
 hourly means (peaks underestimated), the live quarter hours make it accurate within a few weeks. In **observe mode**
 it only logs what it would do. Recommended: switch it on after a few days, once the weekly profile looks right.

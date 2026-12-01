@@ -4,6 +4,19 @@ Format: newest first. German version below each English block is a short summary
 
 ## Unreleased - Dashboard im neuen Designsystem
 
+- **Plugwhen's lowered charging current no longer becomes the guard's original.** When Plugwhen had lowered the charging
+  current to its plan (e.g. 16 A -> 10 A) and the guard throttled in that window, the guard took 10 A as its original and gave
+  back only to 10 A; if Plugwhen had forgotten its value by then, 10 A stayed on the wallbox. The guard now reads Plugwhen's
+  attribute `current` of the charge plan sensor (only while it holds a wallbox current or a throttle number, only read): while
+  Plugwhen's window runs it gives back to Plugwhen's value as before, afterwards up to Plugwhen's real original (`orig_a`, kept
+  with the intervention, never above the device's maximum). Without Plugwhen nothing changes, no new setting, the control is the
+  same. See the manual, section *For Plugwhen*. *Deutsch:* **Plugwhens gesenkter Ladestrom wird nicht mehr zum Original des
+  Wächters.** Hatte Plugwhen den Ladestrom auf seinen Plan gesenkt (z. B. 16 A -> 10 A) und drosselte der Wächter in diesem
+  Fenster, merkte er sich 10 A als Original und gab nur bis 10 A frei; hatte Plugwhen seinen Wert bis dahin vergessen, blieben
+  10 A auf der Wallbox. Der Wächter liest jetzt Plugwhens Attribut `current` am Ladeplan-Sensor (nur solange er einen
+  Wallbox-Strom oder eine Drossel-Zahl hält, nur lesend): solange Plugwhens Fenster läuft, gibt er wie bisher bis zu Plugwhens
+  Wert frei, danach bis zu Plugwhens echtem Original (`orig_a`, beim Eingriff gespeichert, nie über dem Gerätemaximum). Ohne
+  Plugwhen ändert sich nichts, keine neue Einstellung, die Regelung bleibt gleich. Siehe Anleitung, Abschnitt *For Plugwhen*.
 - **Reserve per quarter hour for Plugwhen.** The status sensor has four new attributes so that Plugwhen can follow
   *Throttle ahead using the forecast* exactly instead of guessing it: `predictive` (the switch), `paused` (a pause runs),
   `reserve_plan` (per quarter hour of the next 24 hours from the current one: `start` with time zone, `reserve_kw` = the reserve
