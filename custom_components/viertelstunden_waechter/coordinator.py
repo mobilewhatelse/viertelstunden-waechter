@@ -30,6 +30,7 @@ from .const import D_ART, D_BATTERY_POWER, D_MAX_CURRENT
 from .const import D_RUNNING, D_START_KW, PRECAUTION_ENTITIES
 from .const import D_MAY_PAUSE, D_WB_PAUSE, D_WB_PAUSE_VALUE, D_WB_RESUME, D_WB_RESUME_VALUE
 from . import autoakku as ak
+from . import plugwhen_original as po
 from . import berater
 from . import geraete_check as gc
 from . import protokoll as pr
@@ -251,6 +252,9 @@ class Waechter:
         self._partner_id: str | None = None
         self._partner_scanned: datetime | None = None
         self._partner_unsub = None
+        # Plugwhen's lowered charging current is not the guard's original (plugwhen_original.py, review 01.12.2026, fund 1)
+        self._pw_plans: list[str] = []
+        self._pw_plans_scanned: datetime | None = None
         self._store: Store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         self._unsub = None
         self._lock = asyncio.Lock()
@@ -869,7 +873,50 @@ class Waechter:
                     st = self._state(d.get(D_RUNNING))
                     r.running = None if st is None else st.state in ("on", "true", "running", "1")
             out[dev_id] = r
+        self._outer_hints(out)
         return out
+
+    def _plugwhen_plans(self, now: datetime) -> list[str]:
+        """The charge plan sensors of Plugwhen (unique_id ends with `_charge_plan`), looked up again every 10 minutes; [] without
+        Plugwhen (plugwhen_original.py)."""
+        scanned = getattr(self, "_pw_plans_scanned", None)
+        if scanned is not None and now - scanned < timedelta(minutes=10):
+            return self._pw_plans
+        self._pw_plans_scanned, found = now, []
+        try:
+            from homeassistant.helpers import entity_registry as er
+
+            entries = self.hass.config_entries.async_entries(ak.PLATFORM)
+            if entries:
+                reg = er.async_get(self.hass)
+                found = po.find_plans((e.entity_id, e.domain, e.unique_id, bool(e.disabled_by))
+                                      for c in entries for e in er.async_entries_for_config_entry(reg, c.entry_id))
+        except Exception:  # noqa: BLE001 - only the hint: the guard goes on without it
+            _LOGGER.debug("Charge plans of Plugwhen not found", exc_info=True)
+        self._pw_plans = found
+        return found
+
+    def _outer_hints(self, out: dict[str, Reading]) -> None:
+        """Plugwhen's lowered charging current on a wallbox or number the guard holds (review 01.12.2026, fund 1): its value, its
+        real original and whether its window runs, from the attribute `current` of Plugwhen's charge plan sensors. Only read,
+        only while the guard holds a device; without Plugwhen nothing (plugwhen_original.py)."""
+        ivs = getattr(getattr(self, "guard", None), "interventions", None)
+        if not ivs:
+            return
+        try:
+            now = dt_util.now()
+            plans = self._plugwhen_plans(now)
+            if not plans:
+                return
+            attrs = [st.attributes for st in (self.hass.states.get(e) for e in plans) if st is not None]
+            for dev_id in ivs:
+                d, r = self.raw_devices.get(dev_id) or {}, out.get(dev_id)
+                eid = d.get(D_CURRENT) if d.get(D_KIND) == KIND_WALLBOX else d.get(D_VALUE) if d.get(D_KIND) == KIND_THROTTLE else None
+                h = po.hint(attrs, eid, now) if r is not None and eid else None
+                if h is not None:
+                    r.outer_set, r.outer_orig, r.outer_hold = h
+        except Exception:  # noqa: BLE001 - only the hint: the guard goes on without it
+            _LOGGER.debug("Charging current of Plugwhen not read", exc_info=True)
 
     def _wb_paused(self, d: dict[str, Any]) -> bool | None:
         """Wallbox pause (0.16.0, Beta): whether its pause command shows (the setting holds the pause value); None for a button, without

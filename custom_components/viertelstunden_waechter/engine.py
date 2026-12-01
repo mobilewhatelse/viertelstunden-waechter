@@ -172,6 +172,11 @@ class Reading:
     power_gap_s: float | None = None  # typical seconds between new values of the power sensor (None: not measured yet)
     running: bool | None = None   # precautionary lock: the "running" entity of the device (None = none, the power decides)
     mode: str | None = None       # wallbox behind evcc: the mode of the loadpoint (remembered when the guard pauses it)
+    # Plugwhen's lowered charging current on this device (plugwhen_original.py, review 01.12.2026, fund 1): its value, its real
+    # original, and whether its window still runs; None/False without Plugwhen (then nothing changes)
+    outer_set: float | None = None
+    outer_orig: float | None = None
+    outer_hold: bool = False
     paused: bool | None = None    # wallbox: it is paused now (evcc mode off, the pause command shows); None = cannot tell
 
 
@@ -490,6 +495,10 @@ class Guard:
         self._now = now
         self.max_plausible_kw = plausible_kw(limit_kw)
         self._account(now, grid_kw, counter_kwh)
+        for dev_id, iv in self.interventions.items():   # Plugwhen's original (fund 1): {} or no hint changes nothing
+            r = readings.get(dev_id)
+            if r is not None and r.outer_set is not None and dev_id in self.devices:
+                self._outer_adopt(self.devices[dev_id], iv, r)
         target = limit_kw - margin_kw
         q_end = self.quarter + timedelta(minutes=15)
         rest_h = max(1.0, (q_end - now).total_seconds()) / 3600.0
@@ -1157,11 +1166,33 @@ class Guard:
         self._wbt(dev.id)["changed"] = now
         return [Action(dev.id, "set_value", new, self.t("thr_down", name=dev.name, cur=cur, new=new, excess=excess))]
 
+    # ---------- Plugwhen's lowered value (plugwhen_original.py, review 01.12.2026, fund 1) ----------
+
+    @staticmethod
+    def _outer_adopt(dev: DeviceConfig, iv: dict[str, Any], r: Reading) -> None:
+        """The guard's original is Plugwhen's lowered value: keep Plugwhen's real original with the intervention."""
+        key = "orig_current" if dev.kind == KIND_WALLBOX else "orig_value" if dev.kind == KIND_THROTTLE else None
+        if key is None or "orig_outer" in iv or iv.get(key) is None or r.outer_set is None or r.outer_orig is None:
+            return
+        base = float(iv[key])
+        if abs(base - float(r.outer_set)) < 1e-6 and float(r.outer_orig) > base + 1e-6:
+            iv["orig_outer"] = float(r.outer_orig)
+
+    def _outer_top(self, dev: DeviceConfig, iv: dict[str, Any], r: Reading, orig: float, top: float) -> float:
+        """What to give back to: the guard's original, or Plugwhen's real original once Plugwhen's window is over (never above
+        `top`, the device's maximum). Without Plugwhen: `orig`, as before."""
+        if r.outer_set is not None:
+            self._outer_adopt(dev, iv, r)
+        outer = iv.get("orig_outer")
+        if outer is None or r.outer_hold:
+            return orig
+        return max(orig, min(float(outer), float(top)))
+
     def _thr_release(self, dev: DeviceConfig, r: Reading, room: float, now: datetime, force: bool) -> list[Action]:
         iv = self.interventions[dev.id]
         t = self._wbt(dev.id)
         cur = self._thr_value(dev, r)
-        orig = float(iv.get("orig_value", dev.max_value))
+        orig = self._outer_top(dev, iv, r, float(iv.get("orig_value", dev.max_value)), dev.max_value)
         if force:
             del self.interventions[dev.id]
             return [Action(dev.id, "set_value", orig, self.t("thr_back", name=dev.name, v=orig), False)]
@@ -1328,7 +1359,7 @@ class Guard:
         if not force and _secs(t.get("resumed"), now) < RESUME_WAIT_S:
             return []   # allowed again after a pause: the car starts at the minimum current, raised only afterwards
         cur = int(r.current_a if r.current_a is not None else dev.max_current)
-        orig = int(iv.get("orig_current") or dev.max_current)
+        orig = int(self._outer_top(dev, iv, r, int(iv.get("orig_current") or dev.max_current), dev.max_current))
         if force or not self._charging(dev.id, r, now):
             acts = [Action(dev.id, "set_current", orig, self.t("wb_back", name=dev.name, a=orig), False)]
             if iv.get("switched") and iv.get("orig_phase"):
