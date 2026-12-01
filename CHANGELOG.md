@@ -4,6 +4,19 @@ Format: newest first. German version below each English block is a short summary
 
 ## Unreleased - Dashboard im neuen Designsystem
 
+- **Reserve per quarter hour for Plugwhen.** The status sensor has four new attributes so that Plugwhen can follow
+  *Throttle ahead using the forecast* exactly instead of guessing it: `predictive` (the switch), `paused` (a pause runs),
+  `reserve_plan` (per quarter hour of the next 24 hours from the current one: `start` with time zone, `reserve_kw` = the reserve
+  the guard would apply there, the same calculation as in the cycle, and `target_kw` = effective limit minus margin; empty with the
+  switch off, during a pause or outside the mode *Active*) and `reserve_plan_computed_at`. Worked out once per quarter hour and at
+  once after a change of switch, pause, mode, limit or margin; the list and its time are not recorded. The control does not change.
+  *Deutsch:* **Reserve je Viertelstunde für Plugwhen.** Der Statussensor hat vier neue Attribute, damit Plugwhen *Vorausschauend
+  drosseln nach Prognose* genau nachvollziehen kann statt es zu schätzen: `predictive` (der Schalter), `paused` (eine Pause läuft),
+  `reserve_plan` (je Viertelstunde der nächsten 24 Stunden ab der aktuellen: `start` mit Zeitzone, `reserve_kw` = die Reserve, die
+  der Wächter dort anwenden würde, dieselbe Rechnung wie im Regelschritt, und `target_kw` = wirksame Grenze minus
+  Sicherheitsabstand; leer bei Schalter aus, während einer Pause oder außerhalb der Betriebsart *Aktiv*) und
+  `reserve_plan_computed_at`. Einmal je Viertelstunde gerechnet und sofort nach einer Änderung von Schalter, Pause, Betriebsart,
+  Grenze oder Sicherheitsabstand; Liste und Zeitpunkt kommen nicht in den Recorder. An der Regelung ändert sich nichts.
 - **Pause linked with Plugwhen.** If Plugwhen is installed too, the pause of the guard and the pause of Plugwhen belong together:
   a pause in the guard is a pause in Plugwhen and the other way round; ending it (or another length) in one of them counts for both.
   The last input wins, the other side follows by only reading it (never through a service, so nothing goes back and forth). The

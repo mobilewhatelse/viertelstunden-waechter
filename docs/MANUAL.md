@@ -589,6 +589,19 @@ the *smooth* levers:
 Release is the other way round: when the risk quarter hour is over the reserve is zero and the usual stepwise
 give-back follows. The log lines start with "Vorausschauend (laut Prognose Spitzen bis ... kW, typisch ... kW):", so you
 can see why it acted; the status attribute `forecast_reserve_kw` shows the reserve of the running quarter hour.
+
+**For Plugwhen (and other planners), status sensor attributes** (display only, the control does not use them):
+
+- `predictive`: the switch *Throttle ahead using the forecast* (true/false).
+- `paused`: a pause is running (`pause_until` as before).
+- `reserve_plan`: one entry `{"start", "reserve_kw", "target_kw"}` per quarter hour of the next 24 hours, from the current one,
+  ascending; `start` in ISO 8601 with time zone, `reserve_kw` the reserve the guard would apply there (the same calculation as in
+  the cycle), `target_kw` = effective limit minus margin for that quarter hour. **Empty** with the switch off, during a pause and
+  outside the mode *Active*. Without the load forecast every reserve is 0.
+- `reserve_plan_computed_at`: when the list was worked out (once per quarter hour, at once after a change of switch, pause, mode,
+  limit or margin).
+
+`reserve_plan` and `reserve_plan_computed_at` are not written to the recorder.
 Needs *Learn and show the load forecast* (on) and enough samples: the history import fills the profile at first with
 hourly means (peaks underestimated), the live quarter hours make it accurate within a few weeks. In **observe mode**
 it only logs what it would do. Recommended: switch it on after a few days, once the weekly profile looks right.
