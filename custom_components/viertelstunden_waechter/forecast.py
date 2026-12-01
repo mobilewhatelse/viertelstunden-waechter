@@ -17,7 +17,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from statistics import median
 from typing import Any
 
@@ -207,6 +207,54 @@ def reserve_kw(model: LoadModel, when: datetime, target_kw: float, cap: float = 
     if spike < RESERVE_MIN_KW:
         return 0.0, None
     return round(spike, 2), {"typical": p[0], "high": p[1], "n": p[2]}
+
+
+PLAN_HOURS = 24
+
+
+def reserve_plan(model: LoadModel, now: datetime, target_at: Callable[[datetime], float],
+                 temp_at: Callable[[datetime], float | None] | None = None, curve: WeatherCurve | None = None,
+                 hours: int = PLAN_HOURS) -> list[dict[str, Any]]:
+    """For Plugwhen (display only): per quarter hour of the next `hours` hours, from the current one, the reserve the guard would
+    apply there (`reserve_kw` with the target of that quarter hour) and that target. Steps of 15 real minutes, also over the
+    change of time (the wall time of each step is that of its own offset)."""
+    start = floor_quarter(now)
+    tz = start.tzinfo
+    base = start.astimezone(timezone.utc) if tz is not None else start
+    out: list[dict[str, Any]] = []
+    for i in range(hours * 4):
+        t = base + timedelta(minutes=15 * i)
+        t = t.astimezone(tz) if tz is not None else t
+        target = float(target_at(t))
+        r, _ = reserve_kw(model, t, target, temp=temp_at(t) if temp_at else None, curve=curve)
+        out.append({"start": t.isoformat(), "reserve_kw": float(r), "target_kw": round(target, 3)})
+    return out
+
+
+class PlanCache:
+    """The last reserve plan: worked out again only in a new quarter hour or when the inputs (`key`) change."""
+
+    def __init__(self) -> None:
+        self.key: Any = None
+        self.quarter: datetime | None = None
+        self.computed_at: datetime | None = None
+        self.plan: list[dict[str, Any]] = []
+
+    def get(self, now: datetime, key: Any, compute: Callable[[], list[dict[str, Any]]]) -> tuple[list[dict[str, Any]], datetime]:
+        q = floor_quarter(now)
+        if self.computed_at is None or key != self.key or q != self.quarter:
+            self.plan, self.key, self.quarter, self.computed_at = list(compute()), key, q, now
+        return self.plan, self.computed_at
+
+
+def reserve_plan_attributes(cache: PlanCache, now: datetime, predictive: bool, paused: bool, mode: str, key: Any,
+                            compute: Callable[[], list[dict[str, Any]]]) -> dict[str, Any]:
+    """Status attributes for Plugwhen: the switch, the pause and the plan; the plan is empty without the switch, in a pause and
+    outside the mode active (then the guard applies no reserve)."""
+    on = bool(predictive) and not paused and mode == "active"
+    plan, at = cache.get(now, (on, key) if on else (on,), compute if on else list)
+    return {"predictive": bool(predictive), "paused": bool(paused), "reserve_plan": [dict(p) for p in plan],
+            "reserve_plan_computed_at": at.isoformat()}
 
 
 def combine(house: LoadModel, wallbox: LoadModel) -> LoadModel:

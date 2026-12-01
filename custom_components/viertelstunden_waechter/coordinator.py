@@ -42,6 +42,7 @@ from .messages import Messages, limit_note, log_line, notify_hint, notify_target
 from .export import days_csv, quarters_csv
 from .forecast import (
     MAX_PLAUSIBLE_KW, UNPLUGGED_HOUSE_ONLY_QUARTERS, LoadModel, WeatherCurve, add_running_charge, apply_car_plan, combine, quiet_until, running_charge_hours, splice, wallbox_total_w, fit_curve, parse_plan_windows, hourly, reserve_kw, reserve_window, risk_windows, weekly_profile, frozen_value, is_freeze, recharge_due,
+    PlanCache, reserve_plan, reserve_plan_attributes,
 )
 from .corrections import correct_quarter as _correct_quarter, remove_quarter as _remove_quarter
 from . import rueckmeldung as rm
@@ -137,6 +138,7 @@ class Waechter:
         self.paid_peak = True            # an already reached month peak above the limit raises the limit for the month
         self.notify_intervention = True  # message at the first intervention (at most every 30 minutes)
         self.predictive = False          # use the load forecast: lower the wallbox early in a risk quarter hour (default off)
+        self._reserve_plan = PlanCache() # the reserve per quarter hour for Plugwhen (status attribute, display only)
         self.prewarn = False             # message before an intervention: the quarter hour heads for the limit (default off)
         self.forecast_smooth = False     # display only: the forecast leans on the typical value in the first 2 minutes (default off)
         self.weekly_enabled = True       # weekly report on Monday morning
@@ -1024,6 +1026,25 @@ class Waechter:
         eff = self.effective_limit(now)
         return {"limit_kw": self.limit_kw, "effective_limit_kw": round(eff, 3),
                 "limit_note": limit_note(self.hass.config.language, self.limit_kw, eff)}
+
+    def reserve_plan_attrs(self, now: datetime) -> dict[str, Any]:
+        """For Plugwhen (display only, the control does not use it): `predictive`, `paused`, `reserve_plan` (per quarter hour of the
+        next 24 hours the reserve the cycle would apply, with the same `reserve_kw`, model, temperature and curve, and the target
+        `effective limit - margin`) and `reserve_plan_computed_at`. Worked out once per quarter hour or when switch, pause, mode,
+        limit or margin change. Without the load forecast the cycle applies no reserve: then every value is 0."""
+        cache = getattr(self, "_reserve_plan", None)
+        if cache is None:
+            cache = self._reserve_plan = PlanCache()
+        paused = self.pause.active(now)
+        key = (self.limit_kw, self.margin_kw, round(self.effective_limit(now), 3), self.paid_peak, self.forecast_enabled,
+               self.weather_enabled)
+
+        def compute() -> list[dict[str, Any]]:
+            view = self._view_now() if self.forecast_enabled else LoadModel()
+            return reserve_plan(view, now, lambda t: self.effective_limit(t) - self.margin_kw, temp_at=self._temp_at,
+                                curve=self.curve if self.weather_enabled else None)
+
+        return reserve_plan_attributes(cache, now, self.predictive, paused, self.mode, key, compute)
 
     def notify_hint(self) -> str | None:
         """0.16.0: *Message on intervention* on but no notify service entered (user case: waited for messages that could not come).

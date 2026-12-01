@@ -178,8 +178,21 @@ def _cars(w) -> list[dict[str, Any]]:
     return out if isinstance(out, list) else []
 
 
+def _reserve_plan(w, now) -> dict[str, Any]:
+    """The reserve per quarter hour for Plugwhen, {} for a guard without it or when working it out fails (the status stays)."""
+    attrs = getattr(w, "reserve_plan_attrs", None)
+    if not callable(attrs):
+        return {}
+    try:
+        out = attrs(now)
+    except Exception:  # noqa: BLE001 - display only
+        _chart_failed("reserve_plan")
+        return {}
+    return out if isinstance(out, dict) else {}
+
+
 class StatusSensor(WaechterEntity, SensorEntity):
-    _unrecorded_attributes = frozenset({"profile", "hours", "hours_house", "windows", "days", "months", "peaks_by_day", "today", "recent", "configuration", "text", "precaution", "limit_note", "notify_hint", "pause_until", "pause_remaining_min", "unreachable", "pause_linked"})
+    _unrecorded_attributes = frozenset({"profile", "hours", "hours_house", "windows", "days", "months", "peaks_by_day", "today", "recent", "configuration", "text", "precaution", "limit_note", "notify_hint", "pause_until", "pause_remaining_min", "unreachable", "pause_linked", "reserve_plan", "reserve_plan_computed_at"})
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = STATUS_OPTIONS
     _attr_icon = "mdi:shield-half-full"
@@ -222,6 +235,8 @@ class StatusSensor(WaechterEntity, SensorEntity):
             "configuration": w.configuration(),
             # precautionary lock (draft): only when a setting device has a start power or measured starts
             **({"precaution": pc} if (pc := w.precaution_info()) else {}),
+            # Unreleased, for Plugwhen: predictive, paused, reserve_plan, reserve_plan_computed_at (display only)
+            **_reserve_plan(w, now),
         }
 
 
