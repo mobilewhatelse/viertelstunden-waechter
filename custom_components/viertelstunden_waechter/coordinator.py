@@ -185,6 +185,7 @@ class Waechter:
         self.sources_differ = False          # sensor and evcc differ clearly (shown, never averaged)
         self._grid_differ = GridDiffer()      # lag-tolerant and only a lasting difference (0.15.1, evcc with cloud values)
         self._on_backup = False
+        self.src_reach = Reach()                # drop counts of the set-up sources (grid counter, outdoor temperature ...), no messages
         self.grid_drops: dict[str, int] = {}    # drops of the grid sensor today (the guard took evcc), for the device check
         self.wallbox_twice: str | None = None   # "wallbox name / evcc name" while both seem to be the same wallbox
         self._twice_since: datetime | None = None
@@ -281,6 +282,7 @@ class Waechter:
         self._plan_paused = bool(data.get("plan_paused"))  # resumed by the first cycle (the plan switch is off)
         self.pause = Pause.from_dict(data.get("pause"))   # a restart in the middle of a pause goes on with the rest of it
         self.reach = Reach.from_dict(data.get("reach"), dt_util.now())   # review 2: the time HA was off does not count
+        self.src_reach = Reach.from_dict(data.get("src_reach"), dt_util.now())
         gd = data.get("grid_drops")
         self.grid_drops = {str(k): int(v) for k, v in gd.items()} if isinstance(gd, dict) else {}   # drops of the grid sensor today
         if self.month_peak.get("month") and self.month_peak["month"] not in self.months:
@@ -688,10 +690,43 @@ class Waechter:
             row = gc.unstable_row(name, n, self.t.lang)
             if row:
                 out.append(row)
-        row = gc.grid_sensor_row(self.grid_drops.get(now.strftime("%Y-%m-%d"), 0), self.t.lang)
-        if row:
-            out.append(row)
+        return out + self.source_rows(now)
+
+    def _sources(self) -> dict[str, tuple[str, str | None]]:
+        """What the guard needs to be set up, as {key: (name, entity id or None for evcc)}: only what is set."""
+        de = self.t.lang.startswith("de")
+        src: dict[str, tuple[str, str | None]] = {}
+        if self.cfg.get(CONF_GRID_POWER):
+            src["grid"] = ("Netzbezug-Sensor" if de else "Grid import sensor", self.cfg[CONF_GRID_POWER])
+        if self.cfg.get(CONF_GRID_ENERGY):
+            src["energy"] = ("Netzbezug-Zähler" if de else "Grid import counter", self.cfg[CONF_GRID_ENERGY])
+        if self.cfg.get(CONF_OUTDOOR_TEMP):
+            src["temp"] = ("Außentemperatur" if de else "Outdoor temperature", self.cfg[CONF_OUTDOOR_TEMP])
+        return src
+
+    def _src_ok(self, key: str, eid: str | None) -> bool:
+        if key == "grid":
+            return self.grid_source is not None and not self.grid_stale and self.grid_source != "evcc"
+        st = self._state(eid) if eid else None
+        return st is not None and st.state not in _BAD
+
+    def source_rows(self, now: datetime) -> list[dict[str, Any]]:
+        """A row per set-up source for the device check (all fine included): no value now or dropping out often is a warning."""
+        src = self._sources()
+        drops = self.src_reach.drops_today(now)
+        out = []
+        for key, (name, eid) in src.items():
+            n = self.grid_drops.get(now.strftime("%Y-%m-%d"), 0) if key == "grid" else drops.get(name, 0)
+            out.append(gc.source_row(name, self._src_ok(key, eid), n, self.t.lang))
         return out
+
+    def _src_step(self, now: datetime) -> None:
+        """Count the drops of the set-up sources (the grid sensor is counted where the guard switches to evcc)."""
+        devices = {k: (name, self._src_ok(k, eid)) for k, (name, eid) in self._sources().items() if k != "grid"}
+        before = sum(d["n"] for d in self.src_reach.drops.values())
+        self.src_reach.step(now, devices)
+        if sum(d["n"] for d in self.src_reach.drops.values()) != before:
+            self._store.async_delay_save(self._data, 30)
 
     def check_state(self) -> str:
         """Sensor state: without *Share anonymous data* there is no check."""
@@ -978,6 +1013,7 @@ class Waechter:
             readings = self._readings()
             if self.mode != MODE_OFF:
                 await self._reach_step(now, readings)
+                self._src_step(now)
             else:
                 self.reach.forget_open()   # review fund 3: a gap from before is not announced at once after switching on again
             locked = self._is_on(self.cfg.get(CONF_LOCK), False)
@@ -2647,6 +2683,7 @@ class Waechter:
             "pause": self.pause.to_dict(),
             "reach": self.reach.to_dict(),
             "grid_drops": self.grid_drops,
+            "src_reach": self.src_reach.to_dict(),
             "last_quarter_kw": self.last_quarter_kw,
             "executing": self.executing,
             "interventions": self.guard.interventions if self.executing else {},

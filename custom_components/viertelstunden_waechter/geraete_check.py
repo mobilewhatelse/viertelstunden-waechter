@@ -541,3 +541,18 @@ def grid_sensor_row(drops: int, lang: str | None) -> dict[str, Any] | None:
            "Check the connection of the meter (e.g. Wi-Fi or inverter).")
     return {"name": "Netzbezug-Sensor" if de else "Grid import sensor", "kind": "sensor", "art": None, "status": "warn",
             "found": [{"level": "warn", "text": txt}], "learning": None, "values": {}, "measured": {}}
+
+
+def source_row(name: str, ok: bool, drops: int, lang: str | None) -> dict[str, Any]:
+    """A row of the device check for something the guard needs to be set up (grid sensor, counter, evcc, outdoor temperature;
+    0.16.1): fine, no value now, or dropping out often today. Local, nothing is sent."""
+    de = (lang or "de").startswith("de")
+    found: list[dict[str, str]] = []
+    if not ok:
+        found.append({"level": "warn", "text": (f"{name} liefert gerade keinen Wert. Prüfe die Verbindung der Quelle." if de else
+                                                f"{name} has no value at the moment. Check the connection of the source.")})
+    elif drops >= GRID_DROPS_WARN:
+        found.append({"level": "warn", "text": (f"{name} ist heute {drops}-mal kurz ausgefallen. Meist ein Verbindungsproblem (WLAN, Router)." if de else
+                                                f"{name} dropped out {drops} times today. Usually a connection problem (Wi-Fi, router).")})
+    return {"name": name, "kind": "source", "art": None, "status": "warn" if found else "ok", "found": found, "learning": None,
+            "values": {}, "measured": {}}

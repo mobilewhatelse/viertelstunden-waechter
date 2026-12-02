@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import sim  # noqa: F401  (puts the integration folder on sys.path)
-from geraete_check import ART_HEAT_PUMP, ART_PUMP, ART_WATER_HEATER, DeviceCheck, Sample, grid_sensor_row, text, unstable_row
+from geraete_check import ART_HEAT_PUMP, ART_PUMP, ART_WATER_HEATER, DeviceCheck, Sample, grid_sensor_row, source_row, text, unstable_row
 
 TZ = timezone(timedelta(hours=1))
 T0 = datetime(2027, 1, 4, 8, 0, tzinfo=TZ)
@@ -472,3 +472,24 @@ class UnstableRowTests(unittest.TestCase):
         self.assertEqual((row["name"], row["status"]), ("Wallbox", "warn"))
         self.assertIn("5", row["found"][0]["text"])
         self.assertIn("5", unstable_row("Wallbox", 5, "en")["found"][0]["text"])
+
+
+class SourceRowTests(unittest.TestCase):
+    """03.12.2026 (user): everything the guard needs to be set up (grid sensor, counter, evcc, outdoor temperature) belongs to the
+    device check - a row each, "all fine" included, a warning when it has no value now or keeps dropping out."""
+
+    def test_fine(self):
+        row = source_row("Netzbezug-Sensor", True, 0, "de")
+        self.assertEqual((row["name"], row["status"], row["found"]), ("Netzbezug-Sensor", "ok", []))
+        self.assertEqual(row["kind"], "source")
+
+    def test_no_value_now_is_a_warning(self):
+        row = source_row("Netzbezug-Sensor", False, 0, "de")
+        self.assertEqual(row["status"], "warn")
+        self.assertIn("liefert", row["found"][0]["text"])
+
+    def test_dropping_often_is_a_warning(self):
+        row = source_row("Netzbezug-Sensor", True, 4, "de")
+        self.assertEqual(row["status"], "warn")
+        self.assertIn("4", row["found"][0]["text"])
+        self.assertIn("4", source_row("Grid import sensor", True, 4, "en")["found"][0]["text"])
