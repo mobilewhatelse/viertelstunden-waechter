@@ -702,11 +702,29 @@ class Waechter:
             src["energy"] = ("Netzbezug-Zähler" if de else "Grid import counter", self.cfg[CONF_GRID_ENERGY])
         if self.cfg.get(CONF_OUTDOOR_TEMP):
             src["temp"] = ("Außentemperatur" if de else "Outdoor temperature", self.cfg[CONF_OUTDOOR_TEMP])
+        if self.cfg.get(CONF_EVCC_URL) or any(d.get(D_EVCC_URL) for d in self.raw_devices.values()):
+            src["evcc"] = ("evcc", None)
+        pv = self._plugwhen_pv()
+        if pv:
+            src["pv"] = ("PV-Leistung (Plugwhen)" if de else "PV power (Plugwhen)", pv)
         return src
+
+    def _plugwhen_pv(self) -> str | None:
+        """The PV power sensor set up in Plugwhen (its option), None without Plugwhen or without that option: read only."""
+        try:
+            for e in self.hass.config_entries.async_entries(ak.PLATFORM):
+                pv = {**e.data, **e.options}.get("pv_power_entity")
+                if isinstance(pv, str) and pv.startswith("sensor."):
+                    return pv
+        except Exception:  # noqa: BLE001 - display only
+            _LOGGER.debug("PV sensor of Plugwhen not readable", exc_info=True)
+        return None
 
     def _src_ok(self, key: str, eid: str | None) -> bool:
         if key == "grid":
             return self.grid_source is not None and not self.grid_stale and self.grid_source != "evcc"
+        if key == "evcc":
+            return not self._evcc_down
         st = self._state(eid) if eid else None
         return st is not None and st.state not in _BAD
 
