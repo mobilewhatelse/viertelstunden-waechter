@@ -72,7 +72,7 @@ def make(test, plugwhen=True, notify=True, evcc=False):
     w = object.__new__(co.Waechter)
     w.t = Messages("de")
     w.notify_intervention = notify
-    w.pause, w.reach = Pause(), Reach()
+    w.pause, w.reach, w.src_reach, w.grid_drops = Pause(), Reach(), Reach(), {}
     w.pause_coupled = True
     w.raw_devices = {}
     w._partner_id, w._partner_scanned, w._partner_unsub = None, None, None
