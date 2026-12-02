@@ -500,6 +500,17 @@ class PlugwhenHintTests(unittest.TestCase):
                 self.assertNotIn("hacs", visible.lower())
                 self.assertIn("Marketplace", visible)
 
+    def test_points_that_come_with_plugwhen_0_11_say_so(self):
+        """Reserve, earlier start, linked pause and cost are in Plugwhen 0.11 (not released yet): the list says from which version."""
+        for lang, marker in (("de", "ab Plugwhen 0.11"), ("en", "from Plugwhen 0.11")):
+            bullets = self._bullets(self._hint_text(lang, "on", wallbox="wallbox"))
+            for key in (("Reserve", "Pause", "Kosten") if lang == "de" else ("reserve", "Pause", "Cost")):
+                hit = [b for b in bullets if key in b]
+                self.assertEqual(len(hit), 1, (lang, key))
+                self.assertIn(marker, hit[0], (lang, key))
+            for key in (("Sonne", "Ladeplan") if lang == "de" else ("Sun", "charge plan")):
+                self.assertNotIn(marker, [b for b in bullets if key in b][0])
+
     def test_the_dashboard_service_passes_the_set_up(self):
         src = (Path(__file__).resolve().parents[1] / "custom_components" / "viertelstunden_waechter" / "__init__.py").read_text(
             encoding="utf-8")

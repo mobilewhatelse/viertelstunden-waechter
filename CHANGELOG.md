@@ -9,7 +9,7 @@ Format: newest first. German version below each English block is a short summary
   over the parking time, a charge plan instead of a load, the pause linked, the cost of your charges once you enter an energy
   price; with a wallbox set up the point that Plugwhen plans exactly that wallbox (with evcc: that it writes the plan into evcc),
   with a battery "less the house and the battery", and the reserve per quarter hour with an earlier start only while *Throttle
-  ahead by forecast* is on (a template, it follows the switch). Without a wallbox the short general list of four points. Every
+  ahead by forecast* is on (a template, it follows the switch). Without a wallbox the short general list of four points. The points that come with Plugwhen 0.11 (reserve, earlier start, linked pause, cost) say "from Plugwhen 0.11". Every
   point is stated in Plugwhen's README, manual or changelog. **Create the dashboard again** after the update. *Deutsch:*
   **Karte „Passt dazu: Plugwhen“: kurze Liste, was du verpasst.** Nur solange Plugwhen nicht installiert ist, nur auf dieser Karte,
   nur Anzeige (keine Meldung, die Regelung ändert sich nicht). Vier bis sechs Punkte, passend zu deiner Einrichtung: Sonne zuerst

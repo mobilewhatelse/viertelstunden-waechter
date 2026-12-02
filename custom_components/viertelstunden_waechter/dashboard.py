@@ -475,7 +475,7 @@ PLUGWHEN_TEXT = {
            f"Free in the [Marketplace]({PLUGWHEN_LINK}) · more at [aiwhatelse.eu/plugwhen](https://www.aiwhatelse.eu/plugwhen/?lang=en)\n\n"
            "*After installing it: create the dashboard again, then this card disappears.*"),
 }
-# 0.16.1: the short list "what you miss", only the points that fit what is set up in the guard (display only; each point is
+# 0.16.1: the short list "what you miss" (points that come with Plugwhen 0.11, not released yet, say so; remove the note at its release), only the points that fit what is set up in the guard (display only; each point is
 # stated in Plugwhen's README / CHANGELOG / manual). Keys: sun, plan, pause, cost always; wallbox / evcc by the kind of wallbox,
 # sun_battery with a battery, reserve (incl. earlier start) only while "throttle ahead by forecast" is on (a template, so it follows the switch).
 PLUGWHEN_POINTS = {
@@ -485,18 +485,18 @@ PLUGWHEN_POINTS = {
            "sun": "Sonne zuerst laden, den Rest ruhig über die Standzeit verteilt",
            "sun_battery": "Sonne zuerst laden (mit Abzug für Haus und Speicher), den Rest ruhig über die Standzeit verteilt",
            "plan": "Ein Ladeplan statt einer Last: der Wächter rechnet mit dem Plan",
-           "reserve": "Die Reserve je Viertelstunde, die der Wächter lässt, fließt in den Plan; früherer Start, wenn er drosseln wird",
-           "pause": "Pause im Wächter und in Plugwhen gekoppelt",
-           "cost": "Kosten deiner Ladungen, sobald du einen Strompreis einträgst"},
+           "reserve": "Die Reserve je Viertelstunde, die der Wächter lässt, fließt in den Plan; früherer Start, wenn er drosseln wird (ab Plugwhen 0.11)",
+           "pause": "Pause im Wächter und in Plugwhen gekoppelt (ab Plugwhen 0.11)",
+           "cost": "Kosten deiner Ladungen, sobald du einen Strompreis einträgst (ab Plugwhen 0.11)"},
     "en": {"head": "**What you miss without Plugwhen:**",
            "wallbox": "Plugwhen plans exactly this wallbox that you set up in the guard and takes it over from there",
            "evcc": "Plugwhen writes the plan into evcc, evcc charges (a plan you set in evcc yourself is left alone)",
            "sun": "Sun first, the rest spread calmly over the parking time",
            "sun_battery": "Sun first (less the house and the battery), the rest spread calmly over the parking time",
            "plan": "A charge plan instead of a load: the guard works with the plan",
-           "reserve": "The reserve per quarter hour that the guard leaves goes into the plan; an earlier start when it will throttle",
-           "pause": "Pause in the guard and in Plugwhen linked",
-           "cost": "Cost of your charges once you enter an energy price"},
+           "reserve": "The reserve per quarter hour that the guard leaves goes into the plan; an earlier start when it will throttle (from Plugwhen 0.11)",
+           "pause": "Pause in the guard and in Plugwhen linked (from Plugwhen 0.11)",
+           "cost": "Cost of your charges once you enter an energy price (from Plugwhen 0.11)"},
 }
 
 
