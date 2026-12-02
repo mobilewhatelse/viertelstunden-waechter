@@ -533,7 +533,16 @@ def _split(text: str, size: float, room: float, bold: bool = False) -> tuple[str
     return first, rest
 
 
-IV_LINES = 4          # lines of text per entry (a phone must be able to read the whole message; cut with … only after that)
+IV_LINES = 5          # lines of text per entry (a phone must be able to read the whole message; cut with … only after that)
+IV_X_TIME, IV_X_MARK, IV_X_TEXT = 4, 84, 106     # as the message timeline of Plugwhen (charts.chart_messages): time, centre of the marker, text
+IV_INK = "#0f172a"                                # dark strokes on every marker colour
+IV_NOTE, IV_GREY = "#f0883e", "#8a94a6"           # notice (orange, as the warnings of Plugwhen), observed (grey)
+# symbols around (0, 0) inside a marker of 28 px; paths only, no emoji or font
+IV_SYMBOLS = {
+    "switch": "<path d='M1.5 -7L-4.5 1.5H-0.5L-1.5 7L4.5 -1.5H0.5Z' fill='INK' stroke='none'/>",
+    "note": "<path d='M0 -7.5L7.5 5.5H-7.5Z'/><path d='M0 -2V1.5'/><circle cx='0' cy='3.6' r='0.9' fill='INK' stroke='none'/>",
+    "observed": "<circle cx='0' cy='-5' r='1.4' fill='INK' stroke='none'/><path d='M0 -1.5V6'/>",
+}
 
 
 def _wrap(text: str, size: float, room: float, max_lines: int, bold: bool = False) -> list[str]:
@@ -550,21 +559,36 @@ def _wrap(text: str, size: float, room: float, max_lines: int, bold: bool = Fals
         lines.append(cur)
     if len(lines) > max_lines:
         lines = lines[:max_lines]
-        lines[-1] = ui.fit(lines[-1] + " …", size, room, bold) if ui.breite_von(lines[-1] + " …", size, bold) <= room else lines[-1][:-1] + "…"
+        lines[-1] = lines[-1].rstrip(".,; ") + " …"
     return [ui.fit(x, size, room, bold) for x in lines]
 
 
+def _iv_marker(kind: str, cy: float) -> str:
+    """The marker of an entry like in the Plugwhen timeline: a rounded square on the line with a drawn symbol; a switch in the
+    accent colour (filled), a notice orange (filled), an observed one grey with a dashed outline."""
+    sym = IV_SYMBOLS[kind].replace("INK", IV_INK if kind != "observed" else ui.TEXT_STARK)
+    x = IV_X_MARK - 14
+    if kind == "observed":
+        box = (f"<rect x='{x}' y='{cy - 14:.1f}' width='28' height='28' rx='8' fill='none' stroke='{IV_GREY}' stroke-width='2' "
+               f"stroke-dasharray='3 2'/>")
+        ink = ui.TEXT_STARK
+    else:
+        box = f"<rect x='{x}' y='{cy - 14:.1f}' width='28' height='28' rx='8' fill='{ui.AKZENT if kind == 'switch' else IV_NOTE}'/>"
+        ink = IV_INK
+    return (box + f"<g transform='translate({IV_X_MARK} {cy:.1f}) scale(1.15)' fill='none' stroke='{ink}' stroke-width='1.9' "
+            f"stroke-linecap='round' stroke-linejoin='round'>{sym}</g>")
+
+
 def eingriffe(lines: Any, lang: str | None, n: int = 6) -> tuple[str | None, str | None]:
-    """The latest entries of today's log as a timeline. An entry is `(stamp, text, shadow)` or `(stamp, text, shadow, note)`
-    (the sensor hands the marks of the log through; `note` = a message of the guard, not a switch: a notice in the warning
-    colour) or a line as coordinator.log_lines writes it ('HH:MM:SS  text', an observed one with '(beobachtet) ' /
-    '(observed) ' in front, see messages.log_line). The text runs over up to IV_LINES lines (02.12.2026: on a phone it was
-    cut after one line)."""
+    """The latest entries of today's log as a timeline in the style of Plugwhen's message timeline: time on the left, a rounded
+    marker with a symbol on the line, a pill with the kind (switched, observed, notice) and the text below it on up to IV_LINES
+    lines (02.12.2026: on a phone it was cut after one line). An entry is `(stamp, text, shadow)` or `(stamp, text, shadow, note)`
+    (`note` = a message of the guard, not a switch: a notice) or a line as coordinator.log_lines writes it ('HH:MM:SS  text', an
+    observed one with '(beobachtet) ' / '(observed) ' in front, see messages.log_line)."""
     t = _t(lang)
-    XT, XM, XC, XR = 4, 118, 136, ui.BREITE - 4
-    room = XR - XC
-    body = [ui.text(XT, 20, ui.fit(t["iv_title"], ui.S_TITEL, ui.BREITE - 8, True), weight="700", size=ui.S_TITEL, fill=ui.TEXT_STARK)]
-    y, marks, alts = 50.0, [], []
+    room = ui.BREITE - 4 - IV_X_TEXT
+    body = [ui.text(4, 20, ui.fit(t["iv_title"], ui.S_TITEL, ui.BREITE - 8, True), weight="700", size=ui.S_TITEL, fill=ui.TEXT_STARK)]
+    y, marks, kinds, alts = 40.0, [], [], []
     for line in (lines or [])[:n]:
         note = False
         if isinstance(line, (tuple, list)) and len(line) in (3, 4):
@@ -580,29 +604,28 @@ def eingriffe(lines: Any, lang: str | None, n: int = 6) -> tuple[str | None, str
             if text.startswith(p):
                 observed, text = True, text[len(p):].strip()
                 break
-        wrapped = _wrap(text, ui.S_TEXT + 1, room - 4, IV_LINES)
-        sub = t["iv_note"] if note else (t["iv_obs"] if observed else t["iv_real"])
-        colour = ui.WARNUNG if note else (ui.TEXT_LEISE if observed else ui.AKZENT)
-        body.append(ui.text(XT, y + 5, stamp[:5], weight="700", size=ui.S_TEXT + 1, fill=ui.TEXT_STARK))
-        body.append(ui.text(XT, y + 25, sub, fill=ui.WARNUNG if note else None))
+        kind = "note" if note else ("observed" if observed else "switch")
+        word = t["iv_note"] if note else (t["iv_obs"] if observed else t["iv_real"])
+        wrapped = _wrap(text, ui.S_TEXT + 1, room, IV_LINES)
+        marks.append(y + 11)
+        kinds.append(kind)
+        body.append(ui.text(IV_X_TIME, y + 16, stamp[:5], weight="700", size=ui.S_TEXT + 1, fill=ui.TEXT_STARK))
+        pw = ui.breite_von(word, ui.MIN_SCHRIFT, True) + 16
+        pill = {"switch": ui.AKZENT, "note": IV_NOTE, "observed": IV_GREY}[kind]
+        body.append(f"<rect x='{IV_X_TEXT}' y='{y:.1f}' width='{pw:.1f}' height='22' rx='11' fill='{pill}'/>"
+                    + ui.text(IV_X_TEXT + pw / 2, y + 16, word, "middle", weight="700", size=ui.MIN_SCHRIFT, fill=IV_INK))
+        base = y + 22 + 6 + 14
         for i, w in enumerate(wrapped):
-            body.append(ui.text(XC, y + 5 + i * 20, w, weight="700" if i == 0 else "400", size=ui.S_TEXT + 1,
-                                fill=ui.TEXT_STARK if i == 0 else None))
-        marks.append(y - 1)
-        if note:
-            body.append(f"<path d='M{XM} {y - 10:.1f} L{XM + 9} {y + 6:.1f} L{XM - 9} {y + 6:.1f} Z' fill='{colour}'/>")   # warning triangle: never colour alone
-        elif observed:
-            body.append(f"<rect x='{XM - 8}' y='{y - 9:.1f}' width='16' height='16' rx='4' fill='none' stroke='{colour}' stroke-width='2' stroke-dasharray='3 2'/>")
-        else:
-            body.append(f"<rect x='{XM - 8}' y='{y - 9:.1f}' width='16' height='16' rx='4' fill='{colour}'/>")
-        y += max(56.0, 5 + len(wrapped) * 20 + 14)
+            body.append(ui.text(IV_X_TEXT, base + 20 * i, w, size=ui.S_TEXT + 1, fill=ui.TEXT_STARK))
+        y = base + 20 * (len(wrapped) - 1) + 18
         alts.append(f"{stamp[:5]} {text}")
     if not alts:
         return None, None
-    if len(marks) > 1:
-        body.insert(1, f"<line x1='{XM}' y1='{marks[0]:.1f}' x2='{XM}' y2='{marks[-1]:.1f}' stroke='{ui.FLAECHE}' stroke-opacity='0.45' stroke-width='2'/>")
+    line_el = (f"<line x1='{IV_X_MARK}' y1='{marks[0]:.1f}' x2='{IV_X_MARK}' y2='{marks[-1]:.1f}' stroke='{ui.FLAECHE}' "
+               f"stroke-opacity='0.45' stroke-width='2'/>") if len(marks) > 1 else ""
     alt = t["iv_title"] + ": " + "; ".join(alts)
-    return ui.svg(y - 12, alt, "".join(body)), alt
+    out = body[0] + line_el + "".join(body[1:]) + "".join(_iv_marker(k, cy) for k, cy in zip(kinds, marks))
+    return ui.svg(y - 6, alt, out), alt
 
 
 # ------------------------------------------------------------------------------------------------------- weather correction

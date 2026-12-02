@@ -257,7 +257,8 @@ class TextToGraphicTests(unittest.TestCase):
         self.assertNotIn("…", svg)                                   # the whole text fits into the lines
         for part in ("liefert nichts", "vorübergehend", "evcc (0.8 kW)"):
             self.assertIn(part, svg)
-        self.assertIn(ui.WARNUNG, svg)
+        self.assertIn(bilder.IV_NOTE, svg)                              # orange like the warnings of Plugwhen
+        self.assertIn("<path d='M0 -7.5L7.5 5.5H-7.5Z'/>", svg)       # warning triangle: never colour alone
 
     def test_weather_learning_and_working(self):
         svg, alt = bilder.wetter({"configured": True, "enabled": True, "active": False, "days": 5}, "de")
