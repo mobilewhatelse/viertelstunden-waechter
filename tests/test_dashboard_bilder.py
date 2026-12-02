@@ -385,3 +385,14 @@ class ReviewTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LegacyNoteTests(unittest.TestCase):
+    """02.12.2026: log entries written before the mark `note` existed showed the sensor messages as "switched"."""
+
+    def test_old_sensor_messages_are_notes(self):
+        for text in ("Netzbezug: Dein Sensor liefert wieder, der Wächter regelt wieder damit.",
+                     "Grid import: your sensor is delivering again, the guard works with it again."):
+            self.assertTrue(messages.is_note_text(text), text)
+        self.assertFalse(messages.is_note_text("Wallbox Garage 16 A -> 10 A (3-phasig, 8.4 kW zu viel)"))
+        self.assertFalse(messages.is_note_text(""))

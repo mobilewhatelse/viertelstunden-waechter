@@ -262,6 +262,15 @@ def log_line(stamp: str, text: str, shadow: bool, lang: str | None) -> str:
     return f"{stamp}  {MESSAGES[language(lang)]['observed'] + ' ' if shadow else ''}{text}"
 
 
+# Entries of the log written before the mark `note` existed (up to 0.16.1): the messages about the grid sensor were no switches
+_NOTE_PREFIXES = ("Netzbezug:", "Grid import:")
+
+
+def is_note_text(text: str) -> bool:
+    """A log text that only tells something (the grid sensor dropped out or is back), for an entry without the mark `note`."""
+    return str(text or "").lstrip().startswith(_NOTE_PREFIXES)
+
+
 # what an observed line starts with, in every language (a line keeps the language it was written in)
 OBSERVED_PREFIXES = tuple(MESSAGES[k]["observed"] + " " for k in MESSAGES)
 
