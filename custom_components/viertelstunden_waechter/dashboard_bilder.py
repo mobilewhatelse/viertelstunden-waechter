@@ -545,24 +545,6 @@ IV_SYMBOLS = {
 }
 
 
-def _wrap(text: str, size: float, room: float, max_lines: int, bold: bool = False) -> list[str]:
-    """A text in lines by words, at most `max_lines`; the last one is cut with … only when the text is longer."""
-    lines: list[str] = []
-    cur = ""
-    for w in text.split():
-        if cur and ui.breite_von(f"{cur} {w}", size, bold) > room:
-            lines.append(cur)
-            cur = w
-        else:
-            cur = f"{cur} {w}".strip()
-    if cur:
-        lines.append(cur)
-    if len(lines) > max_lines:
-        lines = lines[:max_lines]
-        lines[-1] = lines[-1].rstrip(".,; ") + " …"
-    return [ui.fit(x, size, room, bold) for x in lines]
-
-
 def _iv_marker(kind: str, cy: float) -> str:
     """The marker of an entry like in the Plugwhen timeline: a rounded square on the line with a drawn symbol; a switch in the
     accent colour (filled), a notice orange (filled), an observed one grey with a dashed outline."""
@@ -816,11 +798,17 @@ def _car_items(cars: Any, t: dict[str, Any]) -> list[tuple[str, str, str, list[s
     return out
 
 
+def _row_line(y: float) -> str:
+    """A thin separator between two rows of the device check."""
+    return f"<line x1='4' y1='{y:.1f}' x2='{R}' y2='{y:.1f}' stroke='{ui.FLAECHE}' stroke-opacity='0.35' stroke-width='1'/>"
+
+
 def _car_block(items: list[tuple[str, str, str, list[str]]], y: float) -> tuple[list[str], float, list[str]]:
     """One line per car: 'Car battery' on the left, a saturated chip on the right (as the chips of the devices), the notes
     below. Returns (svg parts, new y, alt parts)."""
     body, alts = [], []
     for name, label, farbe, notes in items:
+        body.append(_row_line(y - 4))
         lab = ui.fit(label, ui.MIN_SCHRIFT, 230, True)
         w = _chip_w(lab)
         body.append(ui.text(4, y + 18.5, ui.fit(name, ui.S_TEXT + 1, R - w - 16, True), weight="700", size=ui.S_TEXT + 1,
@@ -831,7 +819,7 @@ def _car_block(items: list[tuple[str, str, str, list[str]]], y: float) -> tuple[
             for line in _wrap(note, ui.MIN_SCHRIFT, R - 4, 2):
                 body.append(ui.text(4, y + 12, line))
                 y += 18
-        y += 8
+        y += 12
         alts.append(f"{name}: {label}, " + " ".join(notes))
     return body, y, alts
 
@@ -926,17 +914,20 @@ def geraete_heute(devices: Any, lang: str | None, cars: Any = None) -> tuple[str
         y += (row + 1) * (ui.CHIP_H + 6) + 4
         alts.append(f"{t['c_ok']}: " + ", ".join(str(d["name"]) for d in oks))
     for d in nones:
+        # the same row as the car battery (_car_block): name left, a chip of the same shape right, the reason below, a thin line
+        # between the rows (02.12.2026: round pill here, square chip there, text running into the pill: untidy)
+        body.append(_row_line(y - 4))
         pill = f"{ui.STATUS_ZEICHEN.get(ui.FLAECHE, '')} {t['c_none']}".strip()
-        pw = ui.breite_von(pill, ui.MIN_SCHRIFT, True) + 16
-        body.append(ui.text(4, y + 16, ui.fit(d["name"], ui.S_TEXT + 1, R - pw - 12, True), weight="700", size=ui.S_TEXT + 1,
+        w = _chip_w(pill)
+        body.append(ui.text(4, y + 18.5, ui.fit(d["name"], ui.S_TEXT + 1, R - w - 16, True), weight="700", size=ui.S_TEXT + 1,
                             fill=ui.TEXT_STARK))
-        body.append(ui.marke(R, y + 16, pill, ui.FLAECHE))
-        y += 20
+        body.append(_status_chip(R - w, y, pill, ui.FLAECHE))
+        y += ui.CHIP_H + 4
         why = _why_none(d, t)
         for line in _why_lines(d, t, R - 4):
             body.append(ui.text(4, y + 12, line))
             y += 18
-        y += 8
+        y += 12
         alts.append(f"{d['name']}: {t['c_none']}, {why}")
     if car_items:
         part, y, car_alts = _car_block(car_items, y)
