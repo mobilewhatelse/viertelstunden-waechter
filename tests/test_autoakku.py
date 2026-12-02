@@ -289,12 +289,17 @@ class SensorAndDashboardTests(unittest.TestCase):
             w.car_battery_rows = cars if callable(cars) else (lambda: cars)
         return sensor(se.DeviceCheckSensor, w)
 
-    def test_the_car_is_shown_also_without_sharing(self):
-        s = self._sensor("sharing_off", None, [OK1], [CAR_OK])
+    def test_the_car_battery_belongs_to_the_device_check_only_with_sharing(self):
+        # 03.12.2026 (user): the device check only with shared data; without it only the hint, no car battery either
+        for state in ("sharing_off", "confirm"):
+            a = self._sensor(state, None, [OK1], [CAR_OK]).extra_state_attributes
+            self.assertEqual(a["car_battery"], [], state)
+            self.assertIsNone(a["today_chart"], state)
+        s = self._sensor("ok", "2026-11-29T08:05", [OK1], [CAR_OK])
         a = s.extra_state_attributes
         self.assertEqual(a["car_battery"], [CAR_OK])
         self.assertIn("vom Ausgangswert", a["today_chart"])
-        self.assertNotIn("Wallbox", a["today_chart"])            # the devices only with sharing, as before
+        self.assertIn("Wallbox", a["today_chart"])
         self.assertIn("car_battery", s._unrecorded_attributes)
 
     def test_without_plugwhen_or_when_it_fails_nothing_changes(self):

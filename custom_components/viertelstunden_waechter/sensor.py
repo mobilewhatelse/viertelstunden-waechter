@@ -156,9 +156,11 @@ class DeviceCheckSensor(ChartMixin, WaechterEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         w = self.waechter
         devices = w.check_devices()
-        shown = bool(w.check.checked_at) and w.check_state() not in ("sharing_off", "confirm")
-        # the car battery from Plugwhen (autoakku.py): local, also without sharing; never part of the check request
-        cars = _cars(w)
+        state_ok = w.check_state() not in ("sharing_off", "confirm")
+        shown = bool(w.check.checked_at) and state_ok
+        # the car battery from Plugwhen (autoakku.py) is part of the device check, so only with *Share anonymous data* (user 03.12.2026:
+        # "the device check only if data is shared"); local, never part of the check request
+        cars = _cars(w) if state_ok else []
         return {"checked_at": w.check.checked_at, "devices": devices, "car_battery": cars,
                 **self._chart("check", bilder.geraete, devices if shown else [], self._lang, cars),
                 # the small one for the tab Today (drawn again only when the numbers change)
