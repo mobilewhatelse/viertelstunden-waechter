@@ -623,6 +623,18 @@ attribute `current` of Plugwhen's charge plan sensors (unique_id ending with `_c
 Nothing is written at Plugwhen. Without Plugwhen, with another entity or without the attribute, everything stays as before. The
 control itself does not change; only the value it gives back to.
 
+**Charging current together with Plugwhen.** Both can set the charging current of the same wallbox, so they hand it over in
+turn and never write at once. Plugwhen only lowers it inside its own window (*charging current to plan*); the guard only
+throttles when the peak would otherwise come. The guard reads Plugwhen's value (see above), never writes to Plugwhen, and in the
+end the wallbox is back at the real original, not at the lowered value. Without Plugwhen nothing of this is used.
+
+**Device not reachable.** A device whose entity has no state (unavailable, deleted) for longer than 30 minutes is announced once
+("... not reachable since 20:00.") and once more when it is back. A short gap says nothing; the time Home Assistant itself was off
+does not count; one device is announced at most once in 6 hours (the status still shows it). It always goes to the log, as a
+message only with *Message on intervention*, and not in the mode *Off*. The status attribute `unreachable` lists the names (only
+while there is one, not recorded); the dashboard shows it under *What is going on*. This is not the device check: it only says
+whether Home Assistant gets a state at all, not whether the device works as it should.
+
 Needs *Learn and show the load forecast* (on) and enough samples: the history import fills the profile at first with
 hourly means (peaks underestimated), the live quarter hours make it accurate within a few weeks. In **observe mode**
 it only logs what it would do. Recommended: switch it on after a few days, once the weekly profile looks right.

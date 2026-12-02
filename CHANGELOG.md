@@ -2,7 +2,7 @@
 
 Format: newest first. German version below each English block is a short summary in German.
 
-## Unreleased - Dashboard im neuen Designsystem
+## 0.16.1 - Unreleased (date open until the release)
 
 - **Review fixes 2 for Plugwhen's original, "not reachable" and the reserve plan.** Without Plugwhen's attribute `current` (a
   restart of Home Assistant or a reload of Plugwhen before its first run, its sensor gone for a moment) the guard took Plugwhen's

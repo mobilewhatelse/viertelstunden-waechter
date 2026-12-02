@@ -506,6 +506,20 @@ genug Messwerte – der Verlaufsimport füllt das Profil zuerst mit Stundenmitte
 machen es in einigen Wochen genau. Im **Beobachtungsmodus** wird nur protokolliert, was er tun würde. Empfehlung: nach ein paar Tagen
 einschalten, wenn das Wochenprofil stimmig aussieht.
 
+**Ladestrom zusammen mit Plugwhen.** Beide können den Ladestrom derselben Wallbox einstellen, deshalb wechseln sie sich ab und
+schreiben nie gleichzeitig. Plugwhen senkt ihn nur in seinem eigenen Fenster (*Ladestrom zum Plan*), der Wächter drosselt nur, wenn
+sonst die Spitze käme. Der Wächter liest Plugwhens Wert (Attribut `current` am Ladeplan-Sensor, nur lesend), schreibt nie bei
+Plugwhen, und am Ende steht die Wallbox wieder auf dem echten Original, nicht auf dem gesenkten Wert. Ohne Plugwhen wird davon
+nichts benutzt. Im englischen Handbuch (*Plugwhen's lowered charging current*) stehen die Attribute genau.
+
+**Gerät nicht erreichbar.** Hat die Entität eines Geräts länger als 30 Minuten keinen Zustand (nicht verfügbar, gelöscht), wird das
+einmal gemeldet („… ist nicht erreichbar seit 20:00.“) und noch einmal, wenn es wieder da ist. Eine kurze Lücke sagt nichts; die
+Zeit, in der Home Assistant selbst aus war, zählt nicht; ein Gerät meldet sich höchstens einmal in 6 Stunden (der Status zeigt es
+trotzdem). Es steht immer im Protokoll, als Meldung nur mit *Meldung bei Eingriff*, und nicht in der Betriebsart *Aus*. Das
+Statusattribut `unreachable` nennt die Namen (nur solange es eines gibt, nicht aufgezeichnet), das Dashboard zeigt es unter *Was
+jetzt los ist*. Das ist nicht der Geräte-Check: Es sagt nur, ob Home Assistant überhaupt einen Zustand bekommt, nicht, ob das Gerät
+richtig arbeitet.
+
 ### Sprache
 
 Alles folgt der Sprache von Home Assistant: Deutsch bei deutschen Installationen, Englisch bei jeder anderen Sprache. Das gilt

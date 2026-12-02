@@ -242,6 +242,17 @@ If Plugwhen is installed, it pauses too (and a pause in Plugwhen pauses the guar
 where you entered it. Switch it off with *Link pause with Plugwhen*. If evcc is set up, the pause also covers evcc loadpoints: the guard gives them back
 and sends nothing to evcc in that time.
 
+**Plugwhen and the guard both set the charging current. Do they get in each other's way?**
+No. Plugwhen lowers the current only inside its own window, the guard throttles only when a peak would come, and the guard reads
+Plugwhen's value (it never writes to Plugwhen). After Plugwhen's window the guard gives back up to Plugwhen's real original, so the wallbox does not stay at the
+lowered value. Without Plugwhen nothing changes. A pause counts for both (see the question about guests).
+
+**The guard says "device not reachable since ...". What does it mean?**
+The entity of that device (wallbox, socket, battery ...) has had no state in Home Assistant for more than 30 minutes (unavailable, deleted). Check the power supply,
+Wi-Fi and the integration of the device. A short gap is not announced, and the time Home Assistant was off does not count. A device is announced at most once in 6
+hours, and once more when it is back. The line is always in the log, as a message only with *Message on intervention*. It only says that no state comes, not
+that the device is faulty; the *device check* is a different thing.
+
 **What does the strategy change (*Strict order* or *Least loss of comfort*)?**
 *Strict order* works like a fixed list: first use priority 1 completely, then 2, then 3. *Least loss of comfort* takes the cheapest combination (sum of the
 priorities) that is enough. Example: 0.7 kW too much, pool priority 1, wallbox 3: only the pool goes off, the car keeps charging. It only makes a difference when several

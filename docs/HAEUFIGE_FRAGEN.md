@@ -240,6 +240,17 @@ Ist Plugwhen installiert, pausiert es mit (und eine Pause in Plugwhen pausiert d
 an der du sie eingegeben hast. Abschalten kannst du das mit *Pause mit Plugwhen koppeln*. Falls evcc eingerichtet ist, gilt die Pause auch für evcc-Ladepunkte:
 der Wächter gibt sie zurück und sendet in der Zeit nichts an evcc.
 
+**Plugwhen und der Wächter stellen beide den Ladestrom ein. Kommen sie sich in die Quere?**
+Nein. Plugwhen senkt den Strom nur in seinem eigenen Fenster, der Wächter drosselt nur, wenn eine Spitze käme, und der Wächter liest Plugwhens Wert (er schreibt nie
+bei Plugwhen). Nach Plugwhens Fenster gibt der Wächter bis zu Plugwhens echtem Original frei, die Wallbox bleibt also nicht auf dem gesenkten Wert. Ohne Plugwhen
+ändert sich nichts. Eine Pause gilt für beide (siehe die Frage zu Gästen).
+
+**Der Wächter meldet „Gerät nicht erreichbar seit …“. Was heißt das?**
+Die Entität dieses Geräts (Wallbox, Steckdose, Speicher …) hat in Home Assistant länger als 30 Minuten keinen Zustand (nicht verfügbar, gelöscht). Prüfe Stromversorgung,
+WLAN und die Integration des Geräts. Eine kurze Lücke wird nicht gemeldet, und die Zeit, in der Home Assistant aus war, zählt nicht. Ein Gerät meldet sich höchstens
+einmal in 6 Stunden und noch einmal, wenn es wieder da ist. Die Zeile steht immer im Protokoll, als Meldung nur mit *Meldung bei Eingriff*. Sie sagt nur, dass kein Zustand
+kommt, nicht, dass das Gerät defekt ist; der *Geräte-Check* ist etwas anderes.
+
 **Was ändert die Strategie (*Strenge Reihenfolge* oder *Geringster Komfortverlust*)?**
 *Strenge Reihenfolge* arbeitet wie eine feste Liste: erst Priorität 1 ganz ausreizen, dann 2, dann 3. *Geringster Komfortverlust* nimmt die günstigste Kombination
 (Summe der Prioritäten), die reicht. Beispiel: 0,7 kW zu viel, Pool Priorität 1, Wallbox 3: nur der Pool geht aus, das Auto lädt weiter. Es macht nur einen
