@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import sim  # noqa: F401  (puts the integration folder on sys.path)
-from geraete_check import ART_HEAT_PUMP, ART_PUMP, ART_WATER_HEATER, DeviceCheck, Sample, grid_sensor_row, text
+from geraete_check import ART_HEAT_PUMP, ART_PUMP, ART_WATER_HEATER, DeviceCheck, Sample, grid_sensor_row, text, unstable_row
 
 TZ = timezone(timedelta(hours=1))
 T0 = datetime(2027, 1, 4, 8, 0, tzinfo=TZ)
@@ -463,3 +463,12 @@ class GridSensorRowTests(unittest.TestCase):
         self.assertIn("3", row["found"][0]["text"])
         self.assertIn("evcc", row["found"][0]["text"])
         self.assertEqual(grid_sensor_row(5, "en")["name"], "Grid import sensor")
+
+
+class UnstableRowTests(unittest.TestCase):
+    def test_a_device_that_drops_often_gets_a_warning_row(self):
+        self.assertIsNone(unstable_row("Wallbox", 2, "de"))
+        row = unstable_row("Wallbox", 5, "de")
+        self.assertEqual((row["name"], row["status"]), ("Wallbox", "warn"))
+        self.assertIn("5", row["found"][0]["text"])
+        self.assertIn("5", unstable_row("Wallbox", 5, "en")["found"][0]["text"])

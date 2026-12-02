@@ -281,6 +281,8 @@ class Waechter:
         self._plan_paused = bool(data.get("plan_paused"))  # resumed by the first cycle (the plan switch is off)
         self.pause = Pause.from_dict(data.get("pause"))   # a restart in the middle of a pause goes on with the rest of it
         self.reach = Reach.from_dict(data.get("reach"), dt_util.now())   # review 2: the time HA was off does not count
+        gd = data.get("grid_drops")
+        self.grid_drops = {str(k): int(v) for k, v in gd.items()} if isinstance(gd, dict) else {}   # drops of the grid sensor today
         if self.month_peak.get("month") and self.month_peak["month"] not in self.months:
             kw = float(self.month_peak.get("kw") or 0.0)  # taken over from version 0.2
             self.months[self.month_peak["month"]] = {"kw": kw, "ug": kw}
@@ -475,7 +477,11 @@ class Waechter:
         """Devices without a state for longer than 30 minutes: announced once, and once more when they are back."""
         devices = {dev_id: (self.raw_devices[dev_id].get(D_NAME, dev_id), r.available)
                    for dev_id, r in readings.items() if dev_id in self.raw_devices}
-        for kind, name, since in self.reach.step(now, devices):
+        before = sum(d["n"] for d in self.reach.drops.values())
+        steps = self.reach.step(now, devices)
+        if sum(d["n"] for d in self.reach.drops.values()) != before:
+            self._store.async_delay_save(self._data, 30)   # the drop counts survive a restart
+        for kind, name, since in steps:
             text = self.t(kind, name=name, since=since)
             if self.pause.active(now):   # review fund 4: no message in a pause (log and status stay), what is left is seen after it
                 self._log(Action("", "log", None, text, False), False)
@@ -603,6 +609,7 @@ class Waechter:
             self._on_backup = True
             day = dt_util.now().strftime("%Y-%m-%d")
             self.grid_drops = {day: self.grid_drops.get(day, 0) + 1}   # only today is kept
+            self._store.async_delay_save(self._data, 30)
             self._log(Action("", "log", None, self.t("grid_backup_on", b=self.grid_evcc_kw or 0.0), False), False)
         elif source == "sensor" and self._on_backup:
             self._on_backup = False
@@ -669,7 +676,19 @@ class Waechter:
             found = [{"level": b["level"], "text": self._finding_text({"device_id": dev_id, **b})} for b in r.get("befunde", [])]
             out.append({"name": d.get(D_NAME, dev_id), "kind": d.get(D_KIND), "art": d.get(D_ART) or None, "status": r.get("status", "none"), "found": found,
                         "learning": r.get("lernt"), "values": r.get("werte") or {}, "measured": measured.get(dev_id, {})})
-        row = gc.grid_sensor_row(self.grid_drops.get(dt_util.now().strftime("%Y-%m-%d"), 0), self.t.lang)
+        now = dt_util.now()
+        drops = self.reach.drops_today(now)
+        for o in out:   # the device's own row first: a drop-out shows as a finding of that device, not as a second row
+            n = drops.pop(str(o.get("name")), 0)
+            row = gc.unstable_row(str(o.get("name")), n, self.t.lang)
+            if row:
+                o["found"] = list(o.get("found") or []) + row["found"]
+                o["status"] = "warn"
+        for name, n in drops.items():
+            row = gc.unstable_row(name, n, self.t.lang)
+            if row:
+                out.append(row)
+        row = gc.grid_sensor_row(self.grid_drops.get(now.strftime("%Y-%m-%d"), 0), self.t.lang)
         if row:
             out.append(row)
         return out
@@ -2627,6 +2646,7 @@ class Waechter:
             "reserve": self._reserve,
             "pause": self.pause.to_dict(),
             "reach": self.reach.to_dict(),
+            "grid_drops": self.grid_drops,
             "last_quarter_kw": self.last_quarter_kw,
             "executing": self.executing,
             "interventions": self.guard.interventions if self.executing else {},

@@ -516,9 +516,22 @@ class DeviceCheck:
         return out
 
 
+def unstable_row(name: str, drops: int, lang: str | None) -> dict[str, Any] | None:
+    """A warning row of the device check for a device that dropped out `drops` times today (0.16.1; short gaps count too, the
+    30 minute rule of "not reachable" says nothing about them). Only from GRID_DROPS_WARN on; None otherwise. Local."""
+    if drops < GRID_DROPS_WARN:
+        return None
+    de = (lang or "de").startswith("de")
+    txt = (f"{name} war heute {drops}-mal kurz nicht erreichbar. Das ist meist ein Verbindungsproblem (WLAN, Router, Stromversorgung), "
+           "kein Fehler des Geräts selbst." if de else
+           f"{name} was briefly not reachable {drops} times today. This is usually a connection problem (Wi-Fi, router, power "
+           "supply), not a fault of the device itself.")
+    return {"name": name, "kind": "unstable", "art": None, "status": "warn", "found": [{"level": "warn", "text": txt}],
+            "learning": None, "values": {}, "measured": {}}
+
+
 def grid_sensor_row(drops: int, lang: str | None) -> dict[str, Any] | None:
-    """A row of the device check for the grid sensor (0.16.1): it dropped out `drops` times today and the guard took the value
-    of evcc meanwhile. Only from GRID_DROPS_WARN on; None otherwise. Local, nothing is sent."""
+    """The same for the grid sensor (the guard took the value of evcc meanwhile)."""
     if drops < GRID_DROPS_WARN:
         return None
     de = (lang or "de").startswith("de")

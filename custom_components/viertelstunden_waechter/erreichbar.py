@@ -27,6 +27,7 @@ class Reach:
     def __init__(self) -> None:
         self.gone: dict[str, dict[str, Any]] = {}   # id -> {"since": datetime, "name": str, "said": bool, "quiet": bool}
         self.last: dict[str, datetime] = {}          # id -> when "not reachable" was announced last
+        self.drops: dict[str, dict[str, Any]] = {}   # id -> {"day": "YYYY-MM-DD", "n": int, "name": str}: how often it dropped out today
 
     @classmethod
     def from_dict(cls, data: Any, now: datetime | None = None) -> "Reach":
@@ -43,12 +44,16 @@ class Reach:
         for dev, at in (last.items() if isinstance(last, dict) else []):
             if _parse(at) is not None:
                 r.last[str(dev)] = _parse(at)
+        drops = data.get("drops") if isinstance(data, dict) else None
+        for dev, o in (drops.items() if isinstance(drops, dict) else []):
+            if isinstance(o, dict) and isinstance(o.get("day"), str):
+                r.drops[str(dev)] = {"day": o["day"], "n": int(o.get("n") or 0), "name": str(o.get("name") or dev)}
         return r
 
     def to_dict(self) -> dict[str, Any]:
         return {"gone": {k: {"since": v["since"].isoformat(), "name": v["name"], "said": v["said"], "quiet": v.get("quiet", False)}
                          for k, v in self.gone.items()},
-                "last": {k: v.isoformat() for k, v in self.last.items()}}
+                "last": {k: v.isoformat() for k, v in self.last.items()}, "drops": self.drops}
 
     def step(self, now: datetime, devices: dict[str, tuple[str, bool]]) -> list[tuple[str, str, datetime]]:
         """`devices` = {id: (name, reachable)}. Returns [("lost" | "back", name, since)] for what is to be announced now."""
@@ -67,6 +72,9 @@ class Reach:
                 continue
             if g is None:
                 g = self.gone[dev] = {"since": now, "name": name, "said": False}
+                day = now.strftime("%Y-%m-%d")   # a new gap: counted for the device check (short ones too)
+                d = self.drops.get(dev)
+                self.drops[dev] = {"day": day, "n": (d["n"] + 1) if d and d["day"] == day else 1, "name": name}
             g["name"] = name
             if not g["said"] and now - g["since"] >= DELAY:
                 g["said"] = True
@@ -79,6 +87,11 @@ class Reach:
                     self.last[dev] = now
                     out.append(("lost", name, g["since"]))
         return out
+
+    def drops_today(self, now: datetime) -> dict[str, int]:
+        """{device name: number of times it dropped out today}."""
+        day = now.strftime("%Y-%m-%d")
+        return {d["name"]: d["n"] for d in self.drops.values() if d["day"] == day and d["n"] > 0}
 
     def forget_open(self) -> None:
         """The mode off stops `step`: a gap not announced yet would be old when it goes on again (false alarm), so it starts anew then."""
