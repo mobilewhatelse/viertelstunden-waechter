@@ -4,6 +4,20 @@ Format: newest first. German version below each English block is a short summary
 
 ## 0.16.1 - Unreleased (date open until the release)
 
+- **Card "Goes well with: Plugwhen": a short list of what you miss.** Only while Plugwhen is not installed, only on this card,
+  display only (no message, the control does not change). Four to six points that fit your set-up: sun first with the rest spread
+  over the parking time, a charge plan instead of a load, the pause linked, the cost of your charges once you enter an energy
+  price; with a wallbox set up the point that Plugwhen plans exactly that wallbox (with evcc: that it writes the plan into evcc),
+  with a battery "less the house and the battery", and the reserve per quarter hour with an earlier start only while *Throttle
+  ahead by forecast* is on (a template, it follows the switch). Without a wallbox the short general list of four points. Every
+  point is stated in Plugwhen's README, manual or changelog. **Create the dashboard again** after the update. *Deutsch:*
+  **Karte „Passt dazu: Plugwhen“: kurze Liste, was du verpasst.** Nur solange Plugwhen nicht installiert ist, nur auf dieser Karte,
+  nur Anzeige (keine Meldung, die Regelung ändert sich nicht). Vier bis sechs Punkte, passend zu deiner Einrichtung: Sonne zuerst
+  und den Rest über die Standzeit verteilt, ein Ladeplan statt einer Last, die gekoppelte Pause, die Kosten deiner Ladungen, sobald
+  du einen Strompreis einträgst; mit eingerichteter Wallbox der Punkt, dass Plugwhen genau diese Wallbox plant (bei evcc: den Plan
+  in evcc schreibt), mit Speicher „mit Abzug für Haus und Speicher“, und die Reserve je Viertelstunde samt früherem Start nur bei
+  eingeschaltetem *Vorausschauend drosseln* (ein Template, folgt dem Schalter). Ohne Wallbox die kurze allgemeine Liste mit vier
+  Punkten. Jeder Punkt steht in README, Handbuch oder Änderungsliste von Plugwhen. Nach dem Update das Dashboard neu erstellen.
 - **Review fixes 2 for Plugwhen's original, "not reachable" and the reserve plan.** Without Plugwhen's attribute `current` (a
   restart of Home Assistant or a reload of Plugwhen before its first run, its sensor gone for a moment) the guard took Plugwhen's
   window as over and gave back up to the real original in the window, with a pause, the mode off or a car that does not charge at

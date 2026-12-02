@@ -475,6 +475,42 @@ PLUGWHEN_TEXT = {
            f"Free in the [Marketplace]({PLUGWHEN_LINK}) · more at [aiwhatelse.eu/plugwhen](https://www.aiwhatelse.eu/plugwhen/?lang=en)\n\n"
            "*After installing it: create the dashboard again, then this card disappears.*"),
 }
+# 0.16.1: the short list "what you miss", only the points that fit what is set up in the guard (display only; each point is
+# stated in Plugwhen's README / CHANGELOG / manual). Keys: sun, plan, pause, cost always; wallbox / evcc by the kind of wallbox,
+# sun_battery with a battery, reserve (incl. earlier start) only while "throttle ahead by forecast" is on (a template, so it follows the switch).
+PLUGWHEN_POINTS = {
+    "de": {"head": "**Das verpasst du ohne Plugwhen:**",
+           "wallbox": "Plugwhen plant genau diese Wallbox, die du im Wächter eingerichtet hast, und übernimmt sie von dort",
+           "evcc": "Plugwhen schreibt den Plan in evcc, evcc lädt (ein Plan, den du selbst in evcc setzt, bleibt unberührt)",
+           "sun": "Sonne zuerst laden, den Rest ruhig über die Standzeit verteilt",
+           "sun_battery": "Sonne zuerst laden (mit Abzug für Haus und Speicher), den Rest ruhig über die Standzeit verteilt",
+           "plan": "Ein Ladeplan statt einer Last: der Wächter rechnet mit dem Plan",
+           "reserve": "Die Reserve je Viertelstunde, die der Wächter lässt, fließt in den Plan; früherer Start, wenn er drosseln wird",
+           "pause": "Pause im Wächter und in Plugwhen gekoppelt",
+           "cost": "Kosten deiner Ladungen, sobald du einen Strompreis einträgst"},
+    "en": {"head": "**What you miss without Plugwhen:**",
+           "wallbox": "Plugwhen plans exactly this wallbox that you set up in the guard and takes it over from there",
+           "evcc": "Plugwhen writes the plan into evcc, evcc charges (a plan you set in evcc yourself is left alone)",
+           "sun": "Sun first, the rest spread calmly over the parking time",
+           "sun_battery": "Sun first (less the house and the battery), the rest spread calmly over the parking time",
+           "plan": "A charge plan instead of a load: the guard works with the plan",
+           "reserve": "The reserve per quarter hour that the guard leaves goes into the plan; an earlier start when it will throttle",
+           "pause": "Pause in the guard and in Plugwhen linked",
+           "cost": "Cost of your charges once you enter an energy price"},
+}
+
+
+def plugwhen_points(code: str, wallbox: Any = None, battery: bool = False, predictive: str | None = None) -> str:
+    """The list for the card: without a wallbox the short general version (sun, plan, pause, cost); with one the point for its kind
+    first; reserve and early start (one point) only with the switch 'throttle ahead by forecast' (entity id `predictive`) on."""
+    t = PLUGWHEN_POINTS[code]
+    kind = None if not wallbox else ("evcc" if wallbox == "evcc" else "wallbox")
+    lines = [t[kind]] if kind else []
+    plan = t["plan"]
+    if kind and predictive:   # glued to the line above so that no empty line breaks the list while the switch is off
+        plan += "{% if is_state('" + predictive + "', 'on') %}\n- " + t["reserve"] + "{% endif %}"
+    lines += [t["sun_battery"] if battery and kind else t["sun"], plan, t["pause"], t["cost"]]
+    return t["head"] + "\n" + "\n".join("- " + ln for ln in lines)
 
 
 def is_installed(entries: Any) -> bool:
@@ -483,9 +519,13 @@ def is_installed(entries: Any) -> bool:
     return any(getattr(getattr(e, "state", None), "value", getattr(e, "state", None)) == "loaded" for e in entries or ())
 
 
-def plugwhen_section(lang: str | None) -> dict[str, Any]:
-    """A quiet card near the end of the overview, only while the car planner Plugwhen is not installed."""
-    head, text = PLUGWHEN_TEXT["de" if str(lang or "").lower().startswith("de") else "en"]
+def plugwhen_section(lang: str | None, wallbox: Any = None, battery: bool = False, predictive: str | None = None) -> dict[str, Any]:
+    """A quiet card near the end of the overview, only while the car planner Plugwhen is not installed: what it does, then a short
+    list of what you miss (display only), fitted to the set-up (wallbox kind, battery, throttle ahead by forecast)."""
+    code = "de" if str(lang or "").lower().startswith("de") else "en"
+    head, text = PLUGWHEN_TEXT[code]
+    intro, outro = text.split("\n\n", 1)
+    text = intro + "\n\n" + plugwhen_points(code, wallbox, battery, predictive) + "\n\n" + outro
     return {"type": "grid", "cards": [
         {"type": "heading", "heading": head, "icon": "mdi:ev-station"},
         {"type": "markdown", "content": text}]}
@@ -607,7 +647,8 @@ def _weather_card(ids: dict[str, str], x: dict[str, str]) -> str:
 
 
 def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, Any]] | None = None,
-                evcc: bool = False, plugwhen: bool | None = None, precaution: bool = False) -> list[dict[str, Any]]:
+                evcc: bool = False, plugwhen: bool | None = None, precaution: bool = False,
+                wallbox: Any = None, battery: bool = False) -> list[dict[str, Any]]:
     """Three tabs in the design of Plugwhen (docs/MIGRATION_DASHBOARD.md): Today (what is going on, this quarter hour, the
     quarter hours of today, the next 24 hours, the latest interventions), Week (first the advisor, then daily peaks, weekly
     profile, months with cost, weekly report) and Settings (every setting and feature, forecast and weather, charge plan, sources, device check,
@@ -615,6 +656,8 @@ def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, 
     `heute`, `statistik` and `waechter`, so links keep working.
     `planners`: charge plans of a car planner (each {name, plan, ready}); then those are shown instead of the own plan.
     `plugwhen`: False = known not installed, then a quiet card points to it (True or None: no card).
+    `wallbox`: kind of the wallbox set up in the guard ("wallbox", "evcc"; None: none); `battery`: a battery is set up. The card
+    'Goes well with' fits its list to them and to the switch 'throttle ahead by forecast'.
     `precaution`: a device has a start power (precautionary lock, draft): its card under sources (else none)."""
     x = _t(lang)
     half = {"grid_options": {"columns": 6}}
@@ -648,7 +691,7 @@ def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, 
                 _advisor_today(ids, x),
             ]},
             _check_today(ids, x),
-            *([plugwhen_section(lang)] if plugwhen is False and not planners else []),
+            *([plugwhen_section(lang, wallbox, battery, ids.get("predictive"))] if plugwhen is False and not planners else []),
         ],
     }
     report = ids["weekly_report"]

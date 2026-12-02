@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import sim  # noqa: F401  (puts the integration folder on sys.path)
-from dashboard import ENTITY_KEYS, build_views, is_installed
+from dashboard import ENTITY_KEYS, PLUGWHEN_LINK, build_views, is_installed
 
 IDS = {k: f"{d}.guard_{k}" for k, d in ENTITY_KEYS.items()}
 
@@ -434,6 +434,77 @@ class PlugwhenHintTests(unittest.TestCase):
                                  "at the same time in Plugwhen"):   # 0.16.1: the pause coupled with Plugwhen, not the hint card
                     text = text.replace(coupling, "")
                 self.assertNotIn("Plugwhen", text)
+
+    def _hint_text(self, lang, predictive="on", **kwargs):
+        """The markdown of the card, rendered (the switch 'throttle ahead by forecast' has the state `predictive`)."""
+        head = {"de": "Passt dazu: Plugwhen", "en": "Goes well with: Plugwhen"}[lang]
+        views = build_views(IDS, lang, plugwhen=False, **kwargs)
+        card = [s for s in views[0]["sections"] if s["cards"][0].get("heading") == head]
+        self.assertEqual(len(card), 1)
+        content = card[0]["cards"][1]["content"]
+        try:
+            import jinja2
+        except ImportError:
+            raise unittest.SkipTest("jinja2 not installed")
+        env = jinja2.Environment()
+        env.globals["is_state"] = lambda eid, st: eid == IDS["predictive"] and st == predictive
+        return env.from_string(content).render()
+
+    @staticmethod
+    def _bullets(text):
+        return [ln for ln in text.splitlines() if ln.startswith("- ")]
+
+    def test_without_a_wallbox_a_short_general_list(self):
+        for lang, keys in (("de", ("Sonne", "Ladeplan", "Pause", "Kosten")), ("en", ("Sun", "charge plan", "Pause", "Cost"))):
+            text = self._hint_text(lang)
+            bullets = self._bullets(text)
+            self.assertEqual(len(bullets), 4, bullets)
+            for key in keys:
+                self.assertTrue(any(key in b for b in bullets), (lang, key))
+            for no in ("Reserve", "reserve", "Wallbox", "wallbox", "evcc"):
+                self.assertNotIn(no, "\n".join(bullets))
+            self.assertIn("repository=plugwhen", text)
+
+    def test_with_a_wallbox_the_list_names_it_and_follows_the_throttle_switch(self):
+        for lang, word, reserve in (("de", "genau diese Wallbox", "Reserve"), ("en", "exactly this wallbox", "reserve")):
+            on = self._bullets(self._hint_text(lang, "on", wallbox="wallbox"))
+            off = self._bullets(self._hint_text(lang, "off", wallbox="wallbox"))
+            self.assertTrue(word in on[0] and word in off[0])
+            self.assertEqual((len(on), len(off)), (6, 5))                  # 4 to 6 points
+            self.assertTrue(any(reserve in b for b in on))
+            self.assertFalse(any(reserve in b for b in off))               # the switch is off: no reserve point
+            self.assertNotIn("evcc", "\n".join(on))
+
+    def test_with_evcc_and_with_a_battery(self):
+        for lang, evcc, sun_batt in (("de", "Plugwhen schreibt den Plan in evcc", "Speicher"),
+                                     ("en", "Plugwhen writes the plan into evcc", "battery")):
+            text = self._hint_text(lang, wallbox="evcc")
+            self.assertIn(evcc, text)
+            self.assertNotIn(sun_batt, text)
+            self.assertNotIn("genau diese Wallbox", text)
+            with_battery = self._hint_text(lang, wallbox="evcc", battery=True)
+            self.assertIn(sun_batt, with_battery)
+            self.assertLessEqual(len(self._bullets(with_battery)), 6)
+            # a battery alone does not make a wallbox list
+            self.assertNotIn(sun_batt, self._hint_text(lang, battery=True))
+
+    def test_no_list_without_the_card_and_no_hacs_in_the_texts(self):
+        for lang in ("de", "en"):
+            for kwargs in ({"plugwhen": True, "wallbox": "wallbox"}, {"plugwhen": None}):
+                text = json.dumps(build_views(IDS, lang, **kwargs), ensure_ascii=False)
+                self.assertNotIn("Plugwhen**", text)
+                self.assertNotIn("Sonne zuerst", text)
+                self.assertNotIn("Sun first", text)
+            for kw in ({}, {"wallbox": "wallbox"}, {"wallbox": "evcc", "battery": True}):
+                visible = self._hint_text(lang, **kw).replace(PLUGWHEN_LINK, "")
+                self.assertNotIn("hacs", visible.lower())
+                self.assertIn("Marketplace", visible)
+
+    def test_the_dashboard_service_passes_the_set_up(self):
+        src = (Path(__file__).resolve().parents[1] / "custom_components" / "viertelstunden_waechter" / "__init__.py").read_text(
+            encoding="utf-8")
+        self.assertIn("wallbox=wallbox", src)
+        self.assertIn('battery="battery" in kinds', src)
 
     def test_the_card_sits_at_the_end_of_today_and_the_feedback_at_the_end_of_the_settings(self):
         """Like Plugwhen: 'Goes well with' at the end of the first tab, the feedback at the end of the settings."""
