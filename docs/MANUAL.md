@@ -821,7 +821,7 @@ from the database to keep it small.
 4. Back: set **Observe only** – everything the guard changed is given back immediately.
 
 For a few hours without the guard (a party, guests who charge) choose **Pause** (1 to 24 hours) instead of changing the mode: it gives everything
-back at once and works as before by itself when the time is over. If Plugwhen is installed, it pauses too and the other way round (switch *Link
+back at once and works as before by itself when the time is over. If Plugwhen 0.11 or later is installed, it pauses too and the other way round (switch *Link
 pause with Plugwhen*, on by default); if evcc is set up, the pause also covers the evcc loadpoints. Create the dashboard again after the update.
 
 ## Entities
@@ -831,7 +831,7 @@ pause with Plugwhen*, on by default); if evcc is set up, the pause also covers t
 | `select` Mode | Off / Observe only / Active |
 | `select` Strategy | Least loss of comfort / Strict priority order |
 | `select` Pause | None / 1 / 2 / 4 / 8 / 24 hours: the guard does not intervene, then works as before by itself (0.16.1); attributes `pause_until`, `pause_set_at`, `pause_source` (0.16.1) |
-| `switch` Link pause with Plugwhen | on by default: the pause of the guard and of Plugwhen belong together, the last input wins (0.16.1) |
+| `switch` Link pause with Plugwhen | on by default: the pause of the guard and of Plugwhen belong together, the last input wins (0.16.1; the partner side comes with Plugwhen 0.11) |
 | `number` Limit, Safety margin | kW |
 | `sensor` Status | with attributes `interventions`, `recent`, `today` (log lines with reasons), `configuration` |
 | `sensor` Quarter-hour energy so far, forecast, allowed import now | running quarter hour |

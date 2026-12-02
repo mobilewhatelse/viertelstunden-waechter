@@ -182,7 +182,7 @@ Other large loads with a switch in Home Assistant work the same way. It sees the
 its own power sensor. At first let it run a few days in mode *Observe only*: it switches nothing and shows what it would do.
 
 **I see no update.**
-Updates come through the Marketplace (HACS) under **Settings > Updates**. It can take a few hours until a new version shows up.
+Updates come through the Marketplace under **Settings > Updates**. It can take a few hours until a new version shows up.
 
 **Why do I get above the limit although the guard is running?**
 The guard can only lower what it may control, and only as fast as the devices and their readings react. The usual reasons: more is
@@ -238,7 +238,7 @@ From 0.16.1 with the selection **Pause** (dashboard, *Settings*, right below the
 once, does not intervene in that time (the charge plan pauses nothing either) and afterwards works as before by itself. You do not need to change the mode, and
 you cannot forget the pause: longer than 24 hours is not possible. *None* ends it earlier. The status shows *Paused* with the end, a restart in between goes on
 with the rest of the time. With *Message on intervention* a message comes at the start and at the end.
-If Plugwhen is installed, it pauses too (and a pause in Plugwhen pauses the guard); the last input counts for both, the message comes only from the side
+If Plugwhen 0.11 or later is installed, it pauses too (and a pause in Plugwhen pauses the guard); the last input counts for both, the message comes only from the side
 where you entered it. Switch it off with *Link pause with Plugwhen*. If evcc is set up, the pause also covers evcc loadpoints: the guard gives them back
 and sends nothing to evcc in that time.
 
