@@ -598,7 +598,7 @@ def _now_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
         + " {{ '%.1f' | format(g | float(0)) }} kW{% endif %}"
         "{% set pz = state_attr(s, 'paused_by_guard') or [] %}{% if pz %}\n\n⏸️ **" + x["paused"] + ":** {{ pz | join(', ') }}{% endif %}"
         # 0.16.1: the end of a pause and the devices without a state for a while (only while there is one)
-        "{% set pu = state_attr(s, 'pause_until') %}{% if pu %}\n\n⏸️ **" + x["pause_until"] + "** {{ pu[11:16] }}"
+        "{% set pu = state_attr(s, 'pause_until') %}{% if pu %}\n\n⏸️ **" + x["pause_until"] + "** {% if pu[:10] == now().isoformat()[:10] %}{{ pu[11:16] }}{% else %}{{ pu[8:10] }}.{{ pu[5:7] }}. {{ pu[11:16] }}{% endif %}"
         "{% if state_attr(s, 'pause_linked') %}, " + x["pause_linked"] + "{% endif %}{% endif %}"   # 0.16.1: coupled with Plugwhen
         "{% set nr = state_attr(s, 'unreachable') or [] %}{% if nr %}\n\n⚠️ **" + x["unreachable"] + ":** {{ nr | join(', ') }}{% endif %}"
         "{% else %}" + x["loading"] + "{% endif %}"

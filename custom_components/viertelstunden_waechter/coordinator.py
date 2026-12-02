@@ -35,7 +35,7 @@ from . import berater
 from . import geraete_check as gc
 from . import protokoll as pr
 from .erreichbar import Reach
-from .pause import Pause, find_partner, follow
+from .pause import Pause, find_partner, follow, until_text
 from .evcc import (SOURCES_DIFFER_AFTER_S, EvccClient, GridDiffer, choose_grid, parse_grid_kw, parse_loadpoint, target_ceiling,
                    virtual_current)
 from .explain import build_instructions, extract_text, plain_summary
@@ -378,10 +378,14 @@ class Waechter:
         else:
             self.pause.start(now, option)
             if self.pause.until is not None:
-                await self._announce(self.t("pause_start", until=f"{self.pause.until:%H:%M}"))
+                await self._announce(self.t("pause_start", until=until_text(self.pause.until, now)))
         self._store.async_delay_save(self._data, 1)
         if self._unsub is not None:
             await self._tick()
+
+    def _off_reason(self, now: datetime) -> str:
+        """Why the guard stops acting (for the log): a running pause, else the mode."""
+        return self.t("r_pause" if self.pause.active(now) else "r_mode")
 
     async def _announce(self, text: str) -> None:
         """A line in the log and, with *Message on intervention* on, the same text as a message."""
@@ -455,7 +459,14 @@ class Waechter:
         if res[0] is None:
             text = self.t("pause_follow_end")
         else:
-            text = self.t("pause_follow", until=f"{dt_util.as_local(res[0]) if res[0].tzinfo else res[0]:%H:%M}")
+            try:
+                over = res[0] <= now   # a pause that ended long ago (first coupling): taken for set_at, but nothing to say
+            except TypeError:
+                over = False
+            if over:
+                self._store.async_delay_save(self._data, 1)
+                return
+            text = self.t("pause_follow", until=until_text(dt_util.as_local(res[0]) if res[0].tzinfo else res[0], now))
         self._log(Action("", "log", None, text, False), False)
         self._store.async_delay_save(self._data, 1)
 
@@ -464,7 +475,11 @@ class Waechter:
         devices = {dev_id: (self.raw_devices[dev_id].get(D_NAME, dev_id), r.available)
                    for dev_id, r in readings.items() if dev_id in self.raw_devices}
         for kind, name, since in self.reach.step(now, devices):
-            await self._announce(self.t(kind, name=name, since=since))
+            text = self.t(kind, name=name, since=since)
+            if self.pause.active(now):   # review fund 4: no message in a pause (log and status stay), what is left is seen after it
+                self._log(Action("", "log", None, text, False), False)
+            else:
+                await self._announce(text)
 
     def observe_only_names(self) -> list[str]:
         """Devices (not cars) that are set to 'observe only': the guard never acts on them, also in the mode 'active'."""
@@ -938,6 +953,8 @@ class Waechter:
             readings = self._readings()
             if self.mode != MODE_OFF:
                 await self._reach_step(now, readings)
+            else:
+                self.reach.forget_open()   # review fund 3: a gap from before is not announced at once after switching on again
             locked = self._is_on(self.cfg.get(CONF_LOCK), False)
             self._couple_step(now)   # the pause of Plugwhen (0.16.1): follow a later input there (read only)
             paused = await self._pause_step(now)   # a pause works like the mode off, the mode itself stays
@@ -1958,7 +1975,7 @@ class Waechter:
                                          "until": win["end"].isoformat()}
                 self._log(Action(dev_id, "log", None, text, False), False)
             elif held is not None and (win is None or not execute):
-                await self._end_reserve(dev_id, self.t("r_risk_over") if win is None else self.t("r_mode"))
+                await self._end_reserve(dev_id, self.t("r_risk_over") if win is None else self._off_reason(now))
 
     def _freeze_value(self, d: dict[str, Any], ent: str, st: Any, current: float | None = None,
                       cap: float | None = None) -> str | None:
@@ -2030,7 +2047,7 @@ class Waechter:
                 self._log(Action(dev_id, "log", None, self.t("step_changed", name=name), False), False)
                 continue
             if not execute or not d.get(D_RESTORE_STEPWISE):
-                await self._step_finish(dev_id, self.t("r_mode"))
+                await self._step_finish(dev_id, self._off_reason(now))
                 continue
             soc_st = self._state(d.get(D_SOC)) if d.get(D_SOC) else None
             soc = _num(soc_st.state) if soc_st is not None else None

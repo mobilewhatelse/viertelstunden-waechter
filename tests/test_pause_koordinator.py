@@ -19,7 +19,7 @@ import messages
 from dashboard import build_views
 from engine import Action
 from erreichbar import DELAY, Reach
-from pause import OPTIONS, Pause, follow
+from pause import OPTIONS, Pause, follow, until_text
 from test_dashboard import IDS, _cards, _render, _view
 from test_sensor_bilder import NOW, se, sensor
 
@@ -169,7 +169,7 @@ class CycleTests(unittest.TestCase):
         self.assertIn("not self.pause.active(now)", _code("coordinator.py", "_execute_plan"))
 
     def _fake(self, notify=True, partner=None, coupled=True):
-        ns = {"Action": Action, "D_NAME": "name", "dt_util": SimpleNamespace(now=lambda: T0, as_local=lambda d: d), "follow": follow}
+        ns = {"Action": Action, "D_NAME": "name", "until_text": until_text, "dt_util": SimpleNamespace(now=lambda: T0, as_local=lambda d: d), "follow": follow}
         w = SimpleNamespace(t=messages.Messages("de"), notify_intervention=notify, pause=Pause(), reach=Reach(),
                             raw_devices={"wb": {"name": "Wallbox"}, "wp": {"name": "Wärmepumpe"}},
                             lines=[], sent=[], ticks=0, saved=0, _unsub=object(), _data=dict, pause_coupled=coupled,
@@ -243,6 +243,65 @@ class CycleTests(unittest.TestCase):
         self.assertEqual(w.sent[-1], "Wallbox ist wieder erreichbar (war weg seit 20:00).")
         self.assertEqual(len(w.sent), 2)
 
+    def test_no_message_while_a_pause_runs_only_the_log(self):
+        """Review fund 4 (02.12.2026): unplugging a device during a pause sent a push; now only the log line."""
+        w = self._fake()
+        asyncio.run(w.async_set_pause("4h"))
+        w.sent.clear()
+        w.lines.clear()
+        gone = {"wb": SimpleNamespace(available=False), "wp": SimpleNamespace(available=True)}
+        asyncio.run(w._reach_step(T0 + timedelta(minutes=1), gone))
+        asyncio.run(w._reach_step(T0 + DELAY + timedelta(minutes=1), gone))
+        self.assertEqual(w.sent, [])
+        self.assertEqual(w.lines, ["Wallbox ist nicht erreichbar seit 20:01."])
+        self.assertEqual(w.reach.names(), ["Wallbox"], "the status still shows it")
+        asyncio.run(w._reach_step(T0 + timedelta(hours=1), {"wb": SimpleNamespace(available=True), "wp": gone["wp"]}))
+        self.assertEqual(w.sent, [])
+        self.assertIn("wieder erreichbar", w.lines[-1])
+
+    def test_a_gap_from_before_the_mode_off_is_not_announced_after_switching_on(self):
+        """Review fund 3: the mode off stops Reach; an old open gap must not be announced at once after switching on again."""
+        r = Reach()
+        r.step(T0, {"wb": ("Wallbox", False)})
+        r.forget_open()   # what the cycle does in the mode off
+        out = r.step(T0 + timedelta(hours=3), {"wb": ("Wallbox", False)})
+        self.assertEqual(out, [])
+        self.assertEqual(r.step(T0 + timedelta(hours=3) + DELAY, {"wb": ("Wallbox", False)}),
+                         [("lost", "Wallbox", T0 + timedelta(hours=3))])
+
+    def test_the_mode_off_forgets_open_gaps_but_not_announced_ones(self):
+        r = Reach()
+        r.step(T0, {"a": ("A", False), "b": ("B", False)})
+        r.step(T0 + DELAY, {"a": ("A", False), "b": ("B", True)})   # a announced, b back
+        r.step(T0 + DELAY, {"a": ("A", False), "c": ("C", False)})
+        r.forget_open()
+        self.assertEqual(r.names(), ["A"])
+        self.assertNotIn("c", r.gone)
+
+    def test_the_cycle_forgets_open_gaps_in_the_mode_off(self):
+        tick = _code("coordinator.py", "_tick")
+        self.assertIn("else:\n                self.reach.forget_open()", tick)
+
+    def test_end_of_a_reserve_or_step_in_a_pause_says_pause(self):
+        """Review fund 5: the reason was 'mode changed' although only a pause started."""
+        w = self._fake()
+        reason = _fn("coordinator.py", "_off_reason", {})
+        asyncio.run(w.async_set_pause("2h"))
+        self.assertEqual(reason(SimpleNamespace(t=w.t, pause=w.pause), T0), w.t("r_pause"))
+        self.assertEqual(reason(SimpleNamespace(t=w.t, pause=Pause()), T0), w.t("r_mode"))
+        self.assertIn("self._off_reason(now)", _code("coordinator.py", "_battery_step"))
+        self.assertIn("self._off_reason(now)", _code("coordinator.py", "_battery_reserve_step"))
+
+    def test_the_day_is_shown_when_the_pause_does_not_end_today(self):
+        """Review fund 8: a pause of 24 h read 'bis 20:00' like 'already over'."""
+        w = self._fake()
+        asyncio.run(w.async_set_pause("24h"))
+        self.assertIn("Pause bis 05.01. 20:00:", w.sent[0])
+        w = self._fake()
+        asyncio.run(w.async_set_pause("2h"))
+        self.assertIn("Pause bis 22:00:", w.sent[0])
+        self.assertEqual(until_text(T0 + timedelta(hours=5), T0), "05.01. 01:00")
+
 
 def _partner(until=None, set_at=None, source="hand", option="off"):
     return SimpleNamespace(state=option, attributes={"pause_until": until and until.isoformat(),
@@ -264,6 +323,16 @@ class CouplingTests(CycleTests):
         w._couple_step(T0 + timedelta(seconds=20))   # the same input again: nothing (no echo)
         self.assertEqual(len(w.lines), 1)
         self.assertEqual(w.service_calls, [], "never a service at the partner")
+
+    def test_an_old_expired_pause_of_plugwhen_is_taken_but_not_logged(self):
+        """Review fund 7: 'taken over until 14:00' and at once 'pause over' for a pause that ended long ago."""
+        w = self._fake(partner=_partner(T0 - timedelta(hours=5), T0 - timedelta(hours=8), option="2h"))
+        w._couple_step(T0)
+        self.assertEqual(w.pause.set_at, T0 - timedelta(hours=8), "taken, so that set_at is equal")
+        self.assertEqual(w.pause.source, "partner")
+        self.assertFalse(w.pause.active(T0))
+        self.assertEqual(w.lines, [])
+        self.assertEqual(w.saved, 1)
 
     def test_end_by_itself_only_in_the_log_when_followed(self):
         w = self._fake(partner=_partner(T0 + timedelta(hours=1), T0, option="1h"))
@@ -458,9 +527,9 @@ class DashboardTests(unittest.TestCase):
                                   ("en", "Paused until** 22:00, at the same time in Plugwhen", "Paused until** 22:00")):
             now = next(c for c in _cards([_view(build_views(IDS, lang), "heute")])
                        if c.get("type") == "markdown" and "set hl" in c.get("content", ""))
-            linked = _render(now["content"], "paused", {"pause_until": "2027-01-04T22:00:00+01:00", "pause_linked": True})
+            linked = _render(now["content"], "paused", {"pause_until": "2026-11-27T22:00:00+00:00", "pause_linked": True})
             self.assertIn(line, linked, lang)
-            alone = _render(now["content"], "paused", {"pause_until": "2027-01-04T22:00:00+01:00"})
+            alone = _render(now["content"], "paused", {"pause_until": "2026-11-27T22:00:00+00:00"})
             self.assertIn(plain, alone, lang)
             self.assertNotIn("Plugwhen", alone.split(plain)[1].split("\n")[0], lang)
             self.assertNotIn("Plugwhen", _render(now["content"], "ready", {"pause_linked": True}), lang)
@@ -471,10 +540,12 @@ class DashboardTests(unittest.TestCase):
                                         ("en", "## Paused: the guard does not intervene", "Paused until** 22:00", "Not reachable:** Wallbox")):
             now = next(c for c in _cards([_view(build_views(IDS, lang), "heute")])
                        if c.get("type") == "markdown" and "set hl" in c.get("content", ""))
-            out = _render(now["content"], "paused", {"pause_until": "2027-01-04T22:00:00+01:00", "unreachable": ["Wallbox"]})
+            out = _render(now["content"], "paused", {"pause_until": "2026-11-27T22:00:00+00:00", "unreachable": ["Wallbox"]})
             self.assertIn(head, out, lang)
             self.assertIn(until, out, lang)
             self.assertIn(gone, out, lang)
+            later = _render(now["content"], "paused", {"pause_until": "2026-11-28T14:00:00+00:00"})
+            self.assertIn(until.split("**")[0] + "** 28.11. 14:00", later, lang)   # review fund 8: not today, so the day too
             plain = _render(now["content"], "ready", {})
             self.assertNotIn(until.split("**")[0], plain, lang)
             self.assertNotIn(gone.split(":**")[0], plain, lang)

@@ -4,6 +4,17 @@ Format: newest first. German version below each English block is a short summary
 
 ## 0.16.1 - Unreleased (date open until the release)
 
+- **Review fixes 3 for pause and "not reachable" (small things).** After the mode *off* and switching on again, "not reachable"
+  no longer reports an old gap at once (a gap not announced yet starts anew). During a pause there is no "not reachable" message
+  (log line and status stay). The end of the battery reserve or of the step-wise return in a pause says "Pause" as the reason,
+  not "mode changed". A long expired pause of Plugwhen is no longer announced as "taken over" (taken silently so that both sides
+  are equal). A pause that does not end today shows the day too (message and dashboard, e.g. "03.12. 14:00" for 24 h).
+  *Deutsch:* **Review-Korrekturen 3 für Pause und „nicht erreichbar“ (Kleinigkeiten).** Nach der Betriebsart *aus* und
+  Wiedereinschalten meldet „nicht erreichbar“ nicht mehr sofort eine alte Lücke (eine noch nicht gemeldete Lücke beginnt neu).
+  In einer Pause kommt keine Meldung „nicht erreichbar“ (Protokollzeile und Status bleiben). Das Ende der Akku-Reserve oder der
+  schrittweisen Rückgabe in einer Pause nennt den Grund „Pause“ statt „Betriebsart geändert“. Eine längst abgelaufene Pause aus
+  Plugwhen wird nicht mehr als „übernommen“ gemeldet (sie wird still übernommen, damit beide Seiten gleich sind). Eine Pause, die
+  nicht heute endet, zeigt auch den Tag (Meldung und Dashboard, z. B. „03.12. 14:00“ bei 24 Stunden).
 - **Card "Goes well with: Plugwhen": a short list of what you miss.** Only while Plugwhen is not installed, only on this card,
   display only (no message, the control does not change). Four to six points that fit your set-up: sun first with the rest spread
   over the parking time, a charge plan instead of a load, the pause linked, the cost of your charges once you enter an energy

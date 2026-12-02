@@ -80,6 +80,11 @@ class Reach:
                     out.append(("lost", name, g["since"]))
         return out
 
+    def forget_open(self) -> None:
+        """The mode off stops `step`: a gap not announced yet would be old when it goes on again (false alarm), so it starts anew then."""
+        for dev in [k for k, g in self.gone.items() if not g["said"]]:
+            del self.gone[dev]
+
     def names(self) -> list[str]:
         """The devices announced as not reachable (for the status and the dashboard)."""
         return [g["name"] for g in self.gone.values() if g["said"]]

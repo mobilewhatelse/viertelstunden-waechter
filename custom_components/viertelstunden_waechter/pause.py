@@ -22,6 +22,18 @@ def until_for(now: datetime, option: str) -> datetime | None:
     return now + timedelta(hours=hours) if hours else None
 
 
+def until_text(until: datetime, now: datetime) -> str:
+    """The end of a pause for a message: only the time when it ends today, else with the day (a pause of 24 h read like 'over')."""
+    try:
+        if until.tzinfo is not None and now.tzinfo is not None:
+            until = until.astimezone(now.tzinfo)
+        if until.date() == now.date():
+            return f"{until:%H:%M}"
+    except (TypeError, ValueError):
+        pass
+    return f"{until:%d.%m. %H:%M}"
+
+
 def _parse(value: Any) -> datetime | None:
     if not isinstance(value, str):
         return None
