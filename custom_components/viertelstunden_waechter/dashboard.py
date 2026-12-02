@@ -810,8 +810,7 @@ def feedback_section(ids: dict[str, str], lang: str | None) -> list[dict]:
         {"type": "heading", "heading": head + (" und Daten teilen" if de else " and data sharing"), "icon": "mdi:message-text-outline"},
         {"type": "markdown", "content": text + "\n\n" + SHARE_TEXT["de" if de else "en"]},
         {"type": "entities", "show_header_toggle": False, "entities": [
-            {"entity": ids["feedback_text"], "name": f_text}, {"entity": ids["feedback_send"], "name": f_send},
-            {"entity": ids["share_usage"], "name": f_share}]},
+            {"entity": ids["feedback_text"], "name": f_text}, {"entity": ids["feedback_send"], "name": f_send}]},
     ]}]
     if ids.get("feedback_report"):
         out.append({"type": "grid", "cards": [

@@ -539,8 +539,7 @@ class FeedbackLikePlugwhenTests(unittest.TestCase):
             self.assertEqual(fb[0], {"type": "heading", "heading": h1, "icon": "mdi:message-text-outline"}, lang)
             self.assertEqual([c["type"] for c in fb], ["heading", "markdown", "entities"], lang)
             self.assertEqual(fb[2]["entities"], [{"entity": IDS["feedback_text"], "name": n_text},
-                                                 {"entity": IDS["feedback_send"], "name": n_send},
-                                                 {"entity": IDS["share_usage"], "name": n_share}], lang)
+                                                 {"entity": IDS["feedback_send"], "name": n_send}], lang)   # the switch sits under the device check (03.12.2026)
             self.assertEqual(bug[0], {"type": "heading", "heading": h2, "icon": "mdi:bug-outline"}, lang)
             self.assertEqual(bug[1:], [{"type": "entities", "show_header_toggle": False,
                                         "entities": [{"entity": IDS["feedback_report"], "name": n_report}]}], lang)
