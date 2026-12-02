@@ -247,6 +247,18 @@ class TextToGraphicTests(unittest.TestCase):
         svg, _ = bilder.eingriffe([messages.log_line("17:00:10", "pool pump off", True, "en")], "de")
         self.assertIn(">beobachtet<", svg)
 
+    def test_a_note_is_no_intervention_and_its_text_is_readable(self):
+        """02.12.2026 (phone): the sensor messages stood as "geschaltet" in green and were cut after one line with "...";
+        a note is shown as a notice, in the warning colour, and its text runs over several lines."""
+        text = ("Netzbezug: Dein Sensor liefert nichts Brauchbares, der Wächter nimmt vorübergehend den Wert von evcc (0.8 kW).")
+        svg, alt = bilder.eingriffe([("17:27:24", text, False, True), ("17:20:00", "Poolpumpe aus", False, False)], "de")
+        self.assertEqual(svg.count(">geschaltet<"), 1)
+        self.assertEqual(svg.count(">Hinweis<"), 1)
+        self.assertNotIn("…", svg)                                   # the whole text fits into the lines
+        for part in ("liefert nichts", "vorübergehend", "evcc (0.8 kW)"):
+            self.assertIn(part, svg)
+        self.assertIn(ui.WARNUNG, svg)
+
     def test_weather_learning_and_working(self):
         svg, alt = bilder.wetter({"configured": True, "enabled": True, "active": False, "days": 5}, "de")
         self.assertIn("5 von 14", svg)

@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import sim  # noqa: F401  (puts the integration folder on sys.path)
-from geraete_check import ART_HEAT_PUMP, ART_PUMP, ART_WATER_HEATER, DeviceCheck, Sample, text
+from geraete_check import ART_HEAT_PUMP, ART_PUMP, ART_WATER_HEATER, DeviceCheck, Sample, grid_sensor_row, text
 
 TZ = timezone(timedelta(hours=1))
 T0 = datetime(2027, 1, 4, 8, 0, tzinfo=TZ)
@@ -446,3 +446,20 @@ class TextTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GridSensorRowTests(unittest.TestCase):
+    """02.12.2026: the grid sensor dropped out six times in an afternoon; the device check said nothing. A row for it, only
+    when it happens repeatedly (one drop now and then is normal)."""
+
+    def test_no_row_for_a_single_drop(self):
+        self.assertIsNone(grid_sensor_row(0, "de"))
+        self.assertIsNone(grid_sensor_row(2, "de"))
+
+    def test_a_warning_row_from_three_drops(self):
+        row = grid_sensor_row(3, "de")
+        self.assertEqual((row["name"], row["status"]), ("Netzbezug-Sensor", "warn"))
+        self.assertEqual(row["found"][0]["level"], "warn")
+        self.assertIn("3", row["found"][0]["text"])
+        self.assertIn("evcc", row["found"][0]["text"])
+        self.assertEqual(grid_sensor_row(5, "en")["name"], "Grid import sensor")

@@ -56,6 +56,7 @@ ART_PUMP = "pump"
 ART_OTHER = "other"
 ARTS = (ART_HEAT_PUMP, ART_WATER_HEATER, ART_PUMP, ART_OTHER)
 
+GRID_DROPS_WARN = 3           # a row for the grid sensor from this many drops in a day (one now and then is normal)
 SERVICE_URL = "https://www.aiwhatelse.eu/geraete/v1/pruefen.php"
 CHECK_EVERY_H = 24             # one check a day
 RETRY_H = 6                    # after a failed check (server not reachable)
@@ -513,3 +514,17 @@ class DeviceCheck:
                     m["usual_w"] = round(sorted(runs)[len(runs) // 2])
             out[dev_id] = m
         return out
+
+
+def grid_sensor_row(drops: int, lang: str | None) -> dict[str, Any] | None:
+    """A row of the device check for the grid sensor (0.16.1): it dropped out `drops` times today and the guard took the value
+    of evcc meanwhile. Only from GRID_DROPS_WARN on; None otherwise. Local, nothing is sent."""
+    if drops < GRID_DROPS_WARN:
+        return None
+    de = (lang or "de").startswith("de")
+    txt = (f"Der Sensor ist heute {drops}-mal kurz ausgefallen, der Wächter hat solange den Wert von evcc genommen. "
+           "Prüfe die Verbindung des Zählers (z. B. WLAN oder Wechselrichter)." if de else
+           f"The sensor dropped out {drops} times today for a moment, the guard used the value from evcc meanwhile. "
+           "Check the connection of the meter (e.g. Wi-Fi or inverter).")
+    return {"name": "Netzbezug-Sensor" if de else "Grid import sensor", "kind": "sensor", "art": None, "status": "warn",
+            "found": [{"level": "warn", "text": txt}], "learning": None, "values": {}, "measured": {}}

@@ -185,6 +185,7 @@ class Waechter:
         self.sources_differ = False          # sensor and evcc differ clearly (shown, never averaged)
         self._grid_differ = GridDiffer()      # lag-tolerant and only a lasting difference (0.15.1, evcc with cloud values)
         self._on_backup = False
+        self.grid_drops: dict[str, int] = {}    # drops of the grid sensor today (the guard took evcc), for the device check
         self.wallbox_twice: str | None = None   # "wallbox name / evcc name" while both seem to be the same wallbox
         self._twice_since: datetime | None = None
         self._twice_noted = False
@@ -600,6 +601,8 @@ class Waechter:
         """Say it once when the reserve takes over or gives back, and once per episode when sensor and evcc differ clearly."""
         if source == "evcc" and self.cfg.get(CONF_GRID_POWER) and not self._on_backup:
             self._on_backup = True
+            day = dt_util.now().strftime("%Y-%m-%d")
+            self.grid_drops = {day: self.grid_drops.get(day, 0) + 1}   # only today is kept
             self._log(Action("", "log", None, self.t("grid_backup_on", b=self.grid_evcc_kw or 0.0), False), False)
         elif source == "sensor" and self._on_backup:
             self._on_backup = False
@@ -666,6 +669,9 @@ class Waechter:
             found = [{"level": b["level"], "text": self._finding_text({"device_id": dev_id, **b})} for b in r.get("befunde", [])]
             out.append({"name": d.get(D_NAME, dev_id), "kind": d.get(D_KIND), "art": d.get(D_ART) or None, "status": r.get("status", "none"), "found": found,
                         "learning": r.get("lernt"), "values": r.get("werte") or {}, "measured": measured.get(dev_id, {})})
+        row = gc.grid_sensor_row(self.grid_drops.get(dt_util.now().strftime("%Y-%m-%d"), 0), self.t.lang)
+        if row:
+            out.append(row)
         return out
 
     def check_state(self) -> str:
@@ -2593,7 +2599,9 @@ class Waechter:
 
     def _log(self, a: Action, shadow: bool) -> None:
         now = dt_util.now()
-        self.log = ([{"t": now.isoformat(timespec="seconds"), "text": a.text, "shadow": shadow}] + self.log)[:LOG_KEEP]
+        # `note`: a message of the guard (sensor back, hint), not a switch - the dashboard shows it as a notice (02.12.2026)
+        note = a.kind == "log"
+        self.log = ([{"t": now.isoformat(timespec="seconds"), "text": a.text, "shadow": shadow, "note": note}] + self.log)[:LOG_KEEP]
         if a.intervention and a.kind not in ("log",):
             day = self.counts.setdefault(now.strftime("%Y-%m-%d"), {"real": 0, "shadow": 0})
             day["shadow" if shadow else "real"] += 1
@@ -2630,8 +2638,9 @@ class Waechter:
 
     # ---------- for the entities ----------
 
-    def log_entries(self, limit: int = 10, today_only: bool = False) -> list[tuple[str, str, bool]]:
-        """The latest entries of the log as (stamp, text, observed): the dashboard graphic takes the `shadow` mark from here."""
+    def log_entries(self, limit: int = 10, today_only: bool = False, notes: bool = False) -> list[tuple]:
+        """The latest entries of the log as (stamp, text, observed): the dashboard graphic takes the `shadow` mark from here.
+        With `notes` a fourth value says whether it was only a message of the guard (not a switch)."""
         today = dt_util.now().strftime("%Y-%m-%d")
         out = []
         for x in self.log:
@@ -2639,7 +2648,7 @@ class Waechter:
                 continue
             t = dt_util.parse_datetime(x["t"])
             stamp = t.strftime("%H:%M:%S" if today_only else "%d.%m. %H:%M:%S") if t else x["t"]
-            out.append((stamp, x["text"], bool(x.get("shadow"))))
+            out.append((stamp, x["text"], bool(x.get("shadow"))) + ((bool(x.get("note")),) if notes else ()))
             if len(out) >= limit:
                 break
         return out

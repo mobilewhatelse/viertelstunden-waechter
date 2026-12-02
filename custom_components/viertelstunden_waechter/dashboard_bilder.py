@@ -58,7 +58,7 @@ T = {
         p_alt="Wochenprofil: {parts}{z}", p_alt_t="typisch bis {t} kW", p_alt_h="höchste Werte bis {h} kW ({d} {hh} Uhr)",
         hour="Uhr", m_peak="Spitze", m_without="ohne Wächter (Schätzung)", m_alt="Spitze je Monat: {list}{g}",
 
-        iv_title="Letzte Eingriffe heute", iv_obs="beobachtet", iv_real="geschaltet",
+        iv_title="Letzte Eingriffe heute", iv_obs="beobachtet", iv_real="geschaltet", iv_note="Hinweis",
         w_learn="Wetterkorrektur lernt", w_from="gelernt aus {a} Tagen mit Temperatur", w_on_title="Wetterkorrektur wirkt", w_days="{a} von {b} Tagen mit Temperatur",
         w_heat="Heizen", w_cool="Kühlen", w_fit="Güte", w_out="außen", w_wait="wirkt ab 14 Tagen",
         w_alt="Wetterkorrektur: {d} von 14 Tagen gelernt{rest}",
@@ -96,7 +96,7 @@ T = {
         p_alt="Weekly profile: {parts}{z}", p_alt_t="typically up to {t} kW", p_alt_h="highest values up to {h} kW ({d} {hh}:00)",
         hour="h", m_peak="peak", m_without="without the guard (estimate)", m_alt="Peak per month: {list}{g}",
 
-        iv_title="Latest interventions today", iv_obs="observed", iv_real="switched",
+        iv_title="Latest interventions today", iv_obs="observed", iv_real="switched", iv_note="Notice",
         w_learn="Weather correction learns", w_from="learned from {a} days with temperature", w_on_title="Weather correction works", w_days="{a} of {b} days with temperature",
         w_heat="Heating", w_cool="Cooling", w_fit="Fit", w_out="outdoor", w_wait="works from 14 days",
         w_alt="Weather correction: {d} of 14 days learned{rest}",
@@ -533,15 +533,43 @@ def _split(text: str, size: float, room: float, bold: bool = False) -> tuple[str
     return first, rest
 
 
+IV_LINES = 4          # lines of text per entry (a phone must be able to read the whole message; cut with … only after that)
+
+
+def _wrap(text: str, size: float, room: float, max_lines: int, bold: bool = False) -> list[str]:
+    """A text in lines by words, at most `max_lines`; the last one is cut with … only when the text is longer."""
+    lines: list[str] = []
+    cur = ""
+    for w in text.split():
+        if cur and ui.breite_von(f"{cur} {w}", size, bold) > room:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = f"{cur} {w}".strip()
+    if cur:
+        lines.append(cur)
+    if len(lines) > max_lines:
+        lines = lines[:max_lines]
+        lines[-1] = ui.fit(lines[-1] + " …", size, room, bold) if ui.breite_von(lines[-1] + " …", size, bold) <= room else lines[-1][:-1] + "…"
+    return [ui.fit(x, size, room, bold) for x in lines]
+
+
 def eingriffe(lines: Any, lang: str | None, n: int = 6) -> tuple[str | None, str | None]:
-    """The latest entries of today's log as a timeline. An entry is `(stamp, text, shadow)` (the sensor hands the `shadow`
-    mark of the log through) or a line as coordinator.log_lines writes it ('HH:MM:SS  text', an observed one with
-    '(beobachtet) ' / '(observed) ' in front, see messages.log_line)."""
+    """The latest entries of today's log as a timeline. An entry is `(stamp, text, shadow)` or `(stamp, text, shadow, note)`
+    (the sensor hands the marks of the log through; `note` = a message of the guard, not a switch: a notice in the warning
+    colour) or a line as coordinator.log_lines writes it ('HH:MM:SS  text', an observed one with '(beobachtet) ' /
+    '(observed) ' in front, see messages.log_line). The text runs over up to IV_LINES lines (02.12.2026: on a phone it was
+    cut after one line)."""
     t = _t(lang)
-    stages = []
+    XT, XM, XC, XR = 4, 118, 136, ui.BREITE - 4
+    room = XR - XC
+    body = [ui.text(XT, 20, ui.fit(t["iv_title"], ui.S_TITEL, ui.BREITE - 8, True), weight="700", size=ui.S_TITEL, fill=ui.TEXT_STARK)]
+    y, marks, alts = 50.0, [], []
     for line in (lines or [])[:n]:
-        if isinstance(line, (tuple, list)) and len(line) == 3:
+        note = False
+        if isinstance(line, (tuple, list)) and len(line) in (3, 4):
             stamp, text, observed = str(line[0] or ""), str(line[1] or ""), bool(line[2])
+            note = bool(line[3]) if len(line) == 4 else False
         else:
             stamp, _, text = str(line or "").partition("  ")
             observed = False
@@ -552,14 +580,29 @@ def eingriffe(lines: Any, lang: str | None, n: int = 6) -> tuple[str | None, str
             if text.startswith(p):
                 observed, text = True, text[len(p):].strip()
                 break
-        title, rest = _split(text, ui.S_TEXT + 1, ui.BREITE - 4 - 136 - 6, True)
-        stages.append({"main": stamp[:5], "sub": t["iv_obs"] if observed else t["iv_real"], "title": title, "line": rest,
-                       "colour": ui.TEXT_LEISE if observed else ui.AKZENT, "filled": not observed, "dashed": observed,
-                       "_alt": f"{stamp[:5]} {text}"})
-    if not stages:
+        wrapped = _wrap(text, ui.S_TEXT + 1, room - 4, IV_LINES)
+        sub = t["iv_note"] if note else (t["iv_obs"] if observed else t["iv_real"])
+        colour = ui.WARNUNG if note else (ui.TEXT_LEISE if observed else ui.AKZENT)
+        body.append(ui.text(XT, y + 5, stamp[:5], weight="700", size=ui.S_TEXT + 1, fill=ui.TEXT_STARK))
+        body.append(ui.text(XT, y + 25, sub, fill=ui.WARNUNG if note else None))
+        for i, w in enumerate(wrapped):
+            body.append(ui.text(XC, y + 5 + i * 20, w, weight="700" if i == 0 else "400", size=ui.S_TEXT + 1,
+                                fill=ui.TEXT_STARK if i == 0 else None))
+        marks.append(y - 1)
+        if note:
+            body.append(f"<path d='M{XM} {y - 10:.1f} L{XM + 9} {y + 6:.1f} L{XM - 9} {y + 6:.1f} Z' fill='{colour}'/>")   # warning triangle: never colour alone
+        elif observed:
+            body.append(f"<rect x='{XM - 8}' y='{y - 9:.1f}' width='16' height='16' rx='4' fill='none' stroke='{colour}' stroke-width='2' stroke-dasharray='3 2'/>")
+        else:
+            body.append(f"<rect x='{XM - 8}' y='{y - 9:.1f}' width='16' height='16' rx='4' fill='{colour}'/>")
+        y += max(56.0, 5 + len(wrapped) * 20 + 14)
+        alts.append(f"{stamp[:5]} {text}")
+    if not alts:
         return None, None
-    alt = t["iv_title"] + ": " + "; ".join(x.pop("_alt") for x in stages)
-    return ui.zeitstrahl(t["iv_title"], stages, alt), alt
+    if len(marks) > 1:
+        body.insert(1, f"<line x1='{XM}' y1='{marks[0]:.1f}' x2='{XM}' y2='{marks[-1]:.1f}' stroke='{ui.FLAECHE}' stroke-opacity='0.45' stroke-width='2'/>")
+    alt = t["iv_title"] + ": " + "; ".join(alts)
+    return ui.svg(y - 12, alt, "".join(body)), alt
 
 
 # ------------------------------------------------------------------------------------------------------- weather correction
