@@ -853,7 +853,7 @@ class Waechter:
                 async with async_get_clientsession(self.hass).post(
                         gc.SERVICE_URL, json=body, headers={"User-Agent": f"{DOMAIN}/{v}"}) as r:
                     if r.status != 200:
-                        _LOGGER.debug("Device check: service answered %s", r.status)
+                        _LOGGER.warning("Device check: service answered %s, next try in %s h", r.status, gc.RETRY_H)
                         return
                     answer = await r.json(content_type=None)
             before = set(self.check.findings())
@@ -863,7 +863,7 @@ class Waechter:
             self._sync_check_issues()
             async_dispatcher_send(self.hass, self.signal)
         except Exception as err:  # noqa: BLE001 - not reachable: the last result stays, the next try in some hours
-            _LOGGER.debug("Device check not done: %s", err)
+            _LOGGER.warning("Device check not done (%s), next try in %s h", err or type(err).__name__, gc.RETRY_H)
         finally:
             self._check_busy = False
 
