@@ -282,11 +282,16 @@ class SensorTests(unittest.TestCase):
             self.assertIn(k, cls._unrecorded_attributes)
 
     def test_no_graphic_while_sharing_is_off_or_not_yet_checked(self):
-        for state, at in (("sharing_off", None), ("sharing_off", "2026-11-29T08:05"), ("confirm", "2026-11-29T08:05"), ("none", None)):
+        for state, at in (("sharing_off", None), ("sharing_off", "2026-11-29T08:05"), ("confirm", "2026-11-29T08:05")):
             s, _ = self._attrs(state, at, [OK1])
             a = s.extra_state_attributes
             self.assertIsNone(a["today_chart"], (state, at))
             self.assertIsNone(a["today_chart_alt"], (state, at))
+
+    def test_local_rows_show_before_the_first_server_answer(self):
+        # 03.12.2026: sharing switched on again -> the set-up sources show at once, not only after the first check
+        s, _ = self._attrs("none", None, [OK1])
+        self.assertTrue(s.extra_state_attributes["today_chart"].startswith("<svg"))
 
 
 if __name__ == "__main__":
