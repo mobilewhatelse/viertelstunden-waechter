@@ -40,7 +40,7 @@ def fake(language="de", empty=False):
         protokoll=SimpleNamespace(days_count=lambda: 0), _bootstrapped=True,
         months={} if empty else {month: {}}, month_costs=lambda m: cost,
         log_lines=lambda n, today_only=False: [] if empty else ["00:15:02  Wallbox 16 → 10 A"],
-        log_entries=lambda n, today_only=False: [] if empty else [("00:15:02", "Wallbox 16 → 10 A", False),
+        log_entries=lambda n, today_only=False, notes=False: [] if empty else [("00:15:02", "Wallbox 16 → 10 A", False),
                                                                    ("00:10:00", "Poolpumpe aus", True)],
         check=SimpleNamespace(checked_at=None if empty else now.isoformat()),
         check_devices=lambda: [] if empty else [{"name": "Akku", "kind": "battery", "status": "learning", "found": [], "learning": [2, 15]}],
