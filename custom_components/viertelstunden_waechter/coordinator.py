@@ -677,7 +677,8 @@ class Waechter:
             r = self.check.result.get(dev_id, {}) if self.share_usage and self.check_consent() else {}
             found = [{"level": b["level"], "text": self._finding_text({"device_id": dev_id, **b})} for b in r.get("befunde", [])]
             out.append({"name": d.get(D_NAME, dev_id), "kind": d.get(D_KIND), "art": d.get(D_ART) or None, "status": r.get("status", "none"), "found": found,
-                        "learning": r.get("lernt"), "values": r.get("werte") or {}, "measured": measured.get(dev_id, {})})
+                        "learning": r.get("lernt"),
+                        "values": r.get("werte") or ({"grund": "pending"} if not self.check.checked_at and self.share_usage else {}), "measured": measured.get(dev_id, {})})
         now = dt_util.now()
         drops = self.reach.drops_today(now)
         for o in out:   # the device's own row first: a drop-out shows as a finding of that device, not as a second row

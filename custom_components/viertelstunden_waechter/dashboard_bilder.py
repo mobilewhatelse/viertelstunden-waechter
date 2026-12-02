@@ -62,7 +62,7 @@ T = {
         w_learn="Wetterkorrektur lernt", w_from="gelernt aus {a} Tagen mit Temperatur", w_on_title="Wetterkorrektur wirkt", w_days="{a} von {b} Tagen mit Temperatur",
         w_heat="Heizen", w_cool="Kühlen", w_fit="Güte", w_out="außen", w_wait="wirkt ab 14 Tagen",
         w_alt="Wetterkorrektur: {d} von 14 Tagen gelernt{rest}",
-        c_ok="alles gut", c_learn="lernt noch", c_none="kein Check", c_warn="Warnung", c_hint="Hinweis",
+        c_ok="alles gut", c_learn="lernt noch", c_none="kein Check", c_pend="wird geprüft", c_pend_why="Die erste Prüfung läuft noch, das dauert bis zu einer Stunde.", c_warn="Warnung", c_hint="Hinweis",
         c_of="{a} von {b} {what}", c_alt="Geräte-Check: {list}",
         c_unsteady="Leistung zu unterschiedlich (wechselnde Geräte an dieser Steckdose).",
         c_tip="Ein Gerät je Steckdose gibt einen Check.", c_none_why="Zu unterschiedlich oder nichts zu prüfen.",
@@ -100,7 +100,7 @@ T = {
         w_learn="Weather correction learns", w_from="learned from {a} days with temperature", w_on_title="Weather correction works", w_days="{a} of {b} days with temperature",
         w_heat="Heating", w_cool="Cooling", w_fit="Fit", w_out="outdoor", w_wait="works from 14 days",
         w_alt="Weather correction: {d} of 14 days learned{rest}",
-        c_ok="all fine", c_learn="still learning", c_none="no check", c_warn="warning", c_hint="note",
+        c_ok="all fine", c_learn="still learning", c_none="no check", c_pend="checking", c_pend_why="The first check is still running, this can take up to an hour.", c_warn="warning", c_hint="note",
         c_of="{a} of {b} {what}", c_alt="Device check: {list}",
         c_unsteady="Power too uneven (changing devices on this socket).",
         c_tip="One device per socket gives a check.", c_none_why="Too varied or nothing to check.",
@@ -682,7 +682,7 @@ def geraete(devices: Any, lang: str | None, cars: Any = None) -> tuple[str | Non
         elif d.get("status") == "ok":
             farbe, label = ui.OK, t["c_ok"]
         else:
-            farbe, label = ui.FLAECHE, t["c_none"]
+            farbe, label = ui.FLAECHE, t["c_pend"] if _pending(d) else t["c_none"]
         pill = f"{ui.STATUS_ZEICHEN.get(farbe, '')} {label}".strip()
         pw = ui.breite_von(pill, ui.MIN_SCHRIFT, True) + 16
         body.append(ui.text(4, y + 22, ui.fit(d["name"], ui.S_TEXT + 1, R - pw - 12, True), weight="700", size=ui.S_TEXT + 1,
@@ -732,9 +732,16 @@ def geraete(devices: Any, lang: str | None, cars: Any = None) -> tuple[str | Non
 def _why_parts(d: dict, t: dict[str, Any]) -> list[str]:
     """Why a device has 'no check': the reason of the service (`values.grund`) and a hint what helps, else the general sentence."""
     v = d.get("values") if isinstance(d.get("values"), dict) else {}
+    if v.get("grund") == "pending":
+        return [t["c_pend_why"]]
     if v.get("grund") == "unsteady":
         return [t["c_unsteady"], t["c_tip"]]
     return [t["c_none_why"]]
+
+
+def _pending(d: dict) -> bool:
+    v = d.get("values") if isinstance(d.get("values"), dict) else {}
+    return v.get("grund") == "pending"
 
 
 def _why_none(d: dict, t: dict[str, Any]) -> str:
@@ -917,7 +924,7 @@ def geraete_heute(devices: Any, lang: str | None, cars: Any = None) -> tuple[str
         # the same row as the car battery (_car_block): name left, a chip of the same shape right, the reason below, a thin line
         # between the rows (02.12.2026: round pill here, square chip there, text running into the pill: untidy)
         body.append(_row_line(y - 4))
-        pill = f"{ui.STATUS_ZEICHEN.get(ui.FLAECHE, '')} {t['c_none']}".strip()
+        pill = f"{ui.STATUS_ZEICHEN.get(ui.FLAECHE, '')} {t['c_pend'] if _pending(d) else t['c_none']}".strip()
         w = _chip_w(pill)
         body.append(ui.text(4, y + 18.5, ui.fit(d["name"], ui.S_TEXT + 1, R - w - 16, True), weight="700", size=ui.S_TEXT + 1,
                             fill=ui.TEXT_STARK))
@@ -928,7 +935,7 @@ def geraete_heute(devices: Any, lang: str | None, cars: Any = None) -> tuple[str
             body.append(ui.text(4, y + 12, line))
             y += 18
         y += 12
-        alts.append(f"{d['name']}: {t['c_none']}, {why}")
+        alts.append(f"{d['name']}: {t['c_pend'] if _pending(d) else t['c_none']}, {why}")
     if car_items:
         part, y, car_alts = _car_block(car_items, y)
         body += part
