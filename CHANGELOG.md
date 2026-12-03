@@ -82,7 +82,7 @@ Format: newest first. German version below each English block is a short summary
   Sicherheitsabstand; leer bei Schalter aus, während einer Pause oder außerhalb der Betriebsart *Aktiv*) und
   `reserve_plan_computed_at`. Einmal je Viertelstunde gerechnet und sofort nach einer Änderung von Schalter, Pause, Betriebsart,
   Grenze oder Sicherheitsabstand; Liste und Zeitpunkt kommen nicht in den Recorder. An der Regelung ändert sich nichts.
-- **Pause linked with Plugwhen.** If Plugwhen is installed too, the pause of the guard and the pause of Plugwhen belong together:
+- **Pause linked with Plugwhen (the partner side comes with Plugwhen 0.11; with an older Plugwhen nothing is linked).** If Plugwhen 0.11 or later is installed too, the pause of the guard and the pause of Plugwhen belong together:
   a pause in the guard is a pause in Plugwhen and the other way round; ending it (or another length) in one of them counts for both.
   The last input wins, the other side follows by only reading it (never through a service, so nothing goes back and forth). The
   message comes only from the side where you entered the pause; the side that follows writes only a line in its log. New switch
@@ -92,7 +92,7 @@ Format: newest first. German version below each English block is a short summary
   dashboard says "Paused until 22:00, at the same time in Plugwhen". If evcc is set up, the pause also covers evcc loadpoints: the
   ceiling and a loadpoint the guard paused are given back, nothing is sent to evcc during the pause, afterwards as before. Without
   Plugwhen and without a pause nothing changes. **Create the dashboard again** after the update. *Deutsch:* **Pause mit Plugwhen
-  gekoppelt.** Ist Plugwhen auch installiert, gehören die Pause des Wächters und die Pause von Plugwhen zusammen: Pause im Wächter
+  gekoppelt (die Gegenseite kommt mit Plugwhen 0.11; mit einem älteren Plugwhen ist nichts gekoppelt).** Ist Plugwhen ab 0.11 auch installiert, gehören die Pause des Wächters und die Pause von Plugwhen zusammen: Pause im Wächter
   heißt Pause in Plugwhen und umgekehrt; Beenden (oder eine andere Dauer) in einem gilt für beide. Die letzte Eingabe gewinnt, die
   andere Seite folgt, indem sie nur liest (nie über einen Dienst, also kein Hin und Her). Die Meldung kommt nur von der Seite, an der
   du die Pause eingegeben hast; die folgende Seite schreibt nur eine Zeile ins Protokoll. Neuer Schalter *Pause mit Plugwhen
