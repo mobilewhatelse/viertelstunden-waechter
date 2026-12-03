@@ -119,6 +119,25 @@ class DashboardTests(unittest.TestCase):
                                                plugwhen=False, precaution=True)):
                 env.parse(card["content"])
 
+    def test_weather_text_without_graphic_does_not_say_learning_after_14_days(self):
+        """0.16.1: the text version of the weather card has its own sentence for 14 or more days with a slope of 0."""
+        for lang, flat, learn in (("de", "keine Korrektur nötig", "lernt noch"), ("en", "no correction needed", "still learning")):
+            text = json.dumps(build_views(IDS, lang), ensure_ascii=False)
+            self.assertIn(flat, text)
+            self.assertIn(learn, text)
+            self.assertIn("w.get('days', 0) >= 14", text)
+
+    def test_forecast_card_explains_its_basis(self):
+        """0.16.1 (feedback 0.14.5: 'where does 10.96 come from, I had no such use in the last 24 hours'): below the forecast of
+        the quarter hour one sentence says that it is a projection of the running load, and how to calm it."""
+        for lang, basis, switch in (("de", "Hochrechnung", "Prognose am Anfang glätten"), ("en", "projection", "Smooth forecast at the start")):
+            views = build_views(IDS, lang)
+            cards = [c["content"] for c in _markdowns(views) if f"state_attr('{IDS['forecast']}', 'chart')" in c["content"]]
+            self.assertTrue(cards, lang)
+            for c in cards:
+                self.assertIn(basis.lower(), c.lower())
+                self.assertIn(switch, c)
+
     def test_graphics_come_from_the_sensors(self):
         """Graphics instead of tables: every graphic is an attribute of a sensor (drawn in Python), the card only shows it."""
         views = build_views(IDS, "de")

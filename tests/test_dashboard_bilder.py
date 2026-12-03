@@ -268,6 +268,19 @@ class TextToGraphicTests(unittest.TestCase):
         self.assertIn("0,21", svg)
         self.assertIn("-3,4 °C", svg)
 
+    def test_weather_enough_days_but_no_slope_is_not_called_learning(self):
+        """0.16.1 (feedback 01.12.2026: 'learns 74 of 14 days'): from 14 days the curve is not 'still learning'; a slope of 0
+        means that the temperature shows no effect, and the card says so."""
+        svg, alt = bilder.wetter({"configured": True, "enabled": True, "active": False, "days": 74}, "de")
+        self.assertNotIn("74 von 14", svg)
+        self.assertNotIn("Wetterkorrektur lernt", svg)
+        self.assertIn("74", svg)
+        self.assertIn("keine Korrektur nötig", alt)
+        _, alt_en = bilder.wetter({"configured": True, "enabled": True, "active": False, "days": 74}, "en")
+        self.assertIn("no correction needed", alt_en)
+        svg, _ = bilder.wetter({"configured": True, "enabled": True, "active": False, "days": 13}, "de")
+        self.assertIn("13 von 14", svg)                            # below 14 days it still learns
+
     def test_device_check_names_what_is_counted(self):
         svg, alt = bilder.geraete(DEVICES, "de")
         self.assertIn("3 von 15 Ladehüben ab 40 %", svg)
