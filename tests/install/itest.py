@@ -288,8 +288,11 @@ def main():
     gc_dev = (gc_st.get("attributes") or {}).get("devices") or []
     log(gc_st.get("state") == "sharing_off" and (gc_st.get("attributes") or {}).get("checked_at") is None,
         "Geraete-Check: ohne Datenfreigabe kein Check und keine Anfrage", f"{gc_st.get('state')} {(gc_st.get('attributes') or {}).get('checked_at')}")
-    log(sorted(d.get("name") for d in gc_dev) == ["Akku", "Poolpumpe", "Wallbox"] and all(d.get("status") == "none" and not d.get("found") for d in gc_dev),
-        "Geraete-Check: alle Geraete ausser dem Auto gelistet, ohne Befund", str([(d.get("name"), d.get("status")) for d in gc_dev]))
+    # 0.16.1: the set-up sources (grid sensor, counter, ...) get rows of their own (kind "sensor"/"source"); the grid sensor may
+    # carry a warning here because earlier steps of this run let it drop out on purpose. Only the devices are checked.
+    gc_only = [d for d in gc_dev if d.get("kind") not in ("sensor", "source", "unstable")]
+    log(sorted(d.get("name") for d in gc_only) == ["Akku", "Poolpumpe", "Wallbox"] and all(d.get("status") == "none" and not d.get("found") for d in gc_only),
+        "Geraete-Check: alle Geraete ausser dem Auto gelistet, ohne Befund", str([(d.get("name"), d.get("kind"), d.get("status")) for d in gc_dev]))
     for kind, field in (("battery", "battery_power_entity"), ("battery", "restore_stepwise"), ("battery", "soc_step"), ("battery", "recharge_at"), ("battery", "recharge_entity"),("switch", "device_type")):
         s, d = api("POST", "/api/config/config_entries/subentries/flow", {"handler": [entry_id, kind]})
         names_f = {f.get("name") for f in (d.get("data_schema") or [])}
@@ -609,12 +612,8 @@ def pause_tests(entry_id, val):
 
 
 def reach_tests(entry_id, val):
-    """E7 'device not reachable' (0.16.1, concept case 12): a switch device without a state; 30 minutes are skipped by setting the
-    stored start of the gap back while Home Assistant is stopped (the guard keeps it in its store), then it is announced once, and
-    once more when it is back."""
-    import os
-    import tempfile
-
+    """E7 'device not reachable' (0.16.1, concept case 12): a switch device without a state; the test waits the real 30 minutes
+    (a restart no longer skips them), then it is announced once, and once more when it is back."""
     svc("input_boolean", "turn_on", {"entity_id": "input_boolean.heizstab_erreichbar"})
     res, err = flow_finish("/api/config/config_entries/subentries/flow", {"handler": [entry_id, "switch"]},
                            {"name": "Heizstab", "priority": 3, "switch_entity": "switch.heizstab", "power_w": 2000, "max_off_min": 0,
@@ -626,28 +625,11 @@ def reach_tests(entry_id, val):
     log(bool(ok), "E7: Heizstab ist 'unavailable'", str((state("switch.heizstab") or {}).get("state")))
     time.sleep(60)
     log("nicht erreichbar" not in _today() and not _attrs(STATUS).get("unreachable"), "E7: kurzer Ausfall meldet nichts")
-    subprocess.run(["docker", "stop", "-t", "120", CONTAINER], check=False, capture_output=True)
-    src = f"{CONTAINER}:/config/.storage/viertelstunden_waechter.{entry_id}"
-    tmp = os.path.join(tempfile.mkdtemp(), "store.json")
-    subprocess.run(["docker", "cp", src, tmp], check=False, capture_output=True)
-    moved = 0
-    try:
-        with open(tmp, encoding="utf-8") as f:
-            data = json.load(f)
-        from datetime import datetime, timedelta
-        for g in ((data.get("data") or {}).get("reach") or {}).get("gone", {}).values():
-            g["since"] = (datetime.fromisoformat(g["since"]) - timedelta(minutes=31)).isoformat()
-            moved += 1
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(data, f)
-        subprocess.run(["docker", "cp", tmp, src], check=False, capture_output=True)
-    except (OSError, ValueError) as err:
-        log(False, "E7: Speicher gelesen", str(err))
-    log(moved == 1, "E7: Beginn des Ausfalls im Speicher 31 min zurueckgesetzt (Zeit verschoben)", f"{moved} Eintraege")
-    subprocess.run(["docker", "start", CONTAINER], check=False, capture_output=True)
-    wait_ready(300)
-    ok = wait_for(lambda: _attrs(STATUS).get("unreachable") == ["Heizstab"], 180, 5)
-    log(bool(ok), "E7: nach 30 min 'nicht erreichbar' (Status-Attribut unreachable)", str(_attrs(STATUS).get("unreachable")))
+    # Review 2: the time Home Assistant is off does not count and a gap not announced yet starts anew at the load, so the 30 minutes
+    # can no longer be skipped by a restart. The test waits the real 30 minutes (the unit tests cover the rule without waiting).
+    t_gap = time.time()
+    ok = wait_for(lambda: _attrs(STATUS).get("unreachable") == ["Heizstab"], 2400, 15)
+    log(bool(ok), "E7: nach 30 min 'nicht erreichbar' (Status-Attribut unreachable)", f"{_attrs(STATUS).get('unreachable')} nach {int(time.time() - t_gap)} s")
     log(_today().count("Heizstab ist nicht erreichbar seit") == 1, "E7: genau eine Meldung im Protokoll", _today()[-200:])
     time.sleep(45)
     log(_today().count("Heizstab ist nicht erreichbar seit") == 1, "E7: keine zweite Meldung")
