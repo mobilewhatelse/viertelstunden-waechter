@@ -307,24 +307,27 @@ class DropCountTests(unittest.TestCase):
 
     def test_every_short_gap_is_counted(self):
         r = Reach()
+        r.step(T0 - timedelta(minutes=1), {"wb": ("Wallbox", True)})   # seen reachable first (review 4: no gap from the start)
         t = T0
         for i in range(3):
             r.step(t, {"wb": ("Wallbox", False)})
             r.step(t + timedelta(seconds=1), {"wb": ("Wallbox", True)})
             t += timedelta(minutes=5)
-        self.assertEqual(r.drops_today(t), {"Wallbox": 3})
+        self.assertEqual(r.drops_today(t), {"wb": 3})
         self.assertEqual(r.names(), [])                      # still no "not reachable" message: the gaps were short
 
     def test_a_long_gap_counts_once_and_only_today(self):
         r = Reach()
+        r.step(T0 - timedelta(minutes=1), {"wb": ("Wallbox", True)})
         r.step(T0, {"wb": ("Wallbox", False)})
         r.step(T0 + timedelta(hours=1), {"wb": ("Wallbox", False)})
-        self.assertEqual(r.drops_today(T0 + timedelta(hours=1)), {"Wallbox": 1})
+        self.assertEqual(r.drops_today(T0 + timedelta(hours=1)), {"wb": 1})
         self.assertEqual(r.drops_today(T0 + timedelta(days=1)), {})
 
     def test_kept_over_a_restart(self):
         r = Reach()
+        r.step(T0 - timedelta(minutes=1), {"wb": ("Wallbox", True)})
         r.step(T0, {"wb": ("Wallbox", False)})
         r.step(T0 + timedelta(seconds=1), {"wb": ("Wallbox", True)})
         r2 = Reach.from_dict(r.to_dict(), T0 + timedelta(minutes=1))
-        self.assertEqual(r2.drops_today(T0 + timedelta(minutes=1)), {"Wallbox": 1})
+        self.assertEqual(r2.drops_today(T0 + timedelta(minutes=1)), {"wb": 1})

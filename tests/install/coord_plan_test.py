@@ -39,7 +39,7 @@ def make(lang: str = "de"):
             raise w.fail
 
     w._set_entity = set_entity
-    w._log = lambda act, shadow: w.lines.append(act.text)
+    w._log = lambda act, shadow, **_: w.lines.append(act.text)
     co.charging_allowed = lambda plan, now: w.want
     return w
 

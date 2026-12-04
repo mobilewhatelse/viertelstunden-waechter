@@ -31,6 +31,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "weather_days": "von mindestens 14 vollen Tagen", "weather_heat": "Heizen", "weather_cool": "Kühlen", "weather_fit": "Güte",
         "weather_learning": "Wetterkorrektur: lernt noch", "weather_of14": "von 14 Tagen mit Temperatur",
         "weather_flat": "Wetterkorrektur: nichts zu korrigieren", "weather_flat_days": "Tage gelernt, kein Einfluss der Temperatur erkennbar, keine Korrektur nötig",
+        "weather_wx": "Wetterkorrektur: wartet auf Temperatur", "weather_wx_days": "Tage gelernt, gerade keine Temperatur für die nächsten Stunden, wirkt wieder, sobald eine kommt",
         "now_basis": "Hochrechnung bis zum Ende der Viertelstunde: der Verbrauch bisher plus die Last der letzten Minute für den Rest. Der Wert springt, wenn gerade eine große Last startet (zum Beispiel Laden mit 11 kW), auch wenn die Stunden davor ruhig waren. Ruhiger wird er mit dem Schalter „Prognose am Anfang glätten“.",
         "weather_active": "Die Korrektur wirkt jetzt auf die Prognose.", "weather_waiting": "Die Korrektur wirkt, sobald genug volle Tage mit Temperatur vorliegen (und die Steigung nicht null ist).",
         "src_title": "Quellen im Vergleich", "src_own": "Dein Sensor", "src_evcc": "evcc", "src_counts": "es gilt",
@@ -115,6 +116,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "weather_days": "of at least 14 whole days", "weather_heat": "Heating", "weather_cool": "Cooling", "weather_fit": "Fit",
         "weather_learning": "Weather correction: still learning", "weather_of14": "of 14 days with temperature",
         "weather_flat": "Weather correction: nothing to correct", "weather_flat_days": "days learned, no effect of the temperature found, no correction needed",
+        "weather_wx": "Weather correction: waiting for temperature", "weather_wx_days": "days learned, no temperature for the next hours right now, works again as soon as one comes in",
         "now_basis": "Projection to the end of the quarter hour: the use so far plus the load of the last minute for the rest. It jumps when a large load has just started (for example charging at 11 kW), even if the hours before were quiet. It calms down with the switch “Smooth forecast at the start”.",
         "weather_active": "The correction is changing the forecast now.", "weather_waiting": "The correction starts once enough whole days with temperature exist (and a slope is not zero).",
         "src_title": "Sources compared", "src_own": "Your sensor", "src_evcc": "evcc", "src_counts": "counts now",
@@ -361,7 +363,10 @@ def _weather_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
         "{% set w = state_attr('" + s + "', 'weather') or {} %}"
         "{% if not w.get('configured') %}" + x["weather_none"] + ""
         "{% elif not w.get('enabled') %}" + x["weather_off"] + ""
-        "{% elif not w.get('active') and w.get('days', 0) >= 14 %}**" + x["weather_flat"] + "** · {{ w.get('days', 0) }} " + x["weather_flat_days"] + ""
+        # a slope of 0 is "nothing to correct"; a learned slope without temperature now waits for it (review 04.12.2026)
+        "{% elif not w.get('active') and w.get('days', 0) >= 14 and not (w.get('heat_kw_per_k') or w.get('cool_kw_per_k')) %}**"
+        + x["weather_flat"] + "** · {{ w.get('days', 0) }} " + x["weather_flat_days"] + ""
+        "{% elif not w.get('active') and w.get('days', 0) >= 14 %}**" + x["weather_wx"] + "** · {{ w.get('days', 0) }} " + x["weather_wx_days"] + ""
         "{% elif not w.get('active') %}**" + x["weather_learning"] + "** · {{ w.get('days', 0) }} " + x["weather_of14"] + ""
         "{% else %}**" + x["weather_outdoor"] + ":** {{ w.get('temperature_now') if w.get('temperature_now') is not none else '–' }} °C"
         " · {{ w.get('forecast_hours', 0) }} " + x["weather_hours"] + "\n\n"

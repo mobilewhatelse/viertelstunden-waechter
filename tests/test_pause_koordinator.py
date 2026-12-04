@@ -198,7 +198,7 @@ class CycleTests(unittest.TestCase):
             w.saved += 1
 
         w._run, w._tick = run, tick
-        w._log = lambda a, shadow: w.lines.append(a.text)
+        w._log = lambda a, shadow, **_: w.lines.append(a.text)
         w._store = SimpleNamespace(async_delay_save=delay_save)
         for name in ("_announce", "_pause_step", "_reach_step", "async_set_pause", "_couple_step", "pause_linked"):
             fn = _fn("coordinator.py", name, ns)

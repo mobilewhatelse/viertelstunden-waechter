@@ -35,7 +35,7 @@ def make(notify: bool = True):
         get=lambda eid: types.SimpleNamespace(state=w.states[eid], attributes={}, last_changed=T0) if eid in w.states else None),
         config=types.SimpleNamespace(language="de"))
     w.lines, w.sent, w.saved = [], [], 0
-    w._log = lambda act, shadow: w.lines.append(act.text)
+    w._log = lambda act, shadow, **_: w.lines.append(act.text)
     w._unsub = None   # not started: no cycle after the select
 
     async def call(domain, service, data):

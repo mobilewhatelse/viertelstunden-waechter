@@ -671,26 +671,22 @@ class Waechter:
         """Per device: name, status, what was found (as sentences), what is still being learned, what was measured."""
         out = []
         measured = self.check.measured()
+        now = dt_util.now()
+        drops = self.reach.drops_today(now)   # by device id (review 4): a renamed device keeps its count, same names stay apart
         for dev_id, d in self.raw_devices.items():
             if d.get(D_KIND) == KIND_VEHICLE:
                 continue
             r = self.check.result.get(dev_id, {}) if self.share_usage and self.check_consent() else {}
             found = [{"level": b["level"], "text": self._finding_text({"device_id": dev_id, **b})} for b in r.get("befunde", [])]
-            out.append({"name": d.get(D_NAME, dev_id), "kind": d.get(D_KIND), "art": d.get(D_ART) or None, "status": r.get("status", "none"), "found": found,
-                        "learning": r.get("lernt"),
-                        "values": r.get("werte") or ({"grund": "pending"} if not self.check.checked_at and self.share_usage else {}), "measured": measured.get(dev_id, {})})
-        now = dt_util.now()
-        drops = self.reach.drops_today(now)
-        for o in out:   # the device's own row first: a drop-out shows as a finding of that device, not as a second row
-            n = drops.pop(str(o.get("name")), 0)
-            row = gc.unstable_row(str(o.get("name")), n, self.t.lang)
+            o = {"name": d.get(D_NAME, dev_id), "kind": d.get(D_KIND), "art": d.get(D_ART) or None, "status": r.get("status", "none"), "found": found,
+                 "learning": r.get("lernt"),
+                 "values": r.get("werte") or ({"grund": "pending"} if not self.check.checked_at and self.share_usage else {}), "measured": measured.get(dev_id, {})}
+            # a drop-out shows as a finding of the device's own row, not as a second row; a car or a deleted device gets none
+            row = gc.unstable_row(str(o["name"]), drops.get(dev_id, 0), self.t.lang)
             if row:
-                o["found"] = list(o.get("found") or []) + row["found"]
+                o["found"] = found + row["found"]
                 o["status"] = "warn"
-        for name, n in drops.items():
-            row = gc.unstable_row(name, n, self.t.lang)
-            if row:
-                out.append(row)
+            out.append(o)
         return out + self.source_rows(now)
 
     def _sources(self) -> dict[str, tuple[str, str | None]]:
@@ -735,7 +731,7 @@ class Waechter:
         drops = self.src_reach.drops_today(now)
         out = []
         for key, (name, eid) in src.items():
-            n = self.grid_drops.get(now.strftime("%Y-%m-%d"), 0) if key == "grid" else drops.get(name, 0)
+            n = self.grid_drops.get(now.strftime("%Y-%m-%d"), 0) if key == "grid" else drops.get(key, 0)
             out.append(gc.source_row(name, self._src_ok(key, eid), n, self.t.lang))
         return out
 
@@ -1035,6 +1031,7 @@ class Waechter:
                 self._src_step(now)
             else:
                 self.reach.forget_open()   # review fund 3: a gap from before is not announced at once after switching on again
+                self.src_reach.forget_open()   # review 4: a source gone while the mode was off is no drop after switching on
             locked = self._is_on(self.cfg.get(CONF_LOCK), False)
             self._couple_step(now)   # the pause of Plugwhen (0.16.1): follow a later input there (read only)
             paused = await self._pause_step(now)   # a pause works like the mode off, the mode itself stays
@@ -2053,7 +2050,7 @@ class Waechter:
                     continue
                 self._reserve[dev_id] = {"entity": ent, "value": val, "orig": st.state if st else None,
                                          "until": win["end"].isoformat()}
-                self._log(Action(dev_id, "log", None, text, False), False)
+                self._log(Action(dev_id, "log", None, text, False), False, switched=True)
             elif held is not None and (win is None or not execute):
                 await self._end_reserve(dev_id, self.t("r_risk_over") if win is None else self._off_reason(now))
 
@@ -2093,7 +2090,7 @@ class Waechter:
         last = value if value is not None else st.state
         self._ratchet[dev_id] = {"entity": ent, "target": before, "last": last, "prev": st.state, "lag": 0}
         self._log(Action(dev_id, "log", None, self.t("step_start", name=d.get(D_NAME, dev_id), value=f"{_num(last):g}",
-                                                     target=f"{target:g}"), False), False)
+                                                     target=f"{target:g}"), False), False, switched=True)
         return True
 
     async def _battery_step(self, now: datetime, execute: bool) -> None:
@@ -2124,7 +2121,7 @@ class Waechter:
                 # minimum SOC by hand during the recharge, the current stayed at 40 A all night)
                 await self._recharge_back(dev_id, r)
                 self._ratchet.pop(dev_id, None)
-                self._log(Action(dev_id, "log", None, self.t("step_changed", name=name), False), False)
+                self._log(Action(dev_id, "log", None, self.t("step_changed", name=name), False), False, switched=True)
                 continue
             if not execute or not d.get(D_RESTORE_STEPWISE):
                 await self._step_finish(dev_id, self._off_reason(now))
@@ -2135,7 +2132,7 @@ class Waechter:
                 if soc is not None and soc >= target:
                     await self._recharge_back(dev_id, r)
                     self._ratchet.pop(dev_id, None)
-                    self._log(Action(dev_id, "log", None, self.t("step_done", name=name, target=f"{target:g}"), False), False)
+                    self._log(Action(dev_id, "log", None, self.t("step_done", name=name, target=f"{target:g}"), False), False, switched=True)
                 continue
             if d.get(D_RECHARGE_AT) and recharge_due(now, d[D_RECHARGE_AT]):
                 await self._recharge_start(dev_id, d, r, name, target)
@@ -2150,7 +2147,7 @@ class Waechter:
                 continue
             if _num(value) >= target:
                 self._ratchet.pop(dev_id, None)
-                self._log(Action(dev_id, "log", None, self.t("step_done", name=name, target=f"{target:g}"), False), False)
+                self._log(Action(dev_id, "log", None, self.t("step_done", name=name, target=f"{target:g}"), False), False, switched=True)
             else:
                 r["prev"], r["last"], r["lag"] = r["last"], value, 0
 
@@ -2170,7 +2167,7 @@ class Waechter:
             self._log(Action(dev_id, "log", None, self.t("step_fail", name=name, err=self._err(err)), False), False)
             return
         r["prev"], r["last"], r["lag"] = r["last"], str(r["target"]), 0
-        self._log(Action(dev_id, "log", None, self.t("recharge_start", name=name, target=f"{target:g}"), False), False)
+        self._log(Action(dev_id, "log", None, self.t("recharge_start", name=name, target=f"{target:g}"), False), False, switched=True)
 
     async def _recharge_back(self, dev_id: str, r: dict[str, Any] | None) -> None:
         """Put the recharge setting back (only if it still holds the value the guard set)."""
@@ -2202,7 +2199,7 @@ class Waechter:
                 self._log(Action(dev_id, "log", None, self.t("step_fail", name=name, err=self._err(err)), False), False)
                 return
             self._log(Action(dev_id, "log", None, self.t("step_end", reason=reason, name=name,
-                                                         target=f"{_num(r['target']):g}"), False), False)
+                                                         target=f"{_num(r['target']):g}"), False), False, switched=True)
 
     async def _end_reserve(self, dev_id: str, reason: str) -> None:
         held = self._reserve.pop(dev_id, None)
@@ -2216,7 +2213,7 @@ class Waechter:
             except Exception as err:  # noqa: BLE001
                 self._log(Action(dev_id, "log", None, self.t("res_back_fail", name=name, err=self._err(err)), False), False)
                 return
-            self._log(Action(dev_id, "log", None, self.t("res_end", reason=reason, name=name), False), False)
+            self._log(Action(dev_id, "log", None, self.t("res_end", reason=reason, name=name), False), False, switched=True)
         else:
             self._log(Action(dev_id, "log", None, self.t("res_end_changed", reason=reason, name=name), False), False)
 
@@ -2671,10 +2668,12 @@ class Waechter:
         if d.get(D_OFF_SCRIPT):
             await self._call("script", "turn_on", {"entity_id": d[D_OFF_SCRIPT]})
 
-    def _log(self, a: Action, shadow: bool) -> None:
+    def _log(self, a: Action, shadow: bool, switched: bool = False) -> None:
         now = dt_util.now()
-        # `note`: a message of the guard (sensor back, hint), not a switch - the dashboard shows it as a notice (02.12.2026)
-        note = a.kind == "log"
+        # `note`: a message of the guard (sensor back, hint), not a switch - the dashboard shows it as a notice (02.12.2026).
+        # `switched`: the entry has kind "log" but tells a real write the coordinator did itself (battery step-wise raise and
+        # return, battery reserve) - it stays "switched" (review 04.12.2026). An observed entry stays "observed".
+        note = a.kind == "log" and not switched and not shadow
         self.log = ([{"t": now.isoformat(timespec="seconds"), "text": a.text, "shadow": shadow, "note": note}] + self.log)[:LOG_KEEP]
         if a.intervention and a.kind not in ("log",):
             day = self.counts.setdefault(now.strftime("%Y-%m-%d"), {"real": 0, "shadow": 0})

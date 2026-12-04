@@ -94,7 +94,7 @@ def make(test, plugwhen=True, notify=True, evcc=False):
         config=types.SimpleNamespace(language="de"), async_create_task=create_task)
     w.reg = FakeRegistry(test, [Ent("select.pw_mode", "x_mode"), Ent(PARTNER, "x_pause"), Ent("switch.pw_pause", "x_pause")]
                          if plugwhen else None)
-    w._log = lambda act, shadow: w.lines.append(act.text)
+    w._log = lambda act, shadow, **_: w.lines.append(act.text)
 
     async def call(domain, service, data):
         w.sent.append(data.get("message"))

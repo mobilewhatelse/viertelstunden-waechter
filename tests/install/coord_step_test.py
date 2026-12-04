@@ -54,7 +54,7 @@ def make(stepwise: bool = True, soc: float = 20.0, minimum: str = "15", attrs: d
 
     w._state = state
     w._set_entity = set_entity
-    w._log = lambda act, shadow: w.lines.append(act.text)
+    w._log = lambda act, shadow, **_: w.lines.append(act.text)
     return w
 
 

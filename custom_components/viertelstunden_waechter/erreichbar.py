@@ -3,6 +3,10 @@
 is not the same as "does not work properly" (that is the device check): here only whether Home Assistant gets a state at all.
 Review 2 (01.12.2026): the time Home Assistant was off does not count (a gap not announced yet starts anew at the load), and a
 device is announced at most once in `QUIET` (a flickering one: no new pair of messages each time; the status still shows it).
+Review 4 (04.12.2026): a gap counts as a drop (device check) only once the device was seen reachable in this run - since the
+start or load and since the mode went on again (`forget_open`). An entity is unavailable until its integration has loaded after
+a restart of Home Assistant; that is no drop. The drops are kept per device id (a renamed device keeps its count, two devices of
+the same name stay apart) and forgotten with the device.
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ class Reach:
         self.gone: dict[str, dict[str, Any]] = {}   # id -> {"since": datetime, "name": str, "said": bool, "quiet": bool}
         self.last: dict[str, datetime] = {}          # id -> when "not reachable" was announced last
         self.drops: dict[str, dict[str, Any]] = {}   # id -> {"day": "YYYY-MM-DD", "n": int, "name": str}: how often it dropped out today
+        self.seen: set[str] = set()                  # ids seen reachable in this run (not stored): only their gaps are drops
 
     @classmethod
     def from_dict(cls, data: Any, now: datetime | None = None) -> "Reach":
@@ -62,9 +67,13 @@ class Reach:
             del self.gone[dev]   # a deleted device is forgotten without a word
         for dev in [k for k in self.last if k not in devices]:
             del self.last[dev]
+        for dev in [k for k in self.drops if k not in devices]:
+            del self.drops[dev]
+        self.seen &= set(devices)
         for dev, (name, ok) in devices.items():
             g = self.gone.get(dev)
             if ok:
+                self.seen.add(dev)
                 if g is not None:
                     if g["said"] and not g.get("quiet"):
                         out.append(("back", g["name"], g["since"]))
@@ -72,9 +81,10 @@ class Reach:
                 continue
             if g is None:
                 g = self.gone[dev] = {"since": now, "name": name, "said": False}
-                day = now.strftime("%Y-%m-%d")   # a new gap: counted for the device check (short ones too)
-                d = self.drops.get(dev)
-                self.drops[dev] = {"day": day, "n": (d["n"] + 1) if d and d["day"] == day else 1, "name": name}
+                if dev in self.seen:   # a new gap: counted for the device check (short ones too), not one from the start
+                    day = now.strftime("%Y-%m-%d")
+                    d = self.drops.get(dev)
+                    self.drops[dev] = {"day": day, "n": (d["n"] + 1) if d and d["day"] == day else 1, "name": name}
             g["name"] = name
             if not g["said"] and now - g["since"] >= DELAY:
                 g["said"] = True
@@ -89,14 +99,16 @@ class Reach:
         return out
 
     def drops_today(self, now: datetime) -> dict[str, int]:
-        """{device name: number of times it dropped out today}."""
+        """{device id: number of times it dropped out today}."""
         day = now.strftime("%Y-%m-%d")
-        return {d["name"]: d["n"] for d in self.drops.values() if d["day"] == day and d["n"] > 0}
+        return {k: d["n"] for k, d in self.drops.items() if d["day"] == day and d["n"] > 0}
 
     def forget_open(self) -> None:
-        """The mode off stops `step`: a gap not announced yet would be old when it goes on again (false alarm), so it starts anew then."""
+        """The mode off stops `step`: a gap not announced yet would be old when it goes on again (false alarm), so it starts anew then.
+        Like at the start, a gap counts as a drop again only once the device was seen reachable after switching on."""
         for dev in [k for k, g in self.gone.items() if not g["said"]]:
             del self.gone[dev]
+        self.seen.clear()
 
     def names(self) -> list[str]:
         """The devices announced as not reachable (for the status and the dashboard)."""

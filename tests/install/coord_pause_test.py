@@ -78,7 +78,7 @@ def make(may_pause: bool = True, kind: str = "evcc"):
             w.states[eid] = value
 
     w._set_entity = set_entity
-    w._log = lambda a, shadow: w.lines.append(a.text)
+    w._log = lambda a, shadow, **_: w.lines.append(a.text)
     w.guard = Guard([DeviceConfig.from_dict(w._engine_dict(d)) for d in w.raw_devices.values()], STRATEGY_ORDER, 230.0, "de")
     w.executing = True
     return w

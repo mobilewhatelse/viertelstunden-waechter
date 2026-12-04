@@ -64,6 +64,8 @@ T = {
         w_alt="Wetterkorrektur: {d} von 14 Tagen gelernt{rest}",
         w_flat_title="Wetterkorrektur: nichts zu korrigieren", w_flat="{a} Tage gelernt, kein Einfluss der Temperatur erkennbar",
         w_flat_alt="Wetterkorrektur: {d} Tage gelernt, keine Abhängigkeit von der Temperatur erkennbar, keine Korrektur nötig",
+        w_wx_title="Wetterkorrektur: wartet auf Temperatur", w_wx="{a} Tage gelernt, gerade keine Temperatur für die nächsten Stunden",
+        w_wx_alt="Wetterkorrektur: {d} Tage gelernt, wartet auf die Temperatur, wirkt wieder, sobald eine kommt",
         c_ok="alles gut", c_learn="lernt noch", c_none="kein Check", c_pend="wird geprüft", c_pend_why="Die erste Prüfung läuft noch, das dauert bis zu einer Stunde.", c_warn="Warnung", c_hint="Hinweis",
         c_of="{a} von {b} {what}", c_alt="Geräte-Check: {list}",
         c_unsteady="Leistung zu unterschiedlich (wechselnde Geräte an dieser Steckdose).",
@@ -104,6 +106,8 @@ T = {
         w_alt="Weather correction: {d} of 14 days learned{rest}",
         w_flat_title="Weather correction: nothing to correct", w_flat="{a} days learned, no effect of the temperature found",
         w_flat_alt="Weather correction: {d} days learned, no dependence on the temperature found, no correction needed",
+        w_wx_title="Weather correction: waiting for temperature", w_wx="{a} days learned, no temperature for the next hours right now",
+        w_wx_alt="Weather correction: {d} days learned, waiting for the temperature, works again as soon as one comes in",
         c_ok="all fine", c_learn="still learning", c_none="no check", c_pend="checking", c_pend_why="The first check is still running, this can take up to an hour.", c_warn="warning", c_hint="note",
         c_of="{a} of {b} {what}", c_alt="Device check: {list}",
         c_unsteady="Power too uneven (changing devices on this socket).",
@@ -625,16 +629,20 @@ def wetter(weather: Any, lang: str | None) -> tuple[str | None, str | None]:
         return None, None
     days = max(0, int(_f(w.get("days")) or 0))
     active = bool(w.get("active"))
-    # 0.16.1: from 14 days the fit is done; a slope of 0 then means "no effect found" (feedback 01.12.2026: "learns 74 of 14 days")
-    flat = not active and days >= 14
-    title = t["w_on_title"] if active else (t["w_flat_title"] if flat else t["w_learn"])
+    # 0.16.1: from 14 days the fit is done; a slope of 0 then means "no effect found" (feedback 01.12.2026: "learns 74 of 14 days").
+    # `active` is also False when a learned slope gets no temperature now (no forecast, sensor gone; review 04.12.2026): that waits.
+    sloped = bool(_f(w.get("heat_kw_per_k")) or _f(w.get("cool_kw_per_k")))
+    flat = not active and days >= 14 and not sloped
+    wait = not active and days >= 14 and sloped
+    title = t["w_on_title"] if active else (t["w_flat_title"] if flat else t["w_wx_title"] if wait else t["w_learn"])
     body = [ui.text(4, 22, title, weight="700", size=ui.S_TITEL, fill=ui.TEXT_STARK)]
     temp = _f(w.get("temperature_now"))
     if temp is not None:
         body.append(ui.text(R, 22, f"{_n(temp, t)} °C {t['w_out']}", "end", weight="700", size=ui.S_TITEL, fill=ui.TEXT_STARK))
     body.append(ui.fortschritt(4, 36, R - 4, [(min(days, 14), ui.OK if active else ui.AKZENT)], maximum=14))
     body.append(ui.text(4, 72, t["w_from"].format(a=days) if active else (
-        t["w_flat"].format(a=days) if flat else t["w_days"].format(a=days, b=14) + " · " + t["w_wait"])))
+        t["w_flat"].format(a=days) if flat else t["w_wx"].format(a=days) if wait else
+        t["w_days"].format(a=days, b=14) + " · " + t["w_wait"])))
     y, rest = 72.0, ""
     if active:
         heat, cool, fit = _f(w.get("heat_kw_per_k")), _f(w.get("cool_kw_per_k")), _f(w.get("r2"))
@@ -648,7 +656,8 @@ def wetter(weather: Any, lang: str | None) -> tuple[str | None, str | None]:
         shown = [f"{lab} {v} {u}".strip() for v, u, lab in tiles if v is not None]
         rest = "; " + ", ".join(shown) if shown else ""
     alt = (t["w_from"].format(a=days) if active else (
-        t["w_flat_alt"].format(d=days) if flat else t["w_alt"].format(d=days, rest=""))) + rest
+        t["w_flat_alt"].format(d=days) if flat else t["w_wx_alt"].format(d=days) if wait else
+        t["w_alt"].format(d=days, rest=""))) + rest
     return ui.svg(y + 10, alt, "".join(body)), alt
 
 
