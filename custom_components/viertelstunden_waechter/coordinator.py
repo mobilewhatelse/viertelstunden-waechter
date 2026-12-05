@@ -117,6 +117,34 @@ def load_news(raw: Any) -> dict[str, Any]:
     return out
 
 
+RESTORE_RETRY = timedelta(minutes=1)     # 0.16.2: a failed restore is tried again at most once a minute
+RESTORE_TELL = timedelta(minutes=10)     # ... its failure in the log at most every 10 minutes
+RESTORE_GIVE_UP = timedelta(hours=24)    # ... and for 24 hours, then a repair asks to put it back by hand
+
+
+def _parse_dt(raw: Any, default: datetime) -> datetime:
+    """A stored time, or `default` if there is none or it cannot be compared with `default`."""
+    try:
+        t = datetime.fromisoformat(str(raw))
+    except (TypeError, ValueError):
+        return default
+    return t if (t.tzinfo is None) == (default.tzinfo is None) else default
+
+
+def load_restore_due(raw: Any) -> dict[str, dict[str, dict[str, Any]]]:
+    """The restores still owed (0.16.2) from the store: device -> entity -> {"value", "release", "since", ...}; anything
+    unreadable is left out (then nothing is written for it, as in 0.16.1)."""
+    out: dict[str, dict[str, dict[str, Any]]] = {}
+    for dev_id, ents in (raw.items() if isinstance(raw, dict) else ()):
+        if not isinstance(ents, dict):
+            continue
+        good = {str(e): dict(v) for e, v in ents.items()
+                if isinstance(v, dict) and v.get("value") not in (None, "") and v.get("release") not in (None, "")}
+        if good:
+            out[str(dev_id)] = good
+    return out
+
+
 class SlowCall(TimeoutError):
     """A command took longer than CALL_TIMEOUT_S; it goes on in the background (not cancelled)."""
 
@@ -183,6 +211,8 @@ class Waechter:
         self._last_push: datetime | None = None
         self._battery_orig: dict[str, dict[str, str]] = {}  # settings before the release, per battery device
         self._ratchet: dict[str, dict[str, Any]] = {}  # minimum SOC following the charge back up: entity, target, last
+        self._restore_due: dict[str, dict[str, dict[str, Any]]] = {}  # 0.16.2: restores that failed, done later (stored)
+        self._restore_shown: set[tuple[str, str]] = set()             # repairs of given-up restores shown since the start
         # charge plan for the car
         self.plan_enabled = True         # compute the plan (needs a vehicle entry)
         self.plan_execute = False        # also carry it out (always off after a restart)
@@ -309,6 +339,7 @@ class Waechter:
         self.weekly = data.get("weekly", {})
         self._battery_orig = data.get("battery_orig", {})
         self._ratchet = data.get("ratchet", {}) if isinstance(data.get("ratchet"), dict) else {}  # continues after a restart
+        self._restore_due = load_restore_due(data.get("restore_due"))   # 0.16.2: a failed restore goes on after a restart
         self._evcc_orig = data.get("evcc_orig", {})
         self._plan_paused = bool(data.get("plan_paused"))  # resumed by the first cycle (the plan switch is off)
         self.pause = Pause.from_dict(data.get("pause"))   # a restart in the middle of a pause goes on with the rest of it
@@ -1153,6 +1184,7 @@ class Waechter:
             await self._update_plan(now)
             await self._execute_plan(now)
             await self._battery_step(now, execute)
+            await self._restore_step(now)   # 0.16.2: a failed restore of our own write, in every mode (only while owed)
             await self._battery_reserve_step(now, execute)
             await self._explain_due(now)
             self.status = self._status(locked, needed, paused)
@@ -2774,16 +2806,21 @@ class Waechter:
             orig: dict[str, str] = {}
             stepping = self._ratchet.pop(a.device_id, None)   # released again while following the charge back up
             await self._recharge_back(a.device_id, stepping)   # a slow charging setting back first
+            due = self._restore_due.get(a.device_id) or {}     # 0.16.2: a restore still owed from the release before
             for ent, val in self._battery_pairs(d):
                 st = self._state(ent)
-                if stepping and stepping.get("entity") == ent:
+                if ent in due:
+                    orig[ent] = str(due[ent]["value"])            # the value from before the first release, not the release value
+                elif stepping and stepping.get("entity") == ent:
                     orig[ent] = str(stepping["target"])           # the value from before the first release, not the step
                 elif st is not None:
                     orig[ent] = st.state
                 await self._set_entity(ent, val)
             self._battery_orig[a.device_id] = orig
+            if due:
+                self._restore_due.pop(a.device_id, None)         # now in the original values of this release
         elif a.kind == "battery_restore":
-            await self._battery_restore(a.device_id, d)
+            await self._battery_restore(a.device_id, d, dt_util.now())
         elif a.kind == "script_on":
             await self._call("script", "turn_on", {"entity_id": d[D_ON_SCRIPT]})
         elif a.kind == "script_off" and d.get(D_OFF_SCRIPT):
@@ -2818,19 +2855,113 @@ class Waechter:
         else:
             raise ValueError(f"unsupported entity {entity_id}")
 
-    async def _battery_restore(self, dev_id: str, d: dict[str, Any]) -> None:
-        """Put the settings back that the release changed - but only those that still hold the release value."""
+    async def _battery_restore(self, dev_id: str, d: dict[str, Any], now: datetime | None = None) -> None:
+        """Put the settings back that the release changed - but only those that still hold the release value.
+
+        0.16.2: a setting that cannot be put back now (not reachable, the call fails or is slow) is not forgotten any more: it is
+        noted in `_restore_due` and done later by `_restore_step` (only while it still holds the release value). Without such a
+        failure the calls are exactly those of 0.16.1 (tests/install/coord_restore_retry_test.py compares them)."""
         orig = self._battery_orig.pop(dev_id, {})
+        now = now or dt_util.now()
         if d.get(D_RESTORE_ORIG, True):
             for ent, val in self._battery_pairs(d):
                 before = orig.get(ent)
+                if before is None:
+                    continue
                 st = self._state(ent)
-                if before is not None and st is not None and _same_value(st.state, val):
+                if st is None or st.state in _BAD:   # not reachable just now: the old value would be lost (Fronius over Modbus)
+                    self._restore_owed(dev_id, d, ent, before, val, now, self.t("err_unreachable"), timedelta(0))
+                    continue
+                if not _same_value(st.state, val):
+                    continue                         # changed meanwhile (by hand, the utility): theirs
+                try:
                     if await self._step_start(dev_id, d, ent, before, st):
                         continue
                     await self._set_entity(ent, before)
+                except SlowCall:                     # still on its way: checked in the next cycles
+                    self._restore_owed(dev_id, d, ent, before, val, now, self.t("err_slow", s=CALL_TIMEOUT_S))
+                except Exception as err:  # noqa: BLE001 - one failing setting must not keep the others (and the script) back
+                    _LOGGER.warning("Restore of %s for %s failed: %s", ent, dev_id, err)
+                    self._restore_owed(dev_id, d, ent, before, val, now, self._err(err))
         if d.get(D_OFF_SCRIPT):
             await self._call("script", "turn_on", {"entity_id": d[D_OFF_SCRIPT]})
+
+    def _restore_owed(self, dev_id: str, d: dict[str, Any], ent: str, before: str, val: str, now: datetime, why: str,
+                      wait: timedelta = RESTORE_RETRY) -> None:
+        """Note a restore that did not happen (0.16.2): stored, so a restart goes on with it. Not reachable: tried as soon as it
+        is back (`wait` 0); a failed or slow call: not again within a minute."""
+        self._restore_due.setdefault(dev_id, {})[ent] = {"value": str(before), "release": str(val), "since": now.isoformat(),
+                                                         "next": (now + wait).isoformat(), "told": now.isoformat()}
+        self._log(Action(dev_id, "log", None, self.t("restore_owed", name=d.get(D_NAME, dev_id), entity=ent, value=before,
+                                                     err=why), False), False)
+
+    async def _restore_step(self, now: datetime) -> None:
+        """Each cycle (0.16.2): do the restores that failed. Only while the setting still holds the release value: another value
+        is someone else's and stays. At most one try per minute, a failure in the log at most every 10 minutes; after 24 hours no
+        further try, a repair asks to put it back by hand (it goes away by itself once the setting holds another value)."""
+        for dev_id in list(self._restore_due):
+            d = self.raw_devices.get(dev_id)
+            if d is None:                               # device deleted: leave its settings alone
+                self._restore_due.pop(dev_id, None)
+                continue
+            if self.executing and (dev_id in self.guard.interventions or dev_id in self.guard.precaution):
+                continue                                # held again: its release took the old value over
+            name = d.get(D_NAME, dev_id)
+            owed = self._restore_due[dev_id]
+            for ent in list(owed):
+                due = owed[ent]
+                st = self._state(ent)
+                if st is None or st.state in _BAD:
+                    pass                                # still not reachable: wait (the 24 hours below still count)
+                elif not _same_value(st.state, due["release"]):
+                    owed.pop(ent)
+                    if due.get("gave_up"):
+                        self._restore_repair(dev_id, ent, due, False)
+                    elif not _same_value(st.state, due["value"]):
+                        self._log(Action(dev_id, "log", None, self.t("restore_changed", name=name, entity=ent), False), False)
+                    continue
+                if due.get("gave_up"):
+                    if (dev_id, ent) not in self._restore_shown:   # the repair again after a restart (it is not kept)
+                        self._restore_shown.add((dev_id, ent))
+                        self._restore_repair(dev_id, ent, due, True)
+                    continue
+                if now - _parse_dt(due.get("since"), now) >= RESTORE_GIVE_UP:
+                    due["gave_up"] = True
+                    self._restore_shown.add((dev_id, ent))
+                    self._restore_repair(dev_id, ent, due, True)
+                    self._log(Action(dev_id, "log", None, self.t("restore_give_up", name=name, entity=ent, value=due["value"],
+                                                                 cur=due["release"]), False), False)
+                    continue
+                if st is None or st.state in _BAD or now < _parse_dt(due.get("next"), now):
+                    continue
+                due["next"] = (now + RESTORE_RETRY).isoformat()
+                try:
+                    if not await self._step_start(dev_id, d, ent, due["value"], st):
+                        await self._set_entity(ent, due["value"])
+                except Exception as err:  # noqa: BLE001 - tried again later (a slow call too: checked by the next cycle)
+                    if now - _parse_dt(due.get("told"), now - RESTORE_TELL) >= RESTORE_TELL:
+                        due["told"] = now.isoformat()
+                        self._log(Action(dev_id, "log", None, self.t("restore_retry_fail", name=name, entity=ent,
+                                                                     err=self._err(err)), False), False)
+                    continue
+                owed.pop(ent)
+                self._log(Action(dev_id, "log", None, self.t("restore_done", name=name, entity=ent, value=due["value"]), False),
+                          False, switched=True)
+            if not owed:
+                self._restore_due.pop(dev_id, None)
+
+    def _restore_repair(self, dev_id: str, ent: str, due: dict[str, Any], on: bool) -> None:
+        """The repair after 24 hours of failed restores (0.16.2); removed again once the setting holds another value."""
+        from homeassistant.helpers import issue_registry as ir
+
+        issue_id = f"restore_due_{self.entry.entry_id}_{dev_id}_{ent}".replace(".", "_")
+        if not on:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            return
+        name = self.raw_devices.get(dev_id, {}).get(D_NAME, dev_id)
+        ir.async_create_issue(self.hass, DOMAIN, issue_id, is_fixable=False, is_persistent=False, severity=ir.IssueSeverity.WARNING,
+                              translation_key="restore_due", translation_placeholders={
+                                  "name": str(name), "entity": ent, "current": str(due["release"]), "value": str(due["value"])})
 
     def _log(self, a: Action, shadow: bool, switched: bool = False) -> None:
         now = dt_util.now()
@@ -2854,6 +2985,7 @@ class Waechter:
             "months": self.months,
             "battery_orig": self._battery_orig,
             "ratchet": self._ratchet,
+            **({"restore_due": self._restore_due} if self._restore_due else {}),   # 0.16.2: only while one is owed
             "evcc_orig": self._evcc_orig,
             "plan_paused": self._plan_paused,
             "day_peaks": self.day_peaks,
@@ -2959,12 +3091,19 @@ class Waechter:
             if kw <= 0 and sug is None:
                 continue
             held = self.guard.precaution.get(dev_id)
-            out.append({
+            row = {
                 "name": d.get(D_NAME, dev_id), "start_kw": kw or None,
                 "locked": bool(held), "observed": bool(held and held.get("shadow")),
                 "suggestion_kw": sug["kw"] if sug else None, "runs": sug["n"] if sug else 0,
                 "suggestion": self.t("pc_suggest", kw=sug["kw"], n=sug["n"]) if sug else None,
-            })
+            }
+            if kw > 0:   # 0.16.2, for testers: today's locks (only with a start power; observed ones apart)
+                today = self.guard.pc_day_info(dev_id, now) or {"n": 0, "min": 0.0, "longest_min": 0.0, "n_max": 0}
+                row["today"] = today
+                row["today_text"] = self.t("pc_today", n=today["n"], min=round(today["min"]), longest=round(today["longest_min"]))
+                if (obs := self.guard.pc_day_info(dev_id, now, observed=True)) is not None:
+                    row["today_observed"] = obs
+            out.append(row)
         return out
 
     def paused_names(self) -> list[str]:

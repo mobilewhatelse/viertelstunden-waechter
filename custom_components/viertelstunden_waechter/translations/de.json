@@ -1447,6 +1447,10 @@
           }
         }
       }
+    },
+    "restore_due": {
+      "title": "{name}: {entity} nicht zurückgestellt",
+      "description": "Nach einer Freigabe konnte der Wächter **{entity}** 24 Stunden lang nicht zurückstellen (nicht erreichbar oder der Befehl ist fehlgeschlagen). Die Einstellung steht noch auf **{current}**. Bitte stell sie von Hand wieder auf **{value}**.\n\nDer Wächter versucht es nicht mehr selbst. Die Meldung verschwindet, sobald die Einstellung einen anderen Wert hat."
     }
   }
 }

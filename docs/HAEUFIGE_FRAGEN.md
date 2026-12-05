@@ -50,6 +50,26 @@ sein, und beim Akku darf *Nur beobachten* nicht an sein. Beim ersten Mal im Prot
 
 Mehr in der [Anleitung](ANLEITUNG.md), Abschnitt *Akku-Reserve vor einer Spitze*.
 
+**Fronius: Bei einer Spitze die Entladegrenze (Mindest-Reserve) senken, danach zurück und abends nachladen?** (ab 0.16.2 beschrieben)
+Das geht ohne eigenes Skript mit dem Gerät **Batterie** (nicht *Einstellung ändern*: Das kennt weder Ladestand noch das schrittweise
+Zurück). Beispiel: normal 20 %, bei einer Spitze bis 10 %.
+
+| Feld | Eintrag |
+|---|---|
+| Ladestand | der SOC-Sensor des Akkus |
+| Mindest-Ladestand | z. B. `12`: darunter gibt der Wächter den Akku nicht frei |
+| Einstellung, die die Batterie freigibt / Wert | die Einstellung *Mindest-Reserve* (Minimum reserve) / `10` |
+| Erwartete Entlastung | deutlich unter *Grenze − Abstand*, so viel, wie der Akku sicher liefert |
+| Höchste Dauer | 15 bis 30 min |
+| Vorherige Werte wiederherstellen | an |
+| Mindest-Ladestand folgt dem Ladestand zurück | an: Sonst springt die Reserve auf 20 %, und der Wechselrichter lädt gleich aus dem Netz; diese Ladung zählt als Last in derselben Viertelstunde |
+| Nachladen ab / Einstellung beim Nachladen | optional, z. B. 22:00 und eine Ladeleistungs-Einstellung, wenn vorhanden |
+
+Ob der Fronius unter der Reserve aus dem Netz lädt, entscheidet der Wechselrichter (Einstellung *Laden aus dem Netz erlaubt*).
+Ungetestet an einer echten Anlage: Bitte zuerst mit *Nur beobachten* ansehen und Rückmeldung geben. Fronius über Modbus ist manchmal
+kurz nicht erreichbar; ab 0.16.2 holt der Wächter ein misslungenes Zurückstellen nach (siehe *Was passiert, wenn das Zurückstellen
+scheitert?*).
+
 ## Im Betrieb
 
 **Betriebsart *Aktiv*, das Protokoll sagt „würde drosseln“, aber es passiert nichts.**
@@ -190,6 +210,33 @@ tun würde.
 **Ich sehe kein Update.**
 Updates kommen über den Marketplace unter **Einstellungen > Updates**. Bis eine neue Version dort auftaucht, kann es ein paar
 Stunden dauern.
+
+**Grenze 10 kW, aber im Mittel nur etwa 9 bis 9,5 kW. Warum nutzt der Wächter nicht mehr aus?**
+Das liegt vor allem an den Stufen der Wallbox: 1 A mehr sind dreiphasig 0,69 kW (einphasig 0,23 kW). Der Wächter hebt erst an,
+wenn eine ganze Stufe plus 0,15 kW Platz hat, und senkt mit etwas Reserve. Dazu kommt der *Abstand zur Grenze*. In einer
+Simulation (Grenze 10 kW, Abstand 0,2 kW, ein Auto mit 16 A dreiphasig) lag das Mittel bei 9,3 bis 9,4 kW statt 9,8 kW. Mit evcc
+setzt der Wächter nur die Obergrenze, darunter regelt evcc selbst (im PV-Modus lädt evcc unter Umständen weniger). Was hilft:
+den Abstand nicht unter 0,2 kW stellen, eine Wallbox mit Phasenumschaltung, bei evcc den Lademodus prüfen.
+„Am Anfang der Viertelstunde mehr erlauben“ klingt naheliegend, braucht aber genau das Polster auf, das späte Spitzen abfängt:
+In der Simulation stieg das Mittel auf bis zu 9,7 kW, aber die Viertelstunden über der Grenze wurden deutlich mehr (bei träger
+Wallbox 31 statt 17 von 240). Ab 0.16.2 gibt es dafür den Schalter *Gespartes Budget der Viertelstunde nutzen (Beta)*,
+standardmäßig **aus**, mit einem festen Polster von 0,1 kWh. Er bringt laut Simulation nur wenig (rund +0,07 kW) und mehr Risiko;
+bei trägen Wallboxen (Wattpilot, Cloud) aus lassen.
+
+**Was passiert, wenn das Zurückstellen scheitert (Akku, Einstellung, vorsorgliche Sperre)?** (ab 0.16.2)
+Ist die Einstellung beim Zurückstellen gerade nicht erreichbar, oder schlägt der Befehl fehl, merkt sich der Wächter den alten
+Wert (auch über einen Neustart) und stellt ihn zurück, sobald die Einstellung wieder erreichbar ist und **noch den Freigabewert**
+zeigt; höchstens ein Versuch je Minute, ein Fehler höchstens alle 10 Minuten im Protokoll. Steht dort inzwischen ein anderer Wert
+(von Hand, vom Netzbetreiber), bleibt er. Klappt es 24 Stunden lang nicht, kommt ein Hinweis unter *Einstellungen > Reparaturen*
+(„… steht noch auf 10, bitte von Hand auf 20 stellen“); er verschwindet, sobald die Einstellung einen anderen Wert hat. Vorher
+(bis 0.16.1) war der alte Wert in diesem Fall verloren, und der Akku blieb z. B. auf 10 %.
+
+**Vorsorgliche Sperre: Die Sperre dauert oft nur kurz (wenige Minuten). Braucht es eine längere Haltezeit?**
+Die gibt es schon: Das Feld *Mindestabstand* ist die Mindestzeit zwischen Sperre und Freigabe. Bei Wärmepumpen mit eigener
+Wiederanlaufzeit sind **10 min** ein guter Wert; in einer Simulation gab es damit keine Sperre unter 6 min mehr. *Läuft ab* unter
+der Leistung der Umwälzpumpe lassen (Standard 100 W), sonst bricht die Sperre Starts ab. Ab 0.16.2 zeigt das Attribut
+`precaution` des Status-Sensors je Gerät die Sperren von heute (Anzahl, Minuten, längste), und um Mitternacht steht eine Zeile für
+den Vortag im Protokoll. Mehr in [Entwurf: Vorsorgliche Sperre](ENTWURF_VORSORGLICHE_SPERRE.md).
 
 **Warum komme ich trotz Wächter über die Grenze?**
 Der Wächter kann nur senken, was er steuern darf, und nur so schnell, wie die Geräte und ihre Messwerte reagieren. Die häufigsten

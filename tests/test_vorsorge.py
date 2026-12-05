@@ -373,6 +373,20 @@ class CoordinatorTests(unittest.TestCase):
         self.assertEqual(w.raw_devices["hp"]["start_kw"], 0, "never taken over by itself")
         w.protokoll = pr.Protokoll()
         self.assertEqual(ns["precaution_info"](w), [], "no start power and nothing measured: no attribute")
+        # 0.16.2: with a start power the counts of today (for testers), observed ones apart
+        w.raw_devices["hp"]["start_kw"] = 5.0
+        info = ns["precaution_info"](w)[0]
+        self.assertEqual(info["today"], {"n": 0, "min": 0.0, "longest_min": 0.0, "n_max": 0})
+        self.assertEqual(info["today_text"], "heute 0 ×, 0 min, längste 0 min")
+        self.assertNotIn("today_observed", info)
+        pump = Pump()
+        drive(guard, pump, lambda t: 5.5 if t < 3 else 2.0, 20, start=now.replace(hour=7, minute=30))
+        guard.real_effect = False
+        drive(guard, Pump(), lambda t: 5.5 if t < 3 else 2.0, 15, start=now.replace(hour=7, minute=40))
+        info = ns["precaution_info"](w)[0]
+        self.assertEqual(info["today"]["n"], 1)
+        self.assertRegex(info["today_text"], r"^heute 1 ×, \d+ min, längste \d+ min$")
+        self.assertEqual(info["today_observed"]["n"], 1)
 
 
 class ConfigFlowTests(unittest.TestCase):

@@ -41,10 +41,10 @@ Alle 20 Sekunden, für jedes Gerät vom Typ *Einstellung ändern* mit einer Anla
 |---|---|---|
 | Anlaufleistung | 0 (aus) | kW direkt nach dem Start, z. B. 5 |
 | Leistungssensor | leer | Leistung der Wärmepumpe; daran sieht der Wächter, ob sie läuft, und das Anlauf-Protokoll misst die Spitzen |
-| Läuft ab | 100 W | ab dieser Leistung gilt das Gerät als laufend |
+| Läuft ab | 100 W | ab dieser Leistung gilt das Gerät als laufend. **Unter** der Leistung der Umwälzpumpe lassen: höher gesetzt, sperrt der Wächter mitten in der Pumpenphase vor dem Verdichter und bricht Starts ab (Takten) |
 | Läuft-Entität | leer | optional, hat Vorrang vor dem Leistungssensor (an = läuft) |
 | Höchstdauer | 30 min | länger dauert eine vorsorgliche Sperre nie |
-| Mindestabstand | 3 min | zwischen zwei Änderungen am Gerät (Sperre, Freigabe) |
+| Mindestabstand | 3 min | zwischen zwei Änderungen am Gerät (Sperre, Freigabe). Wirkt als **Haltezeit**: Eine Sperre dauert mindestens so lange. Bei Wärmepumpen mit eigener Wiederanlaufzeit **10 min** empfohlen (der Standard bleibt 3 min) |
 | Tagesgrenze | 4 h | höchstens so viele Stunden vorsorglich gesperrt je Kalendertag (0 bis 24, 0 = keine Tagesgrenze) |
 
 Ohne Leistungssensor und ohne Läuft-Entität lässt sich die Anlaufleistung nicht speichern (der Wächter muss wissen, ob das Gerät
@@ -76,6 +76,10 @@ alle 30 s oder seltener meldet, zählen nicht: er sieht die Spitze nicht). Er wi
   10 min aus.
 - **Zurückgeben** bei Neustart (Merker im Speicher wie bei der normalen Regelung), Wechsel der Betriebsart, fehlenden
   Messwerten (90 s), *nicht nötig* (Bedingung aus) und beim Beenden der Integration.
+- **Zurückstellen wird nachgeholt (ab 0.16.2):** Ist das Relais beim Freigeben gerade nicht erreichbar oder schlägt der Befehl
+  fehl, merkt sich der Wächter den alten Wert und stellt ihn zurück, sobald das Relais wieder erreichbar ist und noch den
+  Sperrwert zeigt (höchstens ein Versuch je Minute). Zeigt es inzwischen etwas anderes, bleibt das so. Nach 24 Stunden ohne Erfolg
+  kommt ein Hinweis unter *Reparaturen*. Vorher blieb die Wärmepumpe in diesem Fall gesperrt.
 - **Nichts Neues wird gesendet:** Leistungssensor und Läuft-Entität eines Geräts *Einstellung ändern* gehen weder in den
   Geräte-Check noch in die Einrichtungsübersicht der Statistik.
 
@@ -96,6 +100,9 @@ alle 30 s oder seltener meldet, zählen nicht: er sieht die Spitze nicht). Er wi
   Assistant genau dazwischen ab, bleibt das Relais im Sperrwert, bis man es von Hand zurückstellt (gleiches Risiko wie bisher).
 - **Leistungssensor selten:** Meldet er nur alle paar Minuten, merkt der Wächter einen Anlauf spät; die Läuft-Entität ist dann
   besser.
+- **Nutzen realistisch:** Die Sperre prüft nur den Moment des Starts. Steigt die Hauslast während eines 30-Minuten-Laufs, greift
+  ohnehin die normale Regelung. In der Simulation (Grenze 7 kW, Anlauf 4,5 kW) gab es mit und ohne Sperre fast gleich viele
+  Viertelstunden über der Grenze; der Nutzen ist vor allem weniger „starten und gleich wieder abwürgen“.
 - Nur der Typ *Einstellung ändern*. Erweiterungspunkte im Code: `engine.PC_KINDS`, `Guard._pc_lock` (Befehl je Typ) und der Block
   im Config-Flow (`_device_schema`, Typ *Einstellung ändern*).
 
@@ -111,11 +118,18 @@ alle 30 s oder seltener meldet, zählen nicht: er sieht die Spitze nicht). Er wi
 4. Achten auf: Wie oft und wie lange gesperrt? Startet die Wärmepumpe nach der Freigabe, und wie lange wartet sie dabei selbst?
    Kommen „Höchstdauer“ oder „Tagesgrenze“ häufig vor (dann Anlaufleistung zu hoch oder Grenze zu knapp)? Gab es trotzdem
    Viertelstunden über der Grenze?
+5. **Tageszähler (ab 0.16.2):** Im Attribut `precaution` des Status-Sensors steht je Gerät `today` (Anzahl, Minuten, längste
+   Sperre in Minuten, davon durch die Höchstdauer) und `today_text`, z. B. „heute 6 ×, 74 min, längste 21 min“; nur beobachtete
+   Sperren getrennt in `today_observed`. Um Mitternacht kommt eine Zeile für den Vortag ins Protokoll, z. B. „Vorsorgliche Sperre
+   gestern: Wärmepumpe 6 ×, 74 min, längste 21 min“ (nur an Tagen mit Sperre). Alles bleibt lokal, nichts wird gesendet.
+   Viele kurze Sperren (unter 6 min): *Mindestabstand* auf 10 min stellen.
 
 Automatische Tests: `tests/test_vorsorge.py` (Haus 5,5 kW + Anlauf 5 kW → gesperrt, Haus 2 kW → frei nach 120 s anhaltendem
 Spielraum, Höchstdauer, Mindestabstand, Tagesgrenze, Mitternacht, Tagessumme nach Neustart, Tagesgrenze 0/Standard, beobachtete
 Sperren begrenzen die echten nicht, läuft schon, Beobachten, Nur beobachten, Neustart, fehlende Messwerte, EVU-Sperre schon aktiv, ohne Sensor,
-Sperre nicht übernommen, Komfort-Minimum, Feld 0 = wie bisher, andere Typen, Vorschlag, Dashboard, Config-Flow).
+Sperre nicht übernommen, Komfort-Minimum, Feld 0 = wie bisher, andere Typen, Vorschlag, Dashboard, Config-Flow),
+`tests/test_vorsorge_zaehler.py` (Tageszähler) und `tests/install/coord_restore_retry_test.py` (Relais beim Freigeben nicht
+erreichbar → Freigabe nachgeholt; kommt es frei zurück, wird nichts geschrieben).
 
 ## Kommentar für Issue 5 (nicht gepostet; Stand 22.11.: Sperre kommt als Beta mit 0.15.1 am 13.12.)
 

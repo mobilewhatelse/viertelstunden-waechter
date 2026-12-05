@@ -50,6 +50,25 @@ and *Observe only* must be off at the battery. The first time, check in the log 
 
 More in the [manual](MANUAL.md), section *Battery reserve before a peak*.
 
+**Fronius: lower the discharge limit (minimum reserve) at a peak, set it back afterwards and recharge in the evening?** (described from 0.16.2)
+This works without a script of your own with the device **Battery** (not *Change a setting*: that knows neither the state of
+charge nor the step-wise return). Example: normally 20 %, down to 10 % at a peak.
+
+| Field | Entry |
+|---|---|
+| State of charge | the battery's SOC sensor |
+| Minimum state of charge | e.g. `12`: below it the guard does not release the battery |
+| Setting that releases the battery / value | the setting *Minimum reserve* / `10` |
+| Expected relief | clearly below *limit − margin*, as much as the battery surely delivers |
+| Maximum duration | 15 to 30 min |
+| Restore previous values | on |
+| Minimum SOC follows the charge back up | on: otherwise the reserve jumps to 20 % and the inverter charges from the grid at once; that charging counts as load in the same quarter hour |
+| Recharge from / setting while recharging | optional, e.g. 22:00 and a charge power setting, if there is one |
+
+Whether the Fronius charges from the grid below the reserve is decided by the inverter (setting *grid charging allowed*). Not tested
+on a real system yet: please watch it with *Observe only* first and send feedback. Fronius over Modbus is sometimes briefly not
+reachable; from 0.16.2 the guard does a failed restore later (see *What happens when putting a setting back fails?*).
+
 ## In operation
 
 **Mode *Active*, the log says "would lower", but nothing happens.**
@@ -183,6 +202,32 @@ its own power sensor. At first let it run a few days in mode *Observe only*: it 
 
 **I see no update.**
 Updates come through the Marketplace under **Settings > Updates**. It can take a few hours until a new version shows up.
+
+**Limit 10 kW, but only about 9 to 9.5 kW on average. Why does the guard not use more?**
+Mostly because of the wallbox steps: 1 A more is 0.69 kW on three phases (0.23 kW on one). The guard raises only when a whole
+step plus 0.15 kW fits, and lowers with a little reserve. On top comes the *distance to the limit*. In a simulation (limit 10 kW,
+distance 0.2 kW, one car at 16 A three-phase) the average was 9.3 to 9.4 kW instead of 9.8 kW. With evcc the guard only sets the
+ceiling, below it evcc regulates by itself (in PV mode evcc may charge less). What helps: keep the distance at 0.2 kW or more, a
+wallbox with phase switching, with evcc check the charging mode.
+"Allow more at the start of the quarter hour" sounds obvious, but it uses up exactly the cushion that catches late peaks: in the
+simulation the average rose up to 9.7 kW, but clearly more quarter hours went above the limit (with a slow wallbox 31 instead of
+17 of 240). From 0.16.2 there is the switch *Use the saved budget of the quarter hour (Beta)* for it, **off** by default, with a
+fixed cushion of 0.1 kWh. By the simulation it brings little (about +0.07 kW) and more risk; keep it off with slow wallboxes
+(Wattpilot, cloud).
+
+**What happens when putting a setting back fails (battery, setting, precautionary lock)?** (from 0.16.2)
+If the setting is not reachable just when it should go back, or the command fails, the guard keeps the old value (also over a
+restart) and puts it back as soon as the setting is reachable again and **still holds the release value**; at most one try per
+minute, a failure at most every 10 minutes in the log. If it holds another value meanwhile (by hand, by the grid operator), that
+stays. If it does not work for 24 hours, a hint comes under *Settings > Repairs* ("… is still at 10, please set it back to 20 by
+hand"); it disappears once the setting holds another value. Before (up to 0.16.1) the old value was lost in this case and the
+battery stayed at 10 %, for example.
+
+**Precautionary lock: it often locks only briefly (a few minutes). Does it need a longer hold time?**
+It has one: the field *Minimum gap* is the minimum time between lock and release. For heat pumps with their own restart delay
+**10 min** is a good value; in a simulation no lock was shorter than 6 min with it. Keep *Runs from* below the power of the
+circulation pump (default 100 W), otherwise the lock breaks off starts. From 0.16.2 the attribute `precaution` of the status
+sensor shows today's locks per device (number, minutes, longest), and at midnight one line for the day before goes into the log.
 
 **Why do I get above the limit although the guard is running?**
 The guard can only lower what it may control, and only as fast as the devices and their readings react. The usual reasons: more is

@@ -37,7 +37,7 @@ def make(stepwise: bool = True, soc: float = 20.0, minimum: str = "15", attrs: d
     w.t = Messages("de")
     w.guard = FakeGuard()
     w.pause = types.SimpleNamespace(active=lambda now: False)   # _off_reason asks it (review finding 3: the reason in the log)
-    w._ratchet, w._battery_orig, w.lines, w.calls = {}, {}, [], []
+    w._ratchet, w._battery_orig, w._restore_due, w.lines, w.calls = {}, {}, {}, [], []
     w.raw_devices = {"bat": {"kind": "battery", "name": "Victron", "soc_entity": SOC, "release_entity_1": MIN,
                              "release_value_1": "15", "restore_original": True, "restore_stepwise": stepwise}}
     w.states = {SOC: str(soc), MIN: minimum, CUR: "100"}

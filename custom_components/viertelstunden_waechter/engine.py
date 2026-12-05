@@ -228,6 +228,16 @@ class _Option:
     reduction_kw: float
 
 
+def _as_dt(raw: Any) -> datetime | None:
+    """A stored time (ISO text) or a datetime; None if it is neither."""
+    if isinstance(raw, datetime):
+        return raw
+    try:
+        return datetime.fromisoformat(str(raw))
+    except (TypeError, ValueError):
+        return None
+
+
 def _secs(t: datetime | None, now: datetime) -> float:
     return 1e9 if t is None else (now - t).total_seconds()
 
@@ -333,13 +343,14 @@ class Guard:
         # daily limit: key -> {"day": "YYYY-MM-DD", "s": seconds locked that day, "noted": bool}; the real ones survive a restart
         self._pc_day: dict[str, dict[str, Any]] = {}
         self._pc_at: dict[str, datetime] = {}             # when the daily sum was last counted up (only while locked)
+        self._pc_prev: dict[str, dict[str, Any]] = {}     # 0.16.2: the counts of a day that just ended, for its line in the log
         self._pause_rest: dict[str, datetime] = {}        # wallbox pause (0.16.0): no new pause of the device before this
 
     # ---------- persistence ----------
 
     def day_state(self) -> dict[str, Any]:
         """The daily sums of the precautionary locks that were really carried out (empty without any): saved like the marker."""
-        return {k: dict(v) for k, v in self._pc_day.items() if not k.endswith(PC_OBSERVED) and v.get("s")}
+        return {k: dict(v) for k, v in self._pc_day.items() if not k.endswith(PC_OBSERVED) and (v.get("s") or v.get("n"))}
 
     def load_day(self, d: Any) -> None:
         """The daily sums from before a restart (a sum of another day is reset by the first count of the new day)."""
@@ -348,7 +359,10 @@ class Guard:
         for k, v in d.items():
             if k in self.devices and isinstance(v, dict) and isinstance(v.get("day"), str):
                 try:
-                    self._pc_day[k] = {"day": v["day"], "s": max(0.0, float(v.get("s") or 0.0)), "noted": bool(v.get("noted"))}
+                    self._pc_day[k] = {"day": v["day"], "s": max(0.0, float(v.get("s") or 0.0)), "noted": bool(v.get("noted")),
+                                       # 0.16.2: the counts for testers (a store of 0.16.1 has none: 0)
+                                       "n": max(0, int(v.get("n") or 0)), "max_s": max(0.0, float(v.get("max_s") or 0.0)),
+                                       "n_max": max(0, int(v.get("n_max") or 0))}
                 except (TypeError, ValueError):
                     continue
 
@@ -601,6 +615,7 @@ class Guard:
         self.precaution[dev.id] = {"since": now.isoformat(), "room": round(room, 2), "shadow": shadow}
         self._pc_last[dev.id] = now
         self._pc_at[self._pc_key(dev.id, shadow)] = now   # the daily sum counts from here
+        self._pc_today(dev.id, shadow, now)["n"] += 1      # 0.16.2: one more lock today (only counted, nothing else)
         text = self.t("pc_would_lock" if shadow else "pc_lock", name=dev.name, room=max(0.0, room), kw=dev.start_kw)
         # extension point: KIND_SETTING locks with the release values of its settings (the same command as the normal control,
         # so the value for "locked" is the one of the device setting); a switch would be "turn_off", a throttle "set_value"
@@ -615,28 +630,82 @@ class Guard:
         key, day = self._pc_key(dev_id, shadow), now.strftime("%Y-%m-%d")
         b = self._pc_day.get(key)
         if b is None or b.get("day") != day:
-            b = self._pc_day[key] = {"day": day, "s": 0.0, "noted": False}
+            if b is not None and b.get("n") and str(b.get("day")) < day:
+                self._pc_prev[key] = b                     # 0.16.2: its line in the log comes with the next step
+            b = self._pc_day[key] = {"day": day, "s": 0.0, "noted": False, "n": 0, "max_s": 0.0, "n_max": 0}
         return b
 
-    def _pc_count(self, dev_id: str, shadow: bool, now: datetime) -> dict[str, Any]:
+    def _pc_count(self, dev_id: str, shadow: bool, now: datetime, since: Any = None) -> dict[str, Any]:
         """Count the time locked since the last count into the sum of today (at most one minute per count: a gap in the cycles,
-        e.g. Home Assistant was busy, is not counted as locked time). At midnight the new day begins with what came after it."""
+        e.g. Home Assistant was busy, is not counted as locked time). At midnight the new day begins with what came after it.
+        0.16.2: `since` (start of the lock) gives the longest lock of the day; a lock that goes on over midnight counts as a
+        lock of the new day too, and the minutes up to midnight still go to the old day (for its line in the log)."""
         key = self._pc_key(dev_id, shadow)
         at = self._pc_at.get(key)
+        start = _as_dt(since)
+        new_day = False
         if at is not None and at.date() != now.date():
-            at = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            old = self._pc_day.get(key)
+            if old is not None and old.get("day") == at.strftime("%Y-%m-%d"):
+                old["s"] += max(0.0, min(60.0, (midnight - at).total_seconds()))
+                self._pc_longest(old, start, midnight)
+            at, new_day = midnight, True
         b = self._pc_today(dev_id, shadow, now)
+        if new_day:
+            b["n"] = b.get("n", 0) + 1
         if at is not None:
             b["s"] += max(0.0, min(60.0, (now - at).total_seconds()))
+        self._pc_longest(b, start, now)
         self._pc_at[key] = now
         return b
+
+    @staticmethod
+    def _pc_longest(b: dict[str, Any], start: datetime | None, now: datetime) -> None:
+        """The longest lock of the day: its part on this day (from the start of the lock or midnight)."""
+        if start is None or (start.tzinfo is None) != (now.tzinfo is None):
+            return
+        day0 = now.replace(hour=0, minute=0, second=0, microsecond=0) if b.get("day") == now.strftime("%Y-%m-%d") else None
+        if day0 is None:   # the old day at midnight: `now` is that midnight
+            day0 = now - timedelta(days=1)
+        b["max_s"] = max(float(b.get("max_s") or 0.0), (now - max(start, day0)).total_seconds())
+
+    def pc_day_info(self, dev_id: str, now: datetime, observed: bool = False) -> dict[str, Any] | None:
+        """0.16.2, for testers: today's precautionary locks of the device (number, minutes, longest in minutes, freed by the
+        maximum time); observed ones apart. None without any today."""
+        b = self._pc_day.get(self._pc_key(dev_id, observed))
+        if not b or b.get("day") != now.strftime("%Y-%m-%d") or not (b.get("n") or b.get("s")):
+            return None
+        return {"n": int(b.get("n") or 0), "min": round(float(b.get("s") or 0.0) / 60.0, 1),
+                "longest_min": round(float(b.get("max_s") or 0.0) / 60.0, 1), "n_max": int(b.get("n_max") or 0)}
+
+    def _pc_day_lines(self, now: datetime) -> list[Action]:
+        """At the first step of a new day: one line per device with the counts of the day before (only with a lock that day)."""
+        for key, b in list(self._pc_day.items()):
+            if b.get("day") != now.strftime("%Y-%m-%d") and b.get("n") and key not in self._pc_at:   # a lock held: _pc_count
+                dev_id = key[:-len(PC_OBSERVED)] if key.endswith(PC_OBSERVED) else key
+                self._pc_today(dev_id, key.endswith(PC_OBSERVED), now)
+        out: list[Action] = []
+        for key, b in sorted(self._pc_prev.items()):
+            observed = key.endswith(PC_OBSERVED)
+            dev_id = key[:-len(PC_OBSERVED)] if observed else key
+            dev = self.devices.get(dev_id)
+            if dev is None:
+                continue
+            text = self.t("pc_day_sum_obs" if observed else "pc_day_sum", name=dev.name, n=int(b.get("n") or 0),
+                          min=round(float(b.get("s") or 0.0) / 60.0), longest=round(float(b.get("max_s") or 0.0) / 60.0))
+            if b.get("n_max"):
+                text += self.t("pc_day_sum_max", n=int(b["n_max"]))
+            out.append(Action(dev_id, "log", None, text, False))
+        self._pc_prev = {}
+        return out
 
     def _pc_free(self, dev: DeviceConfig, now: datetime, text: str) -> Action:
         st = self.precaution.pop(dev.id, None) or {}
         self._pc_last[dev.id] = now
         self._pc_ok.pop(dev.id, None)
         if st:
-            self._pc_count(dev.id, bool(st.get("shadow")), now)
+            self._pc_count(dev.id, bool(st.get("shadow")), now, st.get("since"))
             self._pc_at.pop(self._pc_key(dev.id, bool(st.get("shadow"))), None)
         if st.get("shadow"):
             return Action(dev.id, "log", None, text, False)
@@ -651,7 +720,7 @@ class Guard:
         a pause of the same length); at least start_gap_min between two changes; given back by release_all (no data, not needed,
         mode changed, restart, integration stopped). In observe mode (or with observe only at the device) nothing is sent: the
         log says what would have been done, and when the device then starts, that the start would have been put off."""
-        out: list[Action] = []
+        out: list[Action] = self._pc_day_lines(now)   # 0.16.2: only with a lock the day before
         touched = {a.device_id for a in acts if a.kind != "log"}
         for dev_id, dev in self.devices.items():
             if a := self._pc_device(dev, readings.get(dev_id), room, now, dev_id in touched):
@@ -699,8 +768,10 @@ class Guard:
             return self._pc_free(dev, now, self.t("pc_off", name=dev.name))
         if age >= dev.start_max_min * 60:
             self._pc_rest[dev.id] = now + timedelta(minutes=dev.start_max_min)
-            return self._pc_free(dev, now, self.t("pc_max", name=dev.name, min=dev.start_max_min))
-        day = self._pc_count(dev.id, shadow, now)
+            act = self._pc_free(dev, now, self.t("pc_max", name=dev.name, min=dev.start_max_min))
+            self._pc_today(dev.id, shadow, now)["n_max"] += 1   # 0.16.2: counted for testers
+            return act
+        day = self._pc_count(dev.id, shadow, now, st.get("since"))
         if dev.start_day_h > 0 and day["s"] >= dev.start_day_h * 3600:
             noted, day["noted"] = day["noted"], True
             act = self._pc_free(dev, now, self.t("pc_day", name=dev.name, h=dev.start_day_h))
