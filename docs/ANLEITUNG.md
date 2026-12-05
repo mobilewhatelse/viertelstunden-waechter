@@ -989,4 +989,6 @@ Die Viertelstunde liegt dann über der Grenze.
 **Zwei Regler an einer Wallbox** (z. B. zusätzlich evcc)? Steuert evcc die Wallbox, trag sie im Wächter als **evcc-Ladepunkt** ein,
 nicht zusätzlich über ihre eigene Integration. Der Wächter setzt dann nur die Obergrenze in evcc, evcc regelt darunter.
 
-**Braucht der Wächter Internet oder KI?** Nein. Alles läuft lokal.
+**Braucht der Wächter Internet oder KI?** Nein. Die Regelung läuft lokal. Nur der Schalter *Nachrichten* (ab 0.16.2, standardmäßig
+an) holt höchstens alle 12 Stunden kurze Texte von www.aiwhatelse.eu und zeigt die passenden auf *Heute*; mitgeschickt wird nur der
+Produktname „waechter“. Aus: nichts wird geholt. Mehr in den [Häufigen Fragen](HAEUFIGE_FRAGEN.md).

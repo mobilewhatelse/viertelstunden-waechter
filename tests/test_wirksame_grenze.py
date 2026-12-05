@@ -90,7 +90,7 @@ class DashboardTests(unittest.TestCase):
         env = jinja2.Environment()
         for attrs, want, absent in (
                 ({"effective_limit_kw": 9.7, "limit_note": "Wirksam 9,7 kW statt 4,0 kW"}, "Wirksam 9,7 kW", None),
-                ({"effective_limit_kw": 4.0, "limit_note": None}, "4.0 kW", "None"),
+                ({"effective_limit_kw": 4.0, "limit_note": None}, "4,0 kW", "None"),   # 0.16.2: decimal comma
                 ({}, "", "None")):   # the status sensor not there yet (restart)
             out = env.from_string(md).render(state_attr=lambda e, a, at=attrs: at.get(a))
             self.assertIn(want, out)

@@ -70,6 +70,7 @@ T = {
         c_of="{a} von {b} {what}", c_alt="Geräte-Check: {list}",
         c_unsteady="Leistung zu unterschiedlich (wechselnde Geräte an dieser Steckdose).",
         c_tip="Ein Gerät je Steckdose gibt einen Check.", c_none_why="Zu unterschiedlich oder nichts zu prüfen.",
+        c_fail_why="Der Check-Dienst war gerade nicht erreichbar. Der Wächter versucht es in einigen Stunden wieder.",
         h_ok="Alles gut", h_warn_1="{n} Warnung", h_warn_n="{n} Warnungen", h_hint_1="{n} Hinweis", h_hint_n="{n} Hinweise",
         h_checked_1="{n} Gerät geprüft", h_checked_n="{n} Geräte geprüft", h_nothing="Kein Gerät geprüft",
         h_learn_1="{n} Gerät lernt noch", h_learn_n="{n} Geräte lernen noch", h_more="+{n} weitere",
@@ -112,6 +113,7 @@ T = {
         c_of="{a} of {b} {what}", c_alt="Device check: {list}",
         c_unsteady="Power too uneven (changing devices on this socket).",
         c_tip="One device per socket gives a check.", c_none_why="Too varied or nothing to check.",
+        c_fail_why="The check service was not reachable just now. The guard tries again in a few hours.",
         h_ok="All fine", h_warn_1="{n} warning", h_warn_n="{n} warnings", h_hint_1="{n} note", h_hint_n="{n} notes",
         h_checked_1="{n} device checked", h_checked_n="{n} devices checked", h_nothing="No device checked",
         h_learn_1="{n} device still learning", h_learn_n="{n} devices still learning", h_more="+{n} more",
@@ -663,6 +665,9 @@ def wetter(weather: Any, lang: str | None) -> tuple[str | None, str | None]:
 
 # ------------------------------------------------------------------------------------------------------------- device check
 
+FOUND_LINES = 10   # a finding of the device check in at most this many lines: room for every sentence there is (0.16.2)
+
+
 def _what(d: dict, t: dict[str, Any]) -> str | None:
     """What the check counts while it learns, named per device (user 21.11.2026: '0/15' was read as days)."""
     art, kind = d.get("art"), d.get("kind")
@@ -721,9 +726,10 @@ def geraete(devices: Any, lang: str | None, cars: Any = None) -> tuple[str | Non
             s_farbe = ui.WARNUNG if f.get("level") == "warn" else ui.INFO
             body.append(ui.text(4, y + 4, ui.STATUS_ZEICHEN[s_farbe], fill=s_farbe, weight="700"))
             rest = str(f["text"])
-            for k in range(3):   # up to three lines, the rest cut (whole in the alt text)
+            for k in range(FOUND_LINES):   # the whole sentence (0.16.2: it was cut after three lines)
                 line, rest = _split(rest, ui.MIN_SCHRIFT, R - 24)
-                body.append(ui.text(22, y + 4, ui.fit(line + (" " + rest if k == 2 and rest else ""), ui.MIN_SCHRIFT, R - 22),
+                last = k == FOUND_LINES - 1
+                body.append(ui.text(22, y + 4, ui.fit(line + (" " + rest if last and rest else ""), ui.MIN_SCHRIFT, R - 22),
                                     fill=ui.TEXT_STARK))
                 if not rest:
                     break
@@ -751,6 +757,8 @@ def _why_parts(d: dict, t: dict[str, Any]) -> list[str]:
     v = d.get("values") if isinstance(d.get("values"), dict) else {}
     if v.get("grund") == "pending":
         return [t["c_pend_why"]]
+    if v.get("grund") == "failed":   # 0.16.2: no more "being checked" after a failed try
+        return [t["c_fail_why"]]
     if v.get("grund") == "unsteady":
         return [t["c_unsteady"], t["c_tip"]]
     return [t["c_none_why"]]
@@ -912,7 +920,7 @@ def geraete_heute(devices: Any, lang: str | None, cars: Any = None) -> tuple[str
                             fill=ui.TEXT_STARK))
         y += 20
         sentence = " ".join(str(f["text"]) for f in found)
-        for line in _wrap(sentence, ui.MIN_SCHRIFT, R - 22, 3):
+        for line in _wrap(sentence, ui.MIN_SCHRIFT, R - 22, FOUND_LINES):   # 0.16.2: whole, not cut after three lines
             body.append(ui.text(22, y + 12, line, fill=ui.TEXT_STARK))
             y += 18
         y += 8
@@ -1402,8 +1410,13 @@ def ratschlaege(advice: Any, status: Any, lang: str | None) -> tuple[str | None,
         pill = ("➜ " + x["adv_sugg"]) if sugg else (ui.STATUS_ZEICHEN[ui.INFO] + " " + x["adv_info"])
         y0, yy, inner = y, y + 26, []
         pw = ui.breite_von(pill, ui.MIN_SCHRIFT, True) + 16
-        inner.append(ui.text(16, yy, ui.fit(a["title"], ui.S_TITEL, R - pw - 30, True), weight="700", size=ui.S_TITEL, fill=ui.TEXT_STARK))
+        # 0.16.2: a title too long for one line next to the pill goes on in a second line ("Time pattern of your pea…")
+        title = _zeilen(a["title"], ui.S_TITEL, R - pw - 30, 2, True)
+        inner.append(ui.text(16, yy, title[0] if title else "", weight="700", size=ui.S_TITEL, fill=ui.TEXT_STARK))
         inner.append(ui.marke(R - 8, yy, pill, farbe))
+        for ln in title[1:]:
+            yy += ui.S_TITEL + 6
+            inner.append(ui.text(16, yy, ln, weight="700", size=ui.S_TITEL, fill=ui.TEXT_STARK))
         val, unit = str(a.get("value") or ""), str(a.get("unit") or "")
         if val:
             yy += 32

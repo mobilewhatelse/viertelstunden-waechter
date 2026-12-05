@@ -29,6 +29,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: WaechterEntry, add: AddE
         FeatureSwitch(w, "charge_plan_enabled", "plan_enabled", "mdi:ev-station"),
         ExecuteSwitch(w, "charge_plan_execute", "plan_execute", "mdi:play-circle-outline"),
         ShareSwitch(w, "share_usage", "share_usage", "mdi:chart-donut"),
+        NewsSwitch(w),   # 0.16.2
     ])
 
 
@@ -89,3 +90,36 @@ class ShareSwitch(FeatureSwitch):
         """Switched on from 0.15 on (the card next to it says what the device check sends): that is the consent to it."""
         self.waechter.confirm_check(True)
         await super().async_turn_on(**kwargs)
+
+
+class NewsSwitch(WaechterEntity, SwitchEntity, RestoreEntity):
+    """*News* (0.16.2, default on, independent of *Share anonymous data*; nachrichten.py as in Plugwhen): on = the short
+    texts of our server are fetched at most every 12 hours (a plain GET, nothing is sent) and the ones for this house shown on
+    the dashboard; off = no fetch and the news gone at once. The texts stay out of the recorder."""
+
+    _attr_icon = "mdi:newspaper-variant-outline"
+    _unrecorded_attributes = frozenset({"news", "news_card"})
+
+    def __init__(self, w) -> None:
+        super().__init__(w, "news")
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        self.waechter.news_on = last is None or last.state != "off"   # default on
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.waechter.news_on)
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return self.waechter.news_attributes()
+
+    async def async_turn_on(self, **kwargs) -> None:
+        self.waechter.set_news(True)
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs) -> None:
+        self.waechter.set_news(False)
+        self.async_write_ha_state()

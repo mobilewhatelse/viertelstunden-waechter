@@ -524,6 +524,9 @@
       },
       "share_usage": {
         "name": "Share anonymous data"
+      },
+      "news": {
+        "name": "News"
       }
     },
     "text": {

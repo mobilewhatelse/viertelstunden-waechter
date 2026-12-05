@@ -352,4 +352,12 @@ Fix: set the same meter as grid meter in evcc as in the guard; then both show th
 Not yet. The guard allows one entry per Home Assistant, and its services always address that one. For a second meter point either leave it out, or, if both are billed together (one peak for both), add the two powers in a template sensor and enter that as the grid power. Several meter points are planned for a later version (about February 2027, no promise).
 
 **Does the guard need internet or AI?**
-No. Everything runs locally.
+No. The control runs locally. Only the switch *News* (from 0.16.2) fetches texts from the internet, see below; without internet the
+card simply stays empty.
+
+**What does the switch *News* do?** (from 0.16.2, on by default)
+While it is on, the guard fetches a small file with short texts from www.aiwhatelse.eu at most every 12 hours, for example a hint
+about an update or a known problem. Only the product name "waechter" is sent along, no values and no ID; as with any request the web
+server sees your IP address. Which texts fit you (wallbox, evcc, battery, PV, your version) is decided by the guard in your house.
+They show on *Today* in a card of their own, only when there is something. The switch is independent of *Share anonymous data*.
+Off: nothing is fetched and the card is gone at once. For the card create the dashboard again after the update.

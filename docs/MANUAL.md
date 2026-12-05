@@ -14,7 +14,8 @@ dashboard and entities. For a short overview see the [README](../README.md). Deu
   short peaks pass, the car keeps charging (never stopped, only throttled, if allowed down to 1 phase), other
   devices are paused by priority and given back stepwise. Every decision is logged with its reason.
 - **What it is not:** no replacement for the fuses and the load management required by electrical codes, no
-  tariff calculator, no cloud service. It needs no internet and no AI.
+  tariff calculator, no cloud service. The control needs no internet and no AI; only the switch *News* (from 0.16.2,
+  on by default) fetches short texts at most every 12 hours, see the [FAQ](FAQ.md).
 
 ## How it decides
 

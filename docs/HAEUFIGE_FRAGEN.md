@@ -363,4 +363,13 @@ Abhilfe: in evcc denselben Zähler als Netzzähler einstellen wie im Wächter; d
 Noch nicht. Der Wächter erlaubt einen Eintrag je Home Assistant, und seine Dienste sprechen immer diesen einen an. Für einen zweiten Zählpunkt: entweder weglassen, oder, wenn beide gemeinsam abgerechnet werden (eine Spitze für beide), die beiden Leistungen in einem Template-Sensor addieren und diesen als Netzleistung eintragen. Mehrere Zählpunkte sind für eine spätere Version geplant (etwa Februar 2027, keine Zusage).
 
 **Braucht der Wächter Internet oder KI?**
-Nein. Alles läuft lokal.
+Nein. Die Regelung läuft lokal. Nur der Schalter *Nachrichten* (ab 0.16.2) holt Texte aus dem Internet, siehe unten; ohne
+Internet bleibt die Karte einfach leer.
+
+**Was macht der Schalter *Nachrichten*?** (ab 0.16.2, standardmäßig an)
+Ist er an, holt der Wächter höchstens alle 12 Stunden eine kleine Datei mit kurzen Texten von www.aiwhatelse.eu, zum Beispiel einen
+Hinweis auf ein Update oder eine bekannte Störung. Mitgeschickt wird nur der Produktname „waechter“, keine Werte und keine Kennung;
+der Webserver sieht wie bei jedem Aufruf deine IP-Adresse. Welche Texte zu dir passen (Wallbox, evcc, Speicher, PV, deine Version),
+entscheidet der Wächter bei dir zu Hause. Sie erscheinen auf *Heute* in einer eigenen Karte, nur wenn es etwas gibt. Der Schalter
+ist unabhängig von *Anonyme Daten teilen*. Aus: nichts wird geholt, und die Karte ist sofort weg. Für die Karte das Dashboard nach
+dem Update neu erstellen.

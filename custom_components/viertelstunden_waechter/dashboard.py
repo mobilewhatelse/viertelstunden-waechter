@@ -103,7 +103,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "planned_word": "Geplant", "not_needed": "Es muss nichts geladen werden.",
         "from_sun": "davon Sonne/verfügbar", "car_plan": "Auto-Plan in der Prognose", "car_plan_windows": "Ladefenster", "until": "bis",
         "car_plan_off": "nicht verbunden", "car_plan_unused": "verbunden, derzeit ohne gültigen Plan",
-        "protocol": "Prognose-Protokoll (bleibt in deinem Home Assistant)", "protocol_days": "Tage",
+        "protocol": "Prognose-Protokoll (bleibt in deinem Home Assistant)", "protocol_days": "Tage", "protocol_day": "Tag",
+        "dec": ",",   # 0.16.2: decimal comma in German (7,0 kW)
     },
     "en": {
         "view_main": "Guard", "view_stats": "Statistics and forecast",
@@ -188,7 +189,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "planned_word": "Planned", "not_needed": "Nothing needs to be charged.",
         "from_sun": "of it sun/available", "car_plan": "Car plan in the forecast", "car_plan_windows": "charging windows", "until": "until",
         "car_plan_off": "not connected", "car_plan_unused": "connected, no valid plan right now",
-        "protocol": "Forecast log (stays in your Home Assistant)", "protocol_days": "days",
+        "protocol": "Forecast log (stays in your Home Assistant)", "protocol_days": "days", "protocol_day": "day",
+        "dec": ".",
     },
 }
 
@@ -261,6 +263,18 @@ PRIVACY_URL = "https://www.aiwhatelse.eu/datenschutz/?lang={lang}#daten-teilen" 
 
 def _t(lang: str) -> dict[str, str]:
     return TEXTS["de" if lang.startswith("de") else "en"]
+
+
+def _num(x: dict[str, str], expr: str, fmt: str = "%.1f") -> str:
+    """A number the dashboard formats itself, as a Jinja output: with a decimal comma in German (0.16.2: 'Wirksame Grenze 7.0 kW'
+    had a point), as before in English."""
+    out = "('" + fmt + "' | format(" + expr + "))"
+    return "{{ " + out + (" | replace('.', '" + x["dec"] + "')" if x.get("dec", ".") != "." else "") + " }}"
+
+
+def _raw_num(x: dict[str, str], expr: str) -> str:
+    """A number taken as it comes (e.g. the kWh of a planner's window), with the decimal comma in German."""
+    return "{{ " + expr + (" | string | replace('.', '" + x["dec"] + "')" if x.get("dec", ".") != "." else "") + " }}"
 
 
 def _advisor_today(ids: dict[str, str], x: dict[str, str]) -> dict[str, Any]:
@@ -368,12 +382,13 @@ def _weather_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
         + x["weather_flat"] + "** · {{ w.get('days', 0) }} " + x["weather_flat_days"] + ""
         "{% elif not w.get('active') and w.get('days', 0) >= 14 %}**" + x["weather_wx"] + "** · {{ w.get('days', 0) }} " + x["weather_wx_days"] + ""
         "{% elif not w.get('active') %}**" + x["weather_learning"] + "** · {{ w.get('days', 0) }} " + x["weather_of14"] + ""
-        "{% else %}**" + x["weather_outdoor"] + ":** {{ w.get('temperature_now') if w.get('temperature_now') is not none else '–' }} °C"
+        "{% else %}**" + x["weather_outdoor"] + ":** {% if w.get('temperature_now') is not none %}"
+        + _raw_num(x, "w.get('temperature_now')") + "{% else %}–{% endif %} °C"
         " · {{ w.get('forecast_hours', 0) }} " + x["weather_hours"] + "\n\n"
         "**" + x["weather_learned"] + ":** {{ w.get('days', 0) }} " + x["weather_days"] + "\n\n"
-        "**" + x["weather_heat"] + ":** {{ '%.2f' | format(w.get('heat_kw_per_k', 0)) }} kW/K · "
-        "**" + x["weather_cool"] + ":** {{ '%.2f' | format(w.get('cool_kw_per_k', 0)) }} kW/K · "
-        "**" + x["weather_fit"] + ":** {{ '%.2f' | format(w.get('r2', 0)) }}\n\n"
+        "**" + x["weather_heat"] + ":** " + _num(x, "w.get('heat_kw_per_k', 0)", "%.2f") + " kW/K · "
+        "**" + x["weather_cool"] + ":** " + _num(x, "w.get('cool_kw_per_k', 0)", "%.2f") + " kW/K · "
+        "**" + x["weather_fit"] + ":** " + _num(x, "w.get('r2', 0)", "%.2f") + "\n\n"
         "" + x["weather_active"] + ""
         "{% endif %}"
     )
@@ -390,7 +405,7 @@ def _next_risk_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
         "{% set a = as_datetime(st) | as_local %}{% set e = as_datetime(state_attr(s, 'until')) | as_local %}"
         "**" + x["next_risk"] + ":** {{ '" + x["risk_today"] + "' if a.date() == now().date() else names[a.weekday()] }} "
         "{{ a.strftime('%H:%M') }}–{{ e.strftime('%H:%M') }}, " + x["risk_up_to"] + " "
-        "{{ '%.1f' | format(state_attr(s, 'high_kw') | float(0)) }} kW"
+        + _num(x, "state_attr(s, 'high_kw') | float(0)") + " kW"
         "{% else %}**" + x["next_risk"] + ":** " + x["risk_none"] + "{% endif %}"
     )
 
@@ -405,7 +420,8 @@ def _plan_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
         "" + x["soc"] + " {{ state_attr(s, 'soc') | int(0) }} → {{ state_attr(s, 'target_soc') | int(0) }} %"
         "{% if dp %} · " + x["departure"] + " {{ dp[11:16] }}{% endif %}{% if ra %} · " + x["ready"] + " {{ ra[11:16] }}{% endif %}\n"
         "{% for z in state_attr(s, 'text') or [] %}\n- {{ z }}{% endfor %}\n"
-        "{% if (state_attr(s, 'shortfall_kwh') or 0) > 0.1 %}\n⚠ " + x["missing"] + " {{ '%.1f' | format(state_attr(s, 'shortfall_kwh')) }} kWh{% endif %}"
+        "{% if (state_attr(s, 'shortfall_kwh') or 0) > 0.1 %}\n⚠ " + x["missing"] + " "
+        + _num(x, "state_attr(s, 'shortfall_kwh') | float(0)") + " kWh{% endif %}"
         "{% if state_attr(s, 'paused_by_plan') %}\n\n" + x["paused_by_plan"] + "{% elif state_attr(s, 'executing') %}\n\n" + x["executing"] + "{% endif %}"
         "{% if state_attr(s, 'hint') %}\n\n*{{ state_attr(s, 'hint') }}*{% endif %}"
         "{% endif %}"
@@ -419,14 +435,16 @@ def _planner_markdown(plan: str, x: dict[str, str]) -> str:
         "{% set wd = '" + x["days"] + "'.split(',') %}"
         "{% set s = '" + plan + "' %}{% set st = states(s) %}{% set w = state_attr(s, 'windows') or [] %}"
         "{% set dp = state_attr(s, 'departure') %}{% set ra = state_attr(s, 'ready_at') %}"
-        "{% if st == 'planned' %}**" + x["planned_word"] + ":** {{ state_attr(s, 'planned_kwh') }} kWh"
+        "{% if st == 'planned' %}**" + x["planned_word"] + ":** " + _raw_num(x, "state_attr(s, 'planned_kwh')") + " kWh"
         "{% if dp %} · " + x["departure"] + " {{ wd[(dp | as_datetime | as_local).weekday()] }} {{ (dp | as_datetime | as_local).strftime('%H:%M') }}{% endif %}"
         "{% if ra %} · " + x["ready"] + " {{ (ra | as_datetime | as_local).strftime('%H:%M') }}{% endif %}\n"
         "{% for z in w %}\n- {{ wd[(z.start | as_datetime | as_local).weekday()] }} {{ (z.start | as_datetime | as_local).strftime('%H:%M') }}–{{ (z.end | as_datetime | as_local).strftime('%H:%M') }}"
-        " · {{ z.energy_kwh }} kWh · max {{ z.peak_kw }} kW{% if (z.available_kwh or 0) > 0 %} · " + x["from_sun"] + " {{ z.available_kwh }} kWh{% endif %}{% endfor %}"
+        " · " + _raw_num(x, "z.energy_kwh") + " kWh · max " + _raw_num(x, "z.peak_kw") + " kW"
+        "{% if (z.available_kwh or 0) > 0 %} · " + x["from_sun"] + " " + _raw_num(x, "z.available_kwh") + " kWh{% endif %}{% endfor %}"
         "{% elif st == 'not_needed' %}" + x["not_needed"] + "{% if dp %} · " + x["departure"] + " {{ wd[(dp | as_datetime | as_local).weekday()] }} {{ (dp | as_datetime | as_local).strftime('%H:%M') }}{% endif %}"
         "{% else %}**{{ state_translated(s) }}**{% endif %}"
-        "{% if (state_attr(s, 'shortfall_kwh') or 0) > 0.1 %}\n\n⚠ " + x["missing"] + " {{ '%.1f' | format(state_attr(s, 'shortfall_kwh')) }} kWh{% endif %}"
+        "{% if (state_attr(s, 'shortfall_kwh') or 0) > 0.1 %}\n\n⚠ " + x["missing"] + " "
+        + _num(x, "state_attr(s, 'shortfall_kwh') | float(0)") + " kWh{% endif %}"
     )
 
 
@@ -547,7 +565,7 @@ def _limit_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
     s = ids["status"]
     return (
         "{% set e = state_attr('" + s + "', 'effective_limit_kw') %}{% set n = state_attr('" + s + "', 'limit_note') %}"
-        "{% if e is not none %}**" + x["eff_limit"] + ":** {{ '%.1f' | format(e | float(0)) }} kW{% if n %}\n\nℹ️ {{ n }}{% endif %}{% endif %}"
+        "{% if e is not none %}**" + x["eff_limit"] + ":** " + _num(x, "e | float(0)") + " kW{% if n %}\n\nℹ️ {{ n }}{% endif %}{% endif %}"
         # 0.16.0: message switch on but no notify service: one line right below that switch, gone when a service is entered
         "{% set h = state_attr('" + s + "', 'notify_hint') %}{% if h %}\n\n⚠️ {{ h }}{% endif %}"
         # 0.16.0 (Beta): a wallbox the guard paused as the last measure, so nobody wonders why the car does not charge
@@ -562,7 +580,7 @@ def _precaution_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
     return (
         "{% set p = state_attr('" + s + "', 'precaution') or [] %}"
         "{% for d in p %}- **{{ d['name'] }}**: "
-        "{% if d['start_kw'] %}" + x["pc_set"] + " {{ '%.1f' | format(d['start_kw'] | float(0)) }} kW"
+        "{% if d['start_kw'] %}" + x["pc_set"] + " " + _num(x, "d['start_kw'] | float(0)") + " kW"
         "{% if d['locked'] %} · {{ '" + x["pc_observed"] + "' if d['observed'] else '" + x["pc_locked"] + "' }}{% endif %}"
         "{% else %}" + x["pc_unset"] + "{% endif %}"
         "{% if d['suggestion'] %} · {{ d['suggestion'] }}{% endif %}\n"
@@ -605,7 +623,7 @@ def _now_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
         "{% set e = state_attr(s, 'interventions') or [] %}{% if e and st in ['intervening', 'would_intervene'] %}\n{{ e | join(', ') }}{% endif %}"
         "\n\n" + x["mode"] + ": {{ state_translated('" + ids["mode"] + "') }}"
         "{% set g = state_attr(s, 'effective_limit_kw') %}{% if g is not none %} · " + x["eff_limit"]
-        + " {{ '%.1f' | format(g | float(0)) }} kW{% endif %}"
+        + " " + _num(x, "g | float(0)") + " kW{% endif %}"
         "{% set pz = state_attr(s, 'paused_by_guard') or [] %}{% if pz %}\n\n⏸️ **" + x["paused"] + ":** {{ pz | join(', ') }}{% endif %}"
         # 0.16.1: the end of a pause and the devices without a state for a while (only while there is one)
         "{% set pu = state_attr(s, 'pause_until') %}{% if pu %}\n\n⏸️ **" + x["pause_until"] + "** {% if pu[:10] == now().isoformat()[:10] %}{{ pu[11:16] }}{% else %}{{ pu[8:10] }}.{{ pu[5:7] }}. {{ pu[11:16] }}{% endif %}"
@@ -652,7 +670,8 @@ def _weather_card(ids: dict[str, str], x: dict[str, str]) -> str:
         "![" + _alt(f, "weather_chart") + "](data:image/svg+xml;utf8,{{ c | urlencode }})"
         "{% else %}" + _weather_markdown(ids, x) + "{% endif %}"
         "{% set n = state_attr('" + f + "', 'protocol_days') | int(0) %}"
-        "{% if n > 0 %}\n\n*" + x["protocol"] + ": {{ n }} " + x["protocol_days"] + "*{% endif %}"
+        "{% if n > 0 %}\n\n*" + x["protocol"] + ": {{ n }} {{ '" + x["protocol_day"] + "' if n == 1 else '" + x["protocol_days"]
+        + "' }}*{% endif %}"   # 0.16.2: "1 Tag", not "1 Tage"
     )
 
 
@@ -684,6 +703,8 @@ def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, 
                  **half},
                 _chart(ids["forecast"], after=chr(10) * 2 + "*" + x["now_basis"] + "*"),
             ]},
+            # 0.16.2: the news card right below, hidden while there is none (or the switch *News* is off)
+            *([news_section(ids["news"], lang)] if ids.get("news") else []),
             {"type": "grid", "cards": [
                 {"type": "heading", "heading": x["quarters_title"], "icon": "mdi:chart-bar"},
                 _chart(ids["last_quarter"], x["ln_quarters"]),
@@ -798,7 +819,22 @@ ENTITY_KEYS: dict[str, str] = {
     "charge_plan": "sensor", "charge_plan_enabled": "switch", "charge_plan_execute": "switch",
     "feedback_text": "text", "feedback_send": "button", "feedback_report": "button", "share_usage": "switch", "device_check": "sensor",
     "advisor": "sensor", "advisor_limit": "number", "advisor_day": "select",   # advisor (stage 1)
+    "news": "switch",   # news tile (0.16.2): the switch carries the news as attributes
 }
+
+
+NEWS_HEAD = {"de": "Neuigkeiten", "en": "News"}
+
+
+def news_section(news_id: str, lang: str | None) -> dict[str, Any]:
+    """On Today (0.16.2, nachrichten.py as in Plugwhen): the news chosen in the house, only while the switch *News* is on and
+    there is one. The attribute `news_card` is already plain text (nachrichten.sicher); a template only prints it, it is never
+    evaluated."""
+    head = NEWS_HEAD["de" if str(lang or "").lower().startswith("de") else "en"]
+    return {"type": "grid", "cards": [{
+        "type": "conditional", "conditions": [{"condition": "state", "entity": news_id, "state": "on"}],
+        "card": {"type": "markdown", "show_empty": False,
+                 "content": "{% set n = state_attr('" + news_id + "', 'news_card') %}{% if n %}### " + head + "\n\n{{ n }}{% endif %}"}}]}
 
 
 FEEDBACK_TEXT = {'de': ('Rückmeldung', 'Etwas funktioniert nicht, fehlt oder gefällt dir? Text eingeben, Enter, dann bei *Rückmeldung senden* auf *Drücken*. Sie geht an den Autor; mitgesendet wird nur eine Übersicht der Einrichtung, keine Namen oder Messwerte. Greift der Wächter falsch oder gar nicht ein, *Fehlerbericht senden* drücken (Text optional): Er enthält, was zur Fehlersuche nötig ist, ohne Namen und Entitäts-IDs; die Glocke zeigt danach genau, was gesendet wurde.', 'Text', 'Senden', 'Anonyme Daten teilen', 'Fehlerbericht senden'), 'en': ('Feedback', 'Something does not work, is missing or you like it? Type it, press Enter, then *Press* at *Send feedback*. It goes to the author; only an overview of the setup goes along, no names or measurements. If the guard acts wrongly or not at all, press *Send bug report* (text optional): it holds what is needed to find the error, without names and entity ids; the bell then shows exactly what was sent.', 'Text', 'Send', 'Share anonymous data', 'Send bug report')}
@@ -809,6 +845,11 @@ SHARE_TEXT = {"de": "*Anonyme Daten teilen* sendet einmal pro Woche eine anonyme
                     "für den Geräte-Check, nie Namen, Kennwörter oder Entitäts-IDs.",
               "en": "*Share anonymous data* sends an anonymous usage statistic once a week and measured values for the device "
                     "check once a day, never names, passwords or entity ids."}
+# the switch *News* (0.16.2): what it does, in one sentence below
+NEWS_TEXT = {"de": "*Nachrichten* holt höchstens zweimal am Tag kurze Texte von unserem Server, sendet dabei nichts mit und zeigt "
+                   "auf *Heute* nur, was zu deiner Einrichtung passt. Aus: nichts wird geholt.",
+             "en": "*News* fetches short texts from our server at most twice a day, sends nothing along and shows on *Today* only "
+                   "what fits your setup. Off: nothing is fetched."}
 
 
 def feedback_section(ids: dict[str, str], lang: str | None) -> list[dict]:
@@ -818,9 +859,12 @@ def feedback_section(ids: dict[str, str], lang: str | None) -> list[dict]:
     head, text, f_text, f_send, f_share, f_report = FEEDBACK_TEXT["de" if de else "en"]
     out = [{"type": "grid", "cards": [
         {"type": "heading", "heading": head + (" und Daten teilen" if de else " and data sharing"), "icon": "mdi:message-text-outline"},
-        {"type": "markdown", "content": text + "\n\n" + SHARE_TEXT["de" if de else "en"]},
+        {"type": "markdown", "content": text + "\n\n" + SHARE_TEXT["de" if de else "en"]
+                                        + ("\n\n" + NEWS_TEXT["de" if de else "en"] if ids.get("news") else "")},
         {"type": "entities", "show_header_toggle": False, "entities": [
-            {"entity": ids["feedback_text"], "name": f_text}, {"entity": ids["feedback_send"], "name": f_send}]},
+            {"entity": ids["feedback_text"], "name": f_text}, {"entity": ids["feedback_send"], "name": f_send},
+            # 0.16.2: the switch of the news tile (default on, independent of sharing)
+            *([{"entity": ids["news"], "name": "Nachrichten" if de else "News"}] if ids.get("news") else [])]},
     ]}]
     if ids.get("feedback_report"):
         out.append({"type": "grid", "cards": [

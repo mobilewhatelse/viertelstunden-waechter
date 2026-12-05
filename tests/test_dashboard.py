@@ -77,10 +77,11 @@ class DashboardTests(unittest.TestCase):
             json.dumps(views)  # must be serialisable for the storage
 
     def test_few_cards_on_today(self):
-        """Today: at most six sections (with the Plugwhen card; the small device check of 29.11.2026 is the sixth), each with few cards."""
+        """Today: at most seven sections (with the Plugwhen card; the small device check of 29.11.2026 is the sixth, the news
+        card of 0.16.2 the seventh, hidden while there is none), each with few cards."""
         for kwargs in ({}, {"plugwhen": False}, {"evcc": True, "precaution": True}):
             today = build_views({**IDS, "grid_power_sensor": "sensor.grid"}, "de", **kwargs)[0]
-            self.assertLessEqual(len(today["sections"]), 6)
+            self.assertLessEqual(len(today["sections"]), 7)
             for s in today["sections"]:
                 self.assertLessEqual(len(s["cards"]), 6)
 
@@ -227,7 +228,7 @@ class DashboardTests(unittest.TestCase):
                                                        "paused_by_guard": ["eGolf"]})
         self.assertIn("## Der Wächter greift ein", out)
         self.assertIn("Wallbox", out)
-        self.assertIn("Wirksame Grenze 9.7 kW", out)
+        self.assertIn("Wirksame Grenze 9,7 kW", out)   # 0.16.2: decimal comma in German
         self.assertIn("vom Wächter pausiert", out)
         self.assertIn("## Alles im Rahmen", _render(card["content"], "ready", {}))
         self.assertIn("lädt noch", _render(card["content"], "unavailable", {}))
@@ -558,7 +559,10 @@ class FeedbackLikePlugwhenTests(unittest.TestCase):
             self.assertEqual(fb[0], {"type": "heading", "heading": h1, "icon": "mdi:message-text-outline"}, lang)
             self.assertEqual([c["type"] for c in fb], ["heading", "markdown", "entities"], lang)
             self.assertEqual(fb[2]["entities"], [{"entity": IDS["feedback_text"], "name": n_text},
-                                                 {"entity": IDS["feedback_send"], "name": n_send}], lang)   # the switch sits under the device check (03.12.2026)
+                                                 {"entity": IDS["feedback_send"], "name": n_send},
+                                                 # 0.16.2: the switch *News* (as in Plugwhen)
+                                                 {"entity": IDS["news"], "name": "Nachrichten" if lang == "de" else "News"}],
+                             lang)   # the sharing switch sits under the device check (03.12.2026)
             self.assertEqual(bug[0], {"type": "heading", "heading": h2, "icon": "mdi:bug-outline"}, lang)
             self.assertEqual(bug[1:], [{"type": "entities", "show_header_toggle": False,
                                         "entities": [{"entity": IDS["feedback_report"], "name": n_report}]}], lang)

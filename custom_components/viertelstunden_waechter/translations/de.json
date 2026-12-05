@@ -524,6 +524,9 @@
       },
       "share_usage": {
         "name": "Anonyme Daten teilen"
+      },
+      "news": {
+        "name": "Nachrichten"
       }
     },
     "text": {

@@ -33,6 +33,7 @@ from . import autoakku as ak
 from . import plugwhen_original as po
 from . import berater
 from . import geraete_check as gc
+from . import nachrichten
 from . import protokoll as pr
 from .erreichbar import Reach
 from .pause import Pause, find_partner, follow, until_text
@@ -97,6 +98,24 @@ SECRET_MARKERS = ("password", "token", "secret", "api_key")
 def is_secret(key: Any) -> bool:
     """A setting that must never be shown (status attribute, diagnostics): an evcc password and the like."""
     return any(m in str(key).lower() for m in SECRET_MARKERS)
+
+
+SUN_LOW_DEG = 5.0   # 0.16.2: below this sun elevation a PV sensor without a value is normal (many inverters sleep at night)
+
+
+def load_news(raw: Any) -> dict[str, Any]:
+    """The news part of the store (0.16.2, as in Plugwhen), whatever was kept: {"at", "items", "gesehen"} with the right
+    types, else left out."""
+    raw = raw if isinstance(raw, dict) else {}
+    out: dict[str, Any] = {}
+    if isinstance(raw.get("at"), str):
+        out["at"] = raw["at"]
+    if isinstance(raw.get("items"), list):
+        out["items"] = raw["items"]
+    if isinstance(raw.get("gesehen"), dict):
+        out["gesehen"] = raw["gesehen"]
+    return out
+
 
 class SlowCall(TimeoutError):
     """A command took longer than CALL_TIMEOUT_S; it goes on in the background (not cancelled)."""
@@ -257,6 +276,18 @@ class Waechter:
         # Plugwhen's lowered charging current is not the guard's original (plugwhen_original.py, review 01.12.2026, fund 1)
         self._pw_plans: list[str] = []
         self._pw_plans_scanned: datetime | None = None
+        # news tile (0.16.2, nachrichten.py as in Plugwhen): own switch, default on, independent of sharing; {"at", "items",
+        # "gesehen"} kept in the store. `_news_gen` counts the switch changes: a fetch begun before one keeps nothing (N4)
+        self.news_on = True
+        self._news: dict[str, Any] = {}
+        self._news_busy = False
+        self._news_has: set[str] = set()
+        self._news_gen = 0
+        self.news_now: list[dict[str, str]] = []
+        # 0.16.2: gaps of the entered grid sensor, counted with and without evcc (a gap from the start is none)
+        self._grid_seen = False
+        self._grid_gone = False
+        self._check_failed = False   # 0.16.2: the last device check did not reach the service (not "being checked" any more)
         self._store: Store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         self._unsub = None
         self._lock = asyncio.Lock()
@@ -285,6 +316,7 @@ class Waechter:
         self.src_reach = Reach.from_dict(data.get("src_reach"), dt_util.now())
         gd = data.get("grid_drops")
         self.grid_drops = {str(k): int(v) for k, v in gd.items()} if isinstance(gd, dict) else {}   # drops of the grid sensor today
+        self._news = load_news(data.get("nachrichten"))   # 0.16.2: the first showings per news survive a restart
         if self.month_peak.get("month") and self.month_peak["month"] not in self.months:
             kw = float(self.month_peak.get("kw") or 0.0)  # taken over from version 0.2
             self.months[self.month_peak["month"]] = {"kw": kw, "ug": kw}
@@ -606,12 +638,13 @@ class Waechter:
                 self._log(Action("", "log", None, self.t("wb_twice", a=pair[0], b=pair[1], kw=pair[2]), False), False)
 
     def _watch_sources(self, sensor_kw: float | None, source: str | None, now: datetime) -> None:
-        """Say it once when the reserve takes over or gives back, and once per episode when sensor and evcc differ clearly."""
+        """Say it once when the reserve takes over or gives back, and once per episode when sensor and evcc differ clearly.
+        Every gap of the entered grid sensor counts for the device check (0.16.2: also without evcc, before only when evcc
+        took over)."""
+        if self.cfg.get(CONF_GRID_POWER):
+            self._count_grid_gap(sensor_kw is not None, now)
         if source == "evcc" and self.cfg.get(CONF_GRID_POWER) and not self._on_backup:
             self._on_backup = True
-            day = dt_util.now().strftime("%Y-%m-%d")
-            self.grid_drops = {day: self.grid_drops.get(day, 0) + 1}   # only today is kept
-            self._store.async_delay_save(self._data, 30)
             self._log(Action("", "log", None, self.t("grid_backup_on", b=self.grid_evcc_kw or 0.0), False), False)
         elif source == "sensor" and self._on_backup:
             self._on_backup = False
@@ -620,6 +653,18 @@ class Waechter:
         self.sources_differ = self._grid_differ.differ
         if note:
             self._log(Action("", "log", None, self.t("grid_differ", a=sensor_kw or 0.0, b=self.grid_evcc_kw or 0.0), False), False)
+
+    def _count_grid_gap(self, ok: bool, now: datetime) -> None:
+        """The grid sensor has a usable value (`ok`) or not (missing or too old). A gap counts once, when it begins, and only
+        once the sensor had a value in this run (a sensor that is not there yet after a start is no drop). Only today is kept."""
+        if ok:
+            self._grid_seen, self._grid_gone = True, False
+            return
+        if self._grid_seen and not self._grid_gone:
+            self._grid_gone = True
+            day = now.strftime("%Y-%m-%d")
+            self.grid_drops = {day: self.grid_drops.get(day, 0) + 1}
+            self._store.async_delay_save(self._data, 30)
 
     def _is_on(self, eid: str | None, unknown: bool) -> bool:
         if not eid:
@@ -680,7 +725,10 @@ class Waechter:
             found = [{"level": b["level"], "text": self._finding_text({"device_id": dev_id, **b})} for b in r.get("befunde", [])]
             o = {"name": d.get(D_NAME, dev_id), "kind": d.get(D_KIND), "art": d.get(D_ART) or None, "status": r.get("status", "none"), "found": found,
                  "learning": r.get("lernt"),
-                 "values": r.get("werte") or ({"grund": "pending"} if not self.check.checked_at and self.share_usage else {}), "measured": measured.get(dev_id, {})}
+                 # before the first answer "being checked"; after a failed try (0.16.2) "not reachable", not "being checked" for ever
+                 "values": r.get("werte") or ({"grund": "failed" if self._check_failed else "pending"}
+                                              if not self.check.checked_at and self.share_usage else {}),
+                 "measured": measured.get(dev_id, {})}
             # a drop-out shows as a finding of the device's own row, not as a second row; a car or a deleted device gets none
             row = gc.unstable_row(str(o["name"]), drops.get(dev_id, 0), self.t.lang)
             if row:
@@ -723,16 +771,37 @@ class Waechter:
         if key == "evcc":
             return not self._evcc_down
         st = self._state(eid) if eid else None
+        if st is None and key == "pv" and self._sun_down():
+            return True   # 0.16.2: at night many inverters send no value at all; that is normal, no warning and no drop
         return st is not None and st.state not in _BAD
 
+    def _sun_down(self) -> bool:
+        """The sun is down or low (below SUN_LOW_DEG), from `sun.sun`; without it: False (as before)."""
+        sun = self.hass.states.get("sun.sun")
+        if sun is None:
+            return False
+        if sun.state == "below_horizon":
+            return True
+        try:
+            return float(sun.attributes.get("elevation")) < SUN_LOW_DEG
+        except (TypeError, ValueError):
+            return False
+
     def source_rows(self, now: datetime) -> list[dict[str, Any]]:
-        """A row per set-up source for the device check (all fine included): no value now or dropping out often is a warning."""
+        """A row per set-up source for the device check (all fine included): no value now or dropping out often is a warning.
+        The grid sensor with evcc as its reserve says that the guard took the value of evcc meanwhile (0.16.2)."""
         src = self._sources()
         drops = self.src_reach.drops_today(now)
+        evcc_reserve = bool(self.cfg.get(CONF_EVCC_URL)) and bool(self.cfg.get(CONF_EVCC_BACKUP, True))
         out = []
         for key, (name, eid) in src.items():
             n = self.grid_drops.get(now.strftime("%Y-%m-%d"), 0) if key == "grid" else drops.get(key, 0)
-            out.append(gc.source_row(name, self._src_ok(key, eid), n, self.t.lang))
+            ok = self._src_ok(key, eid)
+            row = gc.source_row(name, ok, n, self.t.lang)
+            sensor = gc.grid_sensor_row(n, self.t.lang) if key == "grid" and ok and evcc_reserve else None
+            if sensor:
+                row = {**row, "status": sensor["status"], "found": sensor["found"]}
+            out.append(row)
         return out
 
     def _src_step(self, now: datetime) -> None:
@@ -851,16 +920,21 @@ class Waechter:
                         gc.SERVICE_URL, json=body, headers={"User-Agent": f"{DOMAIN}/{v}"}) as r:
                     if r.status != 200:
                         _LOGGER.warning("Device check: service answered %s, next try in %s h", r.status, gc.RETRY_H)
+                        self._check_failed = True
+                        async_dispatcher_send(self.hass, self.signal)
                         return
                     answer = await r.json(content_type=None)
             before = set(self.check.findings())
             self.check.apply(now, answer)
+            self._check_failed = False
             await self._check_store.async_save(self.check.to_dict())
             await self._announce_findings(before)
             self._sync_check_issues()
             async_dispatcher_send(self.hass, self.signal)
         except Exception as err:  # noqa: BLE001 - not reachable: the last result stays, the next try in some hours
             _LOGGER.warning("Device check not done (%s), next try in %s h", err or type(err).__name__, gc.RETRY_H)
+            self._check_failed = True
+            async_dispatcher_send(self.hass, self.signal)
         finally:
             self._check_busy = False
 
@@ -1068,6 +1142,7 @@ class Waechter:
             await self._prewarning(now, needed and not paused)
             await self._weekly_due(now)
             self._usage_step(now)
+            await self._news_step(now)   # 0.16.2: only starts a fetch in the background, never stops the cycle
             if self.guard.finished_quarter_kw is not None and self.guard.finished_estimated:
                 self.last_quarter_kw = None   # began with a guess (the guard started in its middle): no peak, nothing learned
             elif self.guard.finished_quarter_kw is not None:
@@ -1706,6 +1781,95 @@ class Waechter:
             self._store.async_delay_save(self._data, 5)
         finally:
             self._usage_busy = False
+
+    # ---------- news tile (0.16.2, nachrichten.py as in Plugwhen 0.11.0): a plain GET, chosen here, never disturbs ----------
+
+    async def _news_needs(self) -> set[str]:
+        """What is set up, for the `needs` of an entry (worked out here, never sent): wallbox, evcc, battery, pv."""
+        has: set[str] = set()
+        kinds = {d.get(D_KIND) for d in self.raw_devices.values()}
+        if kinds & set(WALLBOX_KINDS):
+            has.add("wallbox")
+        if self.cfg.get(CONF_EVCC_URL) or KIND_EVCC in kinds or any(d.get(D_EVCC_URL) for d in self.raw_devices.values()):
+            has.add("evcc")
+        if KIND_BATTERY in kinds:
+            has.add("battery")
+        if self._plugwhen_pv():
+            has.add("pv")
+        try:   # the Energy dashboard: solar panels and a home battery
+            from homeassistant.components.energy.data import async_get_manager
+
+            manager = await async_get_manager(self.hass)
+            sources = {s.get("type") for s in (manager.data or {}).get("energy_sources", [])}
+            has |= {"pv"} if "solar" in sources else set()
+            has |= {"battery"} if "battery" in sources else set()
+        except Exception:  # noqa: BLE001 - without the Energy dashboard: only what the guard knows itself
+            pass
+        return has
+
+    def _news_show(self, now: datetime) -> None:
+        """Choose what to show today and keep the first showing per id (nachrichten.merken)."""
+        today = dt_util.as_local(now).date()
+        items, seen = self._news.get("items") or [], self._news.get("gesehen") or {}
+        self.news_now = nachrichten.auswaehlen(items, today, "waechter", self._version()[0], self._news_has,
+                                               self.hass.config.language, seen)
+        new = nachrichten.merken(seen, self.news_now, items, today)
+        if new != seen:
+            self._news["gesehen"] = new
+            self._store.async_delay_save(self._data, 5)
+
+    async def _news_step(self, now: datetime) -> None:
+        """Every cycle while the switch is on: choose again (the day may have changed) and, at most every 12 hours, start a
+        fetch in the background. Nothing here may stop the cycle."""
+        if not self.news_on:
+            return
+        try:
+            self._news_has = await self._news_needs()
+            self._news_show(now)
+        except Exception as err:  # noqa: BLE001 - news never disturb the guard
+            _LOGGER.debug("Viertelstunden-Waechter: news: %s", err)
+            self.news_now = []
+        if not self._news_busy and nachrichten.faellig(self._news.get("at"), now):
+            self._news_busy = True
+            self.entry.async_create_background_task(self.hass, self._news_run(now, self._news_gen), f"{DOMAIN} news")
+
+    async def _news_run(self, now: datetime, gen: int) -> None:
+        """The fetch. Switched off (or off and on again) meanwhile: keeps nothing and sets no time, so a fetch after switching
+        on again comes with the next cycle (review B of Plugwhen 0.11.0, N4)."""
+        current = False
+        try:
+            items = await nachrichten.abrufen(async_get_clientsession(self.hass), agent="waechter")   # [] on any failure
+            current = self.news_on and gen == self._news_gen
+            if current:
+                self._news["items"] = items
+                self._news_show(now)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Viertelstunden-Waechter: news: %s", err)
+            current = self.news_on and gen == self._news_gen
+        finally:
+            if current:
+                self._news["at"] = now.isoformat()   # fetched or not: the next try in 12 hours
+                self._store.async_delay_save(self._data, 5)
+            self._news_busy = False
+        async_dispatcher_send(self.hass, self.signal)
+
+    def set_news(self, on: bool) -> None:
+        """The switch *News*: off = the news gone at once and nothing fetched; the first showings stay (no comeback); on
+        again = fetched with the next cycle."""
+        on = bool(on)
+        if on != self.news_on:
+            self._news_gen += 1   # a fetch still running from before keeps nothing
+        self.news_on = on
+        if not on:
+            self.news_now = []
+            self._news = {"gesehen": self._news.get("gesehen") or {}}
+            self._store.async_delay_save(self._data, 5)
+        async_dispatcher_send(self.hass, self.signal)
+
+    def news_attributes(self) -> dict[str, Any]:
+        """At the switch: the news chosen for this house and the text of the dashboard card (plain text, nachrichten.sicher)."""
+        news = self.news_now if self.news_on else []
+        return {"news": news, "news_card": nachrichten.karte(news)}
 
     async def send_feedback(self, text: str, kontakt: str | None, mit_einrichtung: bool, bericht: dict[str, Any] | None = None) -> bool:
         """A feedback the user writes and sends himself (service send_feedback, or the text field and its button). With a bug
@@ -2702,6 +2866,7 @@ class Waechter:
             "reach": self.reach.to_dict(),
             "grid_drops": self.grid_drops,
             "src_reach": self.src_reach.to_dict(),
+            "nachrichten": self._news,
             "last_quarter_kw": self.last_quarter_kw,
             "executing": self.executing,
             "interventions": self.guard.interventions if self.executing else {},

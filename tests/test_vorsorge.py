@@ -309,7 +309,7 @@ class DashboardTests(unittest.TestCase):
         tpl = jinja2.Environment().from_string(cards[0]["content"])
         for attr, want in ((None, "Kein Gerät mit Anlaufleistung"),
                            ([{"name": "WP", "start_kw": 5.0, "locked": True, "observed": False, "suggestion":
-                              "Gemessene Anlaufspitze: 4.6 kW (Median aus 7 Läufen)"}], "**WP**: Anlauf 5.0 kW · jetzt vorsorglich gesperrt · Gemessene"),
+                              "Gemessene Anlaufspitze: 4.6 kW (Median aus 7 Läufen)"}], "**WP**: Anlauf 5,0 kW · jetzt vorsorglich gesperrt · Gemessene"),
                            ([{"name": "WP", "start_kw": None, "locked": False, "observed": False, "suggestion": None}],
                             "Anlaufleistung nicht eingetragen")):
             out = tpl.render(state_attr=lambda e, a, v=attr: v if a == "precaution" else None)

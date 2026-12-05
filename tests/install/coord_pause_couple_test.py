@@ -264,7 +264,7 @@ class FakeClient:
 
 STUBS = ("_quarter_done", "_wb_accumulate", "_watch_wallbox_twice", "_usage_step", "_protokoll_step", "_maybe_bootstrap", "_update_forecast")
 ASTUBS = ("_check_step", "_prewarning", "_weekly_due", "_update_plan", "_execute_plan", "_battery_step", "_battery_reserve_step",
-          "_explain_due", "_push_intervention")
+          "_explain_due", "_push_intervention", "_news_step")   # 0.16.2: the news tile has tests of its own
 
 
 def make_cycle(test, evcc=True, grid=12.0):

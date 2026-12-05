@@ -41,7 +41,8 @@ class EntityTests(unittest.TestCase):
     def test_old_entities_stay_and_three_new_ones(self):
         for k, d in BEFORE.items():
             self.assertEqual(ENTITY_KEYS[k], d, k)
-        later = {"pause": "select", "pause_coupled": "switch"}   # 0.16.1: pause and its coupling (tests/test_pause_koordinator.py)
+        later = {"pause": "select", "pause_coupled": "switch",   # 0.16.1: pause and its coupling (tests/test_pause_koordinator.py)
+                 "news": "switch"}   # 0.16.2: the switch *News* (tests/test_dashboard_nachrichten.py)
         self.assertEqual({k: d for k, d in ENTITY_KEYS.items() if k not in BEFORE and k not in later},
                          {"advisor": "sensor", "advisor_limit": "number", "advisor_day": "select"})
 
