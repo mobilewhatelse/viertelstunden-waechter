@@ -224,6 +224,8 @@ class StatusSensor(WaechterEntity, SensorEntity):
             "recent": w.log_lines(10),
             "today": w.log_lines(50, today_only=True),
             "room_kw": w.guard.values.get("room_kw"),
+            # 0.16.2 (Beta): only with the switch *Use the saved budget of the quarter hour* on
+            **({"budget_extra_kw": w.guard.values.get("budget_extra_kw")} if getattr(w, "saved_budget", False) else {}),
             "forecast_reserve_kw": w.guard.values.get("reserve_kw"),
             "target_kw": w.guard.values.get("target_kw"),
             **w.limit_info(now),   # 0.16.0: limit_kw, effective_limit_kw, limit_note (a sentence when they differ)

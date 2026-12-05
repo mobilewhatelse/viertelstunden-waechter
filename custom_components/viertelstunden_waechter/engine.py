@@ -228,6 +228,19 @@ class _Option:
     reduction_kw: float
 
 
+SAVED_BUDGET_CUSHION_KWH = 0.1   # 0.16.2 (Beta): this much of the saved budget always stays as a cushion against late peaks
+SAVED_BUDGET_MIN_REST_S = 180.0  # ... and none of it is used in the last 3 minutes of a quarter hour
+
+
+def saved_budget_cap(allowed: float, target: float, rest_h: float, cushion: float = SAVED_BUDGET_CUSHION_KWH) -> float:
+    """0.16.2 (Beta, switch *Use the saved budget of the quarter hour*): the highest import that the raising of a wallbox or
+    throttle may aim at. `allowed` above `target` means energy was saved earlier in the quarter hour; of that,
+    all but `cushion` kWh may be spread over the rest. Nothing saved (or not more than the cushion): the target."""
+    if rest_h <= 0:
+        return target
+    return target + max(0.0, ((allowed - target) * rest_h - cushion) / rest_h)
+
+
 def _as_dt(raw: Any) -> datetime | None:
     """A stored time (ISO text) or a datetime; None if it is neither."""
     if isinstance(raw, datetime):
@@ -345,6 +358,9 @@ class Guard:
         self._pc_at: dict[str, datetime] = {}             # when the daily sum was last counted up (only while locked)
         self._pc_prev: dict[str, dict[str, Any]] = {}     # 0.16.2: the counts of a day that just ended, for its line in the log
         self._pause_rest: dict[str, datetime] = {}        # wallbox pause (0.16.0): no new pause of the device before this
+        # 0.16.2 (Beta, default off): the raising of a wallbox or throttle may use the budget saved earlier in the quarter hour
+        self.use_saved_budget = False
+        self._gap_q: datetime | None = None               # the quarter hour in which the grid reading was missing
 
     # ---------- persistence ----------
 
@@ -547,6 +563,7 @@ class Guard:
         self.values["unconfirmed"] = self.misses
 
         if grid_kw is None:
+            self._gap_q = self.quarter   # 0.16.2: no saved budget is used for the rest of this quarter hour
             if self._missing_since is None:
                 self._missing_since = now
             if _secs(self._missing_since, now) >= MISSING_DATA_S:
@@ -566,6 +583,11 @@ class Guard:
         held = bool(slow) and _secs(slow[0][0], now) >= ROOM_SUSTAIN_S - STEP_TOLERANCE_S
         room = min(allowed, target) - reserve_kw - sum(x[1] for x in slow) / len(slow) if held else -1.0
         self.values["room_kw"] = round(room, 2)
+        room_up = None   # 0.16.2 (Beta): off = None, the code path of 0.16.1
+        if self.use_saved_budget:
+            extra = self._saved_budget_extra(now, allowed, target, rest_h, reserve_kw, readings, q_end)
+            self.values["budget_extra_kw"] = round(extra, 2)
+            room_up = room + extra if held and extra > 0 else room
 
         checks = self._verify(now, readings)
         pause_notes = self._pause_watch_all(now, readings)   # 0.16.0: [] without a wallbox paused by the guard
@@ -591,7 +613,7 @@ class Guard:
                 if room > 0:  # only real, lasting headroom ends the wait for 1-phase (a cooker's off-phase does not)
                     for t in self._wb.values():
                         t["too_little"] = None
-                actions = pause_notes + self._release(now, room, readings)
+                actions = pause_notes + self._release(now, room, readings, room_up)
         self._register(now, readings, actions)
         self.state = "intervening" if self.interventions else "ready"
         if not any(d.start_kw > 0 for d in self.devices.values()) and not self.precaution:
@@ -1536,7 +1558,27 @@ class Guard:
             return [Action(dev.id, "battery_restore", None, self.t("bat_back", name=dev.name), False)]
         return [Action(dev.id, "script_off", None, self.t("script_off", name=dev.name), False)]
 
-    def _release(self, now: datetime, room: float, readings: dict[str, Reading]) -> list[Action]:
+    def _saved_budget_extra(self, now: datetime, allowed: float, target: float, rest_h: float, reserve_kw: float,
+                            readings: dict[str, Reading], q_end: datetime) -> float:
+        """0.16.2 (Beta): how much more than min(allowed, target) the raising of a wallbox or throttle may aim at. 0 with less
+        than 3 minutes left, after a start that had to guess the quarter hour, after a gap in the readings in this quarter hour,
+        with the forecast reserve, while a command waits for its confirmation or a device is left out after a miss, and with a
+        wallbox whose power comes only every half minute or less often (a slow wallbox needs the cushion)."""
+        if (q_end - now).total_seconds() < SAVED_BUDGET_MIN_REST_S or self.quarter_estimated or self._power_hole:
+            return 0.0
+        if self._gap_q == self.quarter or reserve_kw > 0 or self._pending:
+            return 0.0
+        if any(now < t for t in self._rest_until.values()):
+            return 0.0
+        for dev_id, dev in self.devices.items():
+            r = readings.get(dev_id)
+            if dev.kind in WALLBOX_KINDS and r is not None and r.power_gap_s is not None and r.power_gap_s > 30:
+                return 0.0
+        if allowed <= target:   # nothing saved (or already over budget): never more than without the switch
+            return 0.0
+        return max(0.0, saved_budget_cap(allowed, target, rest_h) - target)
+
+    def _release(self, now: datetime, room: float, readings: dict[str, Reading], room_up: float | None = None) -> list[Action]:
         if not self.interventions or _secs(self._last_release, now) < RELEASE_EVERY_S or _secs(self._last_action, now) < SETTLE_S:
             return []
         paused = [i for i, iv in self.interventions.items() if isinstance(iv, dict) and iv.get("paused") and i in self.devices]
@@ -1551,7 +1593,13 @@ class Guard:
         # important one is still waiting (only a wallbox that stopped charging is always given back)
         for dev_id in sorted(self.interventions, key=lambda i: -self.devices[i].priority):
             dev, r = self.devices[dev_id], readings.get(dev_id) or Reading(available=False)
-            acts = self._release_one(dev, r, room, now, False)
+            up = room_up is not None and room_up > room and dev.kind in (KIND_WALLBOX, KIND_THROTTLE)
+            acts = self._release_one(dev, r, room_up if up else room, now, False)
+            if up:   # 0.16.2 (Beta): said in the log line of the raise
+                for a in acts:
+                    if a.kind in ("set_current", "set_value") and a.text:
+                        a.text += self.t("budget_note", kw=room_up - room)
+                        break
             if acts:
                 self._last_release = now
                 if dev_id not in self.interventions:

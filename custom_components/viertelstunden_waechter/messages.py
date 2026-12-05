@@ -69,6 +69,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "pc_day_sum_obs": "Vorsorgliche Sperre gestern (nur beobachtet): {name} {n} ×, {min} min, längste {longest} min",
         "pc_day_sum_max": ", davon {n} × nach der Höchstdauer freigegeben",
         "pc_today": "heute {n} ×, {min} min, längste {longest} min",
+        # 0.16.2 (Beta): the raise used the budget saved earlier in the quarter hour
+        "budget_note": " (gespartes Budget der Viertelstunde, bis +{kw:.1f} kW)",
         # wallbox pause as the last measure (0.16.0, Beta)
         "wb_pause": "{name} pausiert ({excess:.1f} kW zu viel, Mindeststrom reicht nicht, alle anderen Hebel ausgeschöpft; vorher {kw:.1f} kW)",
         "wb_would_pause": "Nur beobachten: {name} würde pausiert ({excess:.1f} kW zu viel, Mindeststrom reicht nicht), es wurde nichts gesendet",
@@ -198,6 +200,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "pc_day_sum_obs": "Precautionary lock yesterday (observed only): {name} {n} ×, {min} min, longest {longest} min",
         "pc_day_sum_max": ", {n} × of them freed after the maximum time",
         "pc_today": "today {n} ×, {min} min, longest {longest} min",
+        "budget_note": " (saved budget of the quarter hour, up to +{kw:.1f} kW)",
         "wb_pause": "{name} paused ({excess:.1f} kW too much, the minimum current is not enough, every other lever used; before {kw:.1f} kW)",
         "wb_would_pause": "Observe only: {name} would be paused ({excess:.1f} kW too much, the minimum current is not enough), nothing was sent",
         "wb_resume": "{name} allowed again (headroom {room:.1f} kW)",

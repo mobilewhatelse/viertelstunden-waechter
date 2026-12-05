@@ -527,6 +527,9 @@
       },
       "news": {
         "name": "Nachrichten"
+      },
+      "saved_budget": {
+        "name": "Gespartes Budget der Viertelstunde nutzen (Beta, mehr Risiko von Spitzen)"
       }
     },
     "text": {

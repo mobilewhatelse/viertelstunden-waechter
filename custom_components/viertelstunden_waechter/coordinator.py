@@ -189,6 +189,7 @@ class Waechter:
         self._reserve_plan = PlanCache() # the reserve per quarter hour for Plugwhen (status attribute, display only)
         self.prewarn = False             # message before an intervention: the quarter hour heads for the limit (default off)
         self.forecast_smooth = False     # display only: the forecast leans on the typical value in the first 2 minutes (default off)
+        self.saved_budget = False        # 0.16.2 (Beta, default off): raising may use the budget saved earlier in the quarter hour
         self.weekly_enabled = True       # weekly report on Monday morning
         self.share_usage = bool(self.cfg.get("share_usage"))   # voluntary anonymous usage statistics, weekly (default off, rueckmeldung.py)
         self.feedback_text = ""          # the text field for a feedback
@@ -1152,6 +1153,7 @@ class Waechter:
             needed = self._is_on(self.cfg.get(CONF_CONDITION), True)
             grid = self._grid_reading(now)
             self.guard.real_effect = execute
+            self.guard.use_saved_budget = bool(self.saved_budget)   # 0.16.2 (Beta): off = the code path of 0.16.1
             reserve, info = 0.0, None
             if self.predictive and self.forecast_enabled and self.mode != MODE_OFF and not paused:
                 reserve, info = reserve_kw(self._view_now(), now, self.effective_limit(now) - self.margin_kw,

@@ -212,8 +212,13 @@ wallbox with phase switching, with evcc check the charging mode.
 "Allow more at the start of the quarter hour" sounds obvious, but it uses up exactly the cushion that catches late peaks: in the
 simulation the average rose up to 9.7 kW, but clearly more quarter hours went above the limit (with a slow wallbox 31 instead of
 17 of 240). From 0.16.2 there is the switch *Use the saved budget of the quarter hour (Beta)* for it, **off** by default, with a
-fixed cushion of 0.1 kWh. By the simulation it brings little (about +0.07 kW) and more risk; keep it off with slow wallboxes
-(Wattpilot, cloud).
+fixed cushion of 0.1 kWh (under *Settings > Devices & services > Viertelstunden-Wächter*, entities; not on the dashboard). When
+on, only the raising of a wallbox or throttle may use the budget saved earlier in the quarter hour, minus the cushion, and only
+with at least 3 minutes left; never after a restart without the counter, after a gap in the grid reading (until the next quarter
+hour), with the forecast reserve, while a command is unconfirmed, and with a wallbox whose power comes only every 30 s or less
+often. The log says "(saved budget of the quarter hour, up to +… kW)" at the raise, the status sensor has the attribute
+`budget_extra_kw`. By the simulation it brings little (about +0.07 kW) and **more risk**: using the budget leaves less cushion
+against late peaks. Keep it off with slow wallboxes (Wattpilot, cloud). Off, the guard behaves exactly as in 0.16.1.
 
 **What happens when putting a setting back fails (battery, setting, precautionary lock)?** (from 0.16.2)
 If the setting is not reachable just when it should go back, or the command fails, the guard keeps the old value (also over a

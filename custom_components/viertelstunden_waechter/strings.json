@@ -527,6 +527,9 @@
       },
       "news": {
         "name": "News"
+      },
+      "saved_budget": {
+        "name": "Use the saved budget of the quarter hour (Beta, more risk of peaks)"
       }
     },
     "text": {
