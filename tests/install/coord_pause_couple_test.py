@@ -291,7 +291,7 @@ def make_cycle(test, evcc=True, grid=12.0):
     w.guard = Guard([DeviceConfig.from_dict(w._engine_dict(d)) for d in w.raw_devices.values()], STRATEGY_ORDER, 230.0, "de")
     w.executing = False
     w._lock = asyncio.Lock()
-    w.predictive = w.forecast_enabled = w.weather_enabled = False
+    w.predictive = w.forecast_enabled = w.weather_enabled = w.saved_budget = False
     w.grid = grid
     w._grid_reading = lambda now: w.grid
     w._energy_kwh = lambda eid: None
