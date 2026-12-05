@@ -267,9 +267,10 @@ def zeit_muster(day_peaks: Any, heute: date) -> dict[str, Any]:
 _AHEAD = re.compile(r"^(?:Vorausschauend|Ahead) \([^)]*\): ")
 _WATCH = ("Nur beobachten: ", "Observe only: ")
 _REDUCTION = re.compile(r"zu viel|too much")
-_W = re.compile(r"\((\d+(?:\.\d+)?) W, ")
-_KW = (re.compile(r"um (\d+(?:\.\d+)?) kW gesenkt"), re.compile(r"lowered by (\d+(?:\.\d+)?) kW"),
-       re.compile(r"\(−(\d+(?:\.\d+)?) kW,"), re.compile(r"(?:vorher|before) (\d+(?:\.\d+)?) kW\)"))
+# 0.16.2: German lines are written with a decimal comma ("um 1,5 kW gesenkt"), lines from before with a point: both are read
+_W = re.compile(r"\((\d+(?:[.,]\d+)?) W, ")
+_KW = (re.compile(r"um (\d+(?:[.,]\d+)?) kW gesenkt"), re.compile(r"lowered by (\d+(?:\.\d+)?) kW"),
+       re.compile(r"\(−(\d+(?:[.,]\d+)?) kW,"), re.compile(r"(?:vorher|before) (\d+(?:[.,]\d+)?) kW\)"))
 _AMPS = re.compile(r"(\d+) A -> (\d+) A \(([123])-(?:phasig|phase)")
 
 
@@ -279,11 +280,11 @@ def _menge(rest: str, voltage: float = 230.0) -> tuple[float | None, bool]:
     step. A battery, a setting or a throttle line has no amount (None)."""
     m = _W.search(rest)
     if m:
-        return float(m.group(1)) / 1000.0, False
+        return float(m.group(1).replace(",", ".")) / 1000.0, False
     for rx in _KW:
         m = rx.search(rest)
         if m:
-            return float(m.group(1)), False
+            return float(m.group(1).replace(",", ".")), False
     m = _AMPS.search(rest)
     if m:
         cur, new, ph = int(m.group(1)), int(m.group(2)), int(m.group(3))

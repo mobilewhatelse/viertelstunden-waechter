@@ -63,11 +63,11 @@ class PrecautionTests(unittest.TestCase):
         frees = [(t, a) for t, a in log if a.kind == "battery_restore"]
         self.assertEqual(len(locks), 1, texts(log))
         self.assertLess(locks[0][0], 1.0, "locked right away")
-        self.assertIn("Vorsorgliche Sperre: Wärmepumpe gesperrt (Spielraum 2.0 kW, Anlauf 5.0 kW)", locks[0][1].text)
+        self.assertIn("Vorsorgliche Sperre: Wärmepumpe gesperrt (Spielraum 2,0 kW, Anlauf 5,0 kW)", locks[0][1].text)
         self.assertEqual(len(frees), 1, texts(log))
         # 2 kW from minute 10: the 60-s average needs about a minute, then the headroom must hold 120 s (as the normal control)
         self.assertTrue(12.0 <= frees[0][0] <= 13.5, frees[0][0])
-        self.assertIn("freigegeben (Spielraum 5.5 kW)", frees[0][1].text)
+        self.assertIn("freigegeben (Spielraum 5,5 kW)", frees[0][1].text)
         self.assertFalse(pump.locked)
         self.assertFalse(guard.interventions, "the normal control is not involved")
         self.assertTrue(all(not a.intervention for _, a in log), "a precautionary lock is no reduction (no push, no count)")
@@ -193,7 +193,7 @@ class PrecautionTests(unittest.TestCase):
         guard.real_effect = False
         log = drive(guard, pump, lambda t: 5.5, 2)
         self.assertTrue(all(a.kind == "log" for _, a in log))
-        self.assertIn("hätte vorsorglich gesperrt (Spielraum 2.0 kW, Anlauf 5.0 kW)", " ".join(texts(log)))
+        self.assertIn("hätte vorsorglich gesperrt (Spielraum 2,0 kW, Anlauf 5,0 kW)", " ".join(texts(log)))
         self.assertFalse(pump.locked)
         pump.wants = True   # the start that a lock would have put off
         log = drive(guard, pump, lambda t: 5.5, 1, start=START + timedelta(minutes=2))
@@ -369,7 +369,7 @@ class CoordinatorTests(unittest.TestCase):
                                          "sw": {"kind": "switch", "name": "Pool"}})
         info = ns["precaution_info"](w)
         self.assertEqual(info, [{"name": "WP", "start_kw": None, "locked": False, "observed": False, "suggestion_kw": 4.6,
-                                 "runs": 3, "suggestion": "Gemessene Anlaufspitze: 4.6 kW (Median aus 3 Läufen)"}])
+                                 "runs": 3, "suggestion": "Gemessene Anlaufspitze: 4,6 kW (Median aus 3 Läufen)"}])
         self.assertEqual(w.raw_devices["hp"]["start_kw"], 0, "never taken over by itself")
         w.protokoll = pr.Protokoll()
         self.assertEqual(ns["precaution_info"](w), [], "no start power and nothing measured: no attribute")

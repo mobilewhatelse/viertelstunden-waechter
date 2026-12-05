@@ -6,6 +6,8 @@ keep the language they were written in.
 
 from __future__ import annotations
 
+import re
+import string
 from typing import Any
 
 MESSAGES: dict[str, dict[str, str]] = {
@@ -274,11 +276,32 @@ def language(lang: str | None) -> str:
     return "de" if str(lang or "").lower().startswith("de") else "en"
 
 
+_NUMBER_TEXT = re.compile(r"[+-]?\d+\.\d+")
+
+
+class _CommaFormatter(string.Formatter):
+    """German texts (0.16.2): a number with decimals is written with a comma ("4,6 kW"), also one given as text ("20.5");
+    names, entity ids, times and whole numbers stay as they are. Only the text: the values themselves are not touched."""
+
+    def format_field(self, value: Any, format_spec: str) -> str:
+        out = super().format_field(value, format_spec)
+        if isinstance(value, bool):
+            return out
+        if isinstance(value, (int, float)) or (isinstance(value, str) and _NUMBER_TEXT.fullmatch(value.strip())):
+            return out.replace(".", ",")
+        return out
+
+
+_COMMA = _CommaFormatter()
+
+
 class Messages:
     def __init__(self, lang: str | None = "de") -> None:
         self.lang = language(lang)
 
     def __call__(self, key: str, **values: Any) -> str:
+        if self.lang == "de":
+            return _COMMA.format(MESSAGES["de"][key], **values)
         return MESSAGES[self.lang][key].format(**values)
 
 

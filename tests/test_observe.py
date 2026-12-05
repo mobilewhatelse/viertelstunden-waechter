@@ -33,9 +33,9 @@ class ObserveOnlyTests(unittest.TestCase):
         house = House(cooker=[(5, 35, 7.0)])
         _, log = run(house, engine.Guard(with_observed({"wb"})), 40)
         note = next(ln for ln in log if "Nur beobachten: Wallbox" in ln)
-        m = re.search(r"von (\d+) A auf (\d+) A begrenzt \(−([\d.]+) kW, ([\d.]+) kW zu viel\)", note)
+        m = re.search(r"von (\d+) A auf (\d+) A begrenzt \(−([\d,]+) kW, ([\d,]+) kW zu viel\)", note)   # 0.16.2: decimal comma
         self.assertIsNotNone(m, note)
-        cur, new, kw, excess = int(m.group(1)), int(m.group(2)), float(m.group(3)), float(m.group(4))
+        cur, new, kw, excess = int(m.group(1)), int(m.group(2)), float(m.group(3).replace(",", ".")), float(m.group(4).replace(",", "."))
         self.assertEqual(cur, 16)
         self.assertLess(new, cur)
         self.assertGreaterEqual(new, 6)

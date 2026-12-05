@@ -30,8 +30,8 @@ Alle 20 Sekunden, für jedes Gerät vom Typ *Einstellung ändern* mit einer Anla
   Rücknahme „wieder wie vorher“: nur die Einstellungen, die noch den Sperrwert haben (eine inzwischen echte EVU-Sperre bleibt).
 - Die vorsorgliche Sperre ist **kein Eingriff** im Sinne der Statistik: keine Push-Meldung, kein Zähler „Eingriffe heute“, der
   Status bleibt *bereit*. Sie steht in *Letzte Eingriffe* bzw. im Protokoll:
-  - `Vorsorgliche Sperre: Wärmepumpe gesperrt (Spielraum 2.1 kW, Anlauf 5.0 kW)`
-  - `Vorsorgliche Sperre: Wärmepumpe freigegeben (Spielraum 5.4 kW)`
+  - `Vorsorgliche Sperre: Wärmepumpe gesperrt (Spielraum 2,1 kW, Anlauf 5,0 kW)`
+  - `Vorsorgliche Sperre: Wärmepumpe freigegeben (Spielraum 5,4 kW)`
 - Getrennt von der normalen Regelung gespeichert (`Guard.precaution`), damit deren Reihenfolge beim Zurückgeben unverändert
   bleibt. Ohne Gerät mit Anlaufleistung läuft der Code gar nicht (Test „aus = wie bisher“).
 
@@ -51,7 +51,7 @@ Ohne Leistungssensor und ohne Läuft-Entität lässt sich die Anlaufleistung nic
 läuft). Ebenso nicht, wenn *Vorherige Werte wiederherstellen* aus ist und kein Skript gewählt ist (sonst bliebe die Sperre).
 
 **Vorschlag für die Anlaufleistung:** Der Status-Sensor zeigt im Attribut `precaution` (und auf der Karte *Vorsorgliche Sperre
-(Entwurf)* der Hauptseite, nach *Dashboard neu erstellen*) z. B. „Gemessene Anlaufspitze: 4.6 kW (Median aus 7 Läufen)“: Median
+(Entwurf)* der Hauptseite, nach *Dashboard neu erstellen*) z. B. „Gemessene Anlaufspitze: 4,6 kW (Median aus 7 Läufen)“: Median
 der höchsten Leistung in den ersten drei Minuten jedes Laufs der letzten 30 Tage, ab 3 Läufen (Läufe mit einem Sensor, der nur
 alle 30 s oder seltener meldet, zählen nicht: er sieht die Spitze nicht). Er wird **nie** automatisch
 übernommen. Dafür braucht es den Leistungssensor schon einige Tage vorher (Anlaufleistung darf dabei 0 bleiben).
@@ -111,7 +111,7 @@ alle 30 s oder seltener meldet, zählen nicht: er sieht die Spitze nicht). Er wi
 1. Leistungssensor der Wärmepumpe beim Gerät eintragen, Anlaufleistung 0 lassen, einige Tage laufen lassen. Status-Sensor,
    Attribut `precaution`, zeigt dann die gemessene Anlaufspitze.
 2. Anlaufleistung eintragen (Vorschlag oder Datenblatt) und zuerst beobachten: entweder Betriebsart *Beobachten* oder beim Gerät
-   *Nur beobachten*. Im Protokoll stehen dann Zeilen wie „hätte vorsorglich gesperrt (Spielraum 2.1 kW, Anlauf 5.0 kW)“ und, wenn
+   *Nur beobachten*. Im Protokoll stehen dann Zeilen wie „hätte vorsorglich gesperrt (Spielraum 2,1 kW, Anlauf 5,0 kW)“ und, wenn
    die Wärmepumpe tatsächlich anläuft, „eine Sperre hätte diesen Anlauf verschoben“.
 3. Wenn die Zeilen plausibel sind: scharf schalten (Betriebsart *Aktiv*, *Nur beobachten* aus). Log lesen: *Letzte Eingriffe*
    auf dem Dashboard, oder Einstellungen > System > Protokolle (Logger `custom_components.viertelstunden_waechter`).
