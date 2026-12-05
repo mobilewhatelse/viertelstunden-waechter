@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib.util
 import pathlib
+import selectors  # noqa: F401  loads the stdlib `select` first: the integration's select.py would shadow it on Linux
 import sys
 from datetime import datetime, timedelta, timezone
 
