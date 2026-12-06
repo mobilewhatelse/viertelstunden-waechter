@@ -56,6 +56,19 @@ class TextTests(unittest.TestCase):
                 self.assertIn(ph, issue["description"], (f, ph))
         self.assertIn("Bitte stell", json.loads((PKG / "translations/de.json").read_text(encoding="utf-8"))["issues"]["restore_due"]["description"])
 
+    def test_b_n3_the_value_shown_is_the_last_one_known(self):
+        """Review B-N3: after 24 h not reachable the guard does not know the value now; the repair and the log line say
+        "last at" / "zuletzt auf", never "still at" / "noch auf"."""
+        for f, last in (("strings.json", "last at"), ("translations/de.json", "zuletzt auf"), ("translations/en.json", "last at")):
+            desc = json.loads((PKG / f).read_text(encoding="utf-8"))["issues"]["restore_due"]["description"]
+            self.assertIn(last, desc, f)
+            self.assertNotIn("still at", desc, f)
+            self.assertNotIn("noch auf", desc, f)
+        self.assertIn("zuletzt", MESSAGES["de"]["restore_give_up"])
+        self.assertNotIn("noch auf", MESSAGES["de"]["restore_give_up"])
+        self.assertIn("last", MESSAGES["en"]["restore_give_up"])
+        self.assertNotIn("still at", MESSAGES["en"]["restore_give_up"])
+
 
 if __name__ == "__main__":
     unittest.main()

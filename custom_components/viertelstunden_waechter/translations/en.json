@@ -1453,7 +1453,7 @@
     },
     "restore_due": {
       "title": "{name}: {entity} could not be put back",
-      "description": "After a release the guard could not put **{entity}** back for 24 hours (not reachable, or the command failed). It is still at **{current}**. Please set it back to **{value}** by hand.\n\nThe guard does not try again by itself. The message disappears as soon as the setting holds another value."
+      "description": "After a release the guard could not put **{entity}** back for 24 hours (not reachable, or the command failed). It was last at **{current}** (the release value; while it is not reachable the guard cannot see it). Please set it back to **{value}** by hand.\n\nThe guard does not try again by itself. The message disappears as soon as the setting holds another value."
     }
   }
 }

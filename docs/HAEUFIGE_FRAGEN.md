@@ -234,7 +234,7 @@ Ist die Einstellung beim Zurückstellen gerade nicht erreichbar, oder schlägt d
 Wert (auch über einen Neustart) und stellt ihn zurück, sobald die Einstellung wieder erreichbar ist und **noch den Freigabewert**
 zeigt; höchstens ein Versuch je Minute, ein Fehler höchstens alle 10 Minuten im Protokoll. Steht dort inzwischen ein anderer Wert
 (von Hand, vom Netzbetreiber), bleibt er. Klappt es 24 Stunden lang nicht, kommt ein Hinweis unter *Einstellungen > Reparaturen*
-(„… steht noch auf 10, bitte von Hand auf 20 stellen“); er verschwindet, sobald die Einstellung einen anderen Wert hat. Vorher
+(„… stand zuletzt auf 10, bitte von Hand auf 20 stellen“); er verschwindet, sobald die Einstellung einen anderen Wert hat. Vorher
 (bis 0.16.1) war der alte Wert in diesem Fall verloren, und der Akku blieb z. B. auf 10 %.
 
 **Vorsorgliche Sperre: Die Sperre dauert oft nur kurz (wenige Minuten). Braucht es eine längere Haltezeit?**

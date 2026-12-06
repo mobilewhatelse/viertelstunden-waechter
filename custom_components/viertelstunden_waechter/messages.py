@@ -124,7 +124,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "restore_done": "{name}: Zurückstellen nachgeholt, {entity} wieder {value}",
         "restore_changed": "{name}: {entity} inzwischen anders eingestellt, Nachholen nicht mehr nötig",
         "restore_retry_fail": "{name}: Nachholen von {entity} noch nicht möglich ({err}), neuer Versuch folgt",
-        "restore_give_up": "{name}: {entity} steht seit 24 h noch auf {cur}, bitte von Hand auf {value} stellen (Hinweis unter Reparaturen)",
+        "restore_give_up": "{name}: {entity} seit 24 h nicht zurückgestellt (zuletzt auf {cur}), bitte von Hand auf {value} stellen (Hinweis unter Reparaturen)",
         "plan_pause": "Ladeplan: Laden pausiert (außerhalb der geplanten Zeiten)",
         # pause for some hours and devices without a state (0.16.1)
         "pause_start": "Pause bis {until}: Der Wächter gibt alles zurück und greift nicht ein. Danach arbeitet er von selbst wieder wie vorher.",
@@ -249,7 +249,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "restore_done": "{name}: put back later, {entity} is {value} again",
         "restore_changed": "{name}: {entity} was changed meanwhile, putting it back is not needed any more",
         "restore_retry_fail": "{name}: putting {entity} back is not possible yet ({err}), will try again",
-        "restore_give_up": "{name}: {entity} is still at {cur} after 24 h, please set it back to {value} by hand (hint under Repairs)",
+        "restore_give_up": "{name}: {entity} not put back for 24 h (last at {cur}), please set it back to {value} by hand (hint under Repairs)",
         "plan_pause": "Charge plan: charging paused (outside the planned times)",
         "pause_start": "Paused until {until}: the guard gives everything back and does not intervene. Afterwards it works as before by itself.",
         "pause_end": "Pause over: the guard works as before again.",

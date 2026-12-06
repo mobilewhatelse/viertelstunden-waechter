@@ -225,7 +225,7 @@ against late peaks. Keep it off with slow wallboxes (Wattpilot, cloud). Off, the
 If the setting is not reachable just when it should go back, or the command fails, the guard keeps the old value (also over a
 restart) and puts it back as soon as the setting is reachable again and **still holds the release value**; at most one try per
 minute, a failure at most every 10 minutes in the log. If it holds another value meanwhile (by hand, by the grid operator), that
-stays. If it does not work for 24 hours, a hint comes under *Settings > Repairs* ("… is still at 10, please set it back to 20 by
+stays. If it does not work for 24 hours, a hint comes under *Settings > Repairs* ("… was last at 10, please set it back to 20 by
 hand"); it disappears once the setting holds another value. Before (up to 0.16.1) the old value was lost in this case and the
 battery stayed at 10 %, for example.
 
