@@ -20,6 +20,8 @@ import itest as it  # noqa: E402
 NAME, PORT, RUN = "vw-liste", 18129, HERE / "run_liste"
 it.BASE = f"http://localhost:{PORT}"
 it.CONTAINER = NAME
+# the test container never reaches our real server (news file, device check), as vw-test in test_waechter.ps1 (review B-N1)
+NO_SERVER = ("--add-host", "www.aiwhatelse.eu:127.0.0.1", "--add-host", "aiwhatelse.eu:127.0.0.1")
 SEL = "input_select.anker_max_ev_ladestrom"
 OPTIONS = ["6 A", "8 A", "10 A", "12 A", "14 A", "16 A"]
 results: list[bool] = []
@@ -40,7 +42,7 @@ def main() -> int:
         shutil.rmtree(RUN)
     shutil.copytree(HERE / "config", RUN)
     shutil.copytree(REPO / "custom_components" / "viertelstunden_waechter", RUN / "custom_components" / "viertelstunden_waechter")
-    subprocess.run(["docker", "run", "-d", "--name", NAME, "-p", f"{PORT}:8123", "-v", f"{RUN}:/config", "-e", "TZ=Europe/Vienna",
+    subprocess.run(["docker", "run", "-d", "--name", NAME, *NO_SERVER, "-p", f"{PORT}:8123", "-v", f"{RUN}:/config", "-e", "TZ=Europe/Vienna",
                     "ghcr.io/home-assistant/home-assistant:stable"], capture_output=True)
     log(it.wait_ready(300), "HA starts")
     ok, err = it.onboard()

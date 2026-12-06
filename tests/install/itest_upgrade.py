@@ -27,6 +27,8 @@ import itest as it  # noqa: E402
 NAME, PORT, RUN = "vw-upgrade", 18128, HERE / "run_upgrade"
 it.BASE = f"http://localhost:{PORT}"
 it.CONTAINER = NAME
+# the test container never reaches our real server (news file, device check), as vw-test in test_waechter.ps1 (review B-N1)
+NO_SERVER = ("--add-host", "www.aiwhatelse.eu:127.0.0.1", "--add-host", "aiwhatelse.eu:127.0.0.1")
 COMP = "custom_components/viertelstunden_waechter"
 results: list[tuple[bool, str, str]] = []
 
@@ -74,7 +76,7 @@ def upgrade_from(OLD: str) -> None:
     shutil.copytree(HERE / "config", RUN)
     put_component(OLD)
     old_version = manifest_version()
-    docker("run", "-d", "--name", NAME, "-p", f"{PORT}:8123", "-v", f"{RUN}:/config", "-e", "TZ=Europe/Vienna",
+    docker("run", "-d", "--name", NAME, *NO_SERVER, "-p", f"{PORT}:8123", "-v", f"{RUN}:/config", "-e", "TZ=Europe/Vienna",
            "ghcr.io/home-assistant/home-assistant:stable")
     log(it.wait_ready(300), f"old version {old_version} ({OLD}) starts")
     ok, err = it.onboard()
