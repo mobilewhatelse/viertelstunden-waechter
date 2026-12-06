@@ -127,6 +127,21 @@ def upgrade_from(OLD: str) -> None:
     it.svc("select", "select_option", {"entity_id": "select.viertelstunden_wachter_pause", "option": "off"})
     it.wait_for(lambda: (it.state("sensor.viertelstunden_wachter_status") or {}).get("state") != "paused", 60, 5)
 
+    # 0.16.2 (review B3): the new switches after the update - *News* on, the Beta switch *Use the saved budget* off, no extra
+    # in the status sensor. Found by their unique_id in the registry, not by a fixed entity id
+    reg = [e for e in call({"type": "config/entity_registry/list"})[0]["result"] if e["platform"] == "viertelstunden_waechter"]
+
+    def by_key(key: str) -> str | None:
+        return next((e["entity_id"] for e in reg if str(e.get("unique_id")) == f"{eid}_{key}"), None)
+
+    news, budget = by_key("news"), by_key("saved_budget")
+    log(news is not None and (it.state(news) or {}).get("state") == "on", "after the update: 'News' is there and on", str(news))
+    log(budget is not None and (it.state(budget) or {}).get("state") == "off",
+        "after the update: 'Use the saved budget of the quarter hour (Beta)' is there and off", str(budget))
+    status = it.state("sensor.viertelstunden_wachter_status") or {}
+    log(bool(status) and "budget_extra_kw" not in (status.get("attributes") or {}),
+        "after the update: the status sensor has no 'budget_extra_kw'", str(sorted(status.get("attributes") or {}))[:160])
+
     def issues():
         return [i["issue_id"] for i in call({"type": "repairs/list_issues"})[0]["result"]["issues"] if i["domain"] == "viertelstunden_waechter"]
 
