@@ -204,6 +204,23 @@ def smoothed_forecast(raw_kw: float | None, typical_kw: float | None, elapsed_s:
     return round(w * raw_kw + (1.0 - w) * float(typical_kw), 2)
 
 
+LARGEST_LOAD_MIN_KW = 0.1     # display (0.16.2): below this a device does not count as a running load
+
+
+def largest_load(readings: dict[str, Reading], names: dict[str, str], min_kw: float = LARGEST_LOAD_MIN_KW) -> dict[str, Any] | None:
+    """Only for the display (0.16.2, feedback 'I had no such use in the last 24 hours'): the device of the guard with the highest
+    measured power in this cycle, {name, kw}, or None when none draws at least `min_kw`. It reads the readings and changes
+    nothing; the control never uses it. Loads that are not set up in the guard are not seen."""
+    best: tuple[float, str] | None = None
+    for dev_id, r in readings.items():
+        kw = (r.power_w or 0.0) / 1000.0
+        if kw >= min_kw and (best is None or kw > best[0]):
+            best = (kw, dev_id)
+    if best is None:
+        return None
+    return {"name": names.get(best[1]) or best[1], "kw": round(best[0], 2)}
+
+
 def verify_wait(r: Reading | None) -> float:
     """Seconds after a command before the readings must show it: the usual minute, longer for a power sensor
     that reports rarely (one and a half of its intervals plus a cycle), never more than VERIFY_MAX_S."""

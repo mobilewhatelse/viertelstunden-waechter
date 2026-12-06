@@ -309,7 +309,8 @@ class QuarterForecastSensor(ChartMixin, ValueSensor):
     the smoothed value; then the attribute `projection_kw` keeps the projection itself. The graphic: this value against the
     target and the effective limit."""
 
-    _unrecorded_attributes = CHART_ATTRS
+    # 0.16.2: the largest running load changes every cycle (display only, not worth a row in the database)
+    _unrecorded_attributes = CHART_ATTRS | frozenset({"largest_load_name", "largest_load_kw"})
 
     @property
     def native_value(self) -> float | None:
@@ -320,6 +321,10 @@ class QuarterForecastSensor(ChartMixin, ValueSensor):
         w = self.waechter
         out = self._chart("now", bilder.jetzt, make=lambda: (w.forecast_shown(), w.guard.values.get("target_kw"),
                                                              round(w.effective_limit(dt_util.now()), 3), self._lang))
+        # 0.16.2: the device of the guard with the highest power now, for one line on the forecast card (only while there is one)
+        ll = getattr(w, "largest_load", None)
+        if ll:
+            out = {**out, "largest_load_name": ll["name"], "largest_load_kw": ll["kw"]}
         if not w.forecast_smooth:
             return out
         return {"projection_kw": w.guard.values.get("forecast_kw"), **out}

@@ -32,7 +32,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "weather_learning": "Wetterkorrektur: lernt noch", "weather_of14": "von 14 Tagen mit Temperatur",
         "weather_flat": "Wetterkorrektur: nichts zu korrigieren", "weather_flat_days": "Tage gelernt, kein Einfluss der Temperatur erkennbar, keine Korrektur nötig",
         "weather_wx": "Wetterkorrektur: wartet auf Temperatur", "weather_wx_days": "Tage gelernt, gerade keine Temperatur für die nächsten Stunden, wirkt wieder, sobald eine kommt",
-        "now_basis": "Hochrechnung bis zum Ende der Viertelstunde: der Verbrauch bisher plus die Last der letzten Minute für den Rest. Der Wert springt, wenn gerade eine große Last startet (zum Beispiel Laden mit 11 kW), auch wenn die Stunden davor ruhig waren. Ruhiger wird er mit dem Schalter „Prognose am Anfang glätten“.",
+        "now_basis": "Basis: der Netzbezug bisher in dieser Viertelstunde plus die laufende Last (Mittel des Netzbezugs der letzten Minute) für den Rest der Viertelstunde, nicht der Verlauf der letzten Stunden. Diese Hochrechnung springt, wenn gerade eine große Last startet (zum Beispiel Laden mit 11 kW), auch wenn die Stunden davor ruhig waren. Ruhiger wird sie mit dem Schalter „Prognose am Anfang glätten“.",
+        "largest_load": "Größte laufende Last deiner Geräte", "saved_budget": "Gespartes Budget der Viertelstunde nutzen (Beta, mehr Risiko von Spitzen)",
         "weather_active": "Die Korrektur wirkt jetzt auf die Prognose.", "weather_waiting": "Die Korrektur wirkt, sobald genug volle Tage mit Temperatur vorliegen (und die Steigung nicht null ist).",
         "src_title": "Quellen im Vergleich", "src_own": "Dein Sensor", "src_evcc": "evcc", "src_counts": "es gilt",
         "src_reserve": "Reserve", "src_differ": "Dein Sensor und evcc zeigen deutlich verschiedenen Bezug. Der Wächter regelt mit deinem Sensor.",
@@ -118,7 +119,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "weather_learning": "Weather correction: still learning", "weather_of14": "of 14 days with temperature",
         "weather_flat": "Weather correction: nothing to correct", "weather_flat_days": "days learned, no effect of the temperature found, no correction needed",
         "weather_wx": "Weather correction: waiting for temperature", "weather_wx_days": "days learned, no temperature for the next hours right now, works again as soon as one comes in",
-        "now_basis": "Projection to the end of the quarter hour: the use so far plus the load of the last minute for the rest. It jumps when a large load has just started (for example charging at 11 kW), even if the hours before were quiet. It calms down with the switch “Smooth forecast at the start”.",
+        "now_basis": "Basis: the grid import so far in this quarter hour plus the running load (mean grid import of the last minute) for the rest of the quarter hour, not the history of the last hours. This projection jumps when a large load has just started (for example charging at 11 kW), even if the hours before were quiet. It calms down with the switch “Smooth forecast at the start”.",
+        "largest_load": "Largest running load of your devices", "saved_budget": "Use the saved budget of the quarter hour (Beta, more risk of peaks)",
         "weather_active": "The correction is changing the forecast now.", "weather_waiting": "The correction starts once enough whole days with temperature exist (and a slope is not zero).",
         "src_title": "Sources compared", "src_own": "Your sensor", "src_evcc": "evcc", "src_counts": "counts now",
         "src_reserve": "reserve", "src_differ": "Your sensor and evcc show clearly different import. The guard works with your sensor.",
@@ -661,6 +663,14 @@ def _check_today(ids: dict[str, str], x: dict[str, str]) -> dict[str, Any]:
     ]}
 
 
+def _largest_load_line(ids: dict[str, str], x: dict[str, str]) -> str:
+    """0.16.2 (feedback 'I had no such use in the last 24 hours'): below the forecast of the quarter hour the device of the guard
+    with the highest power now, only while there is one (attributes of the forecast sensor)."""
+    f = ids["forecast"]
+    return ("{% set ln = state_attr('" + f + "', 'largest_load_name') %}{% set lk = state_attr('" + f + "', 'largest_load_kw') %}"
+            "{% if ln and lk is not none %}\n\n**" + x["largest_load"] + ":** {{ ln }} " + _num(x, "lk | float(0)") + " kW{% endif %}")
+
+
 def _weather_card(ids: dict[str, str], x: dict[str, str]) -> str:
     """The weather correction as a graphic (bar of the learned days, slopes as tiles); not set up or switched off: one sentence.
     Below it how many days the local forecast log holds (0.15.1)."""
@@ -701,7 +711,7 @@ def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, 
                 # the mode, switched on the go (as in 0.16.0 and the manual): narrow, with its options
                 {**_tile(ids["mode"], x["mode_title"]), "features": [{"type": "select-options"}], "features_position": "bottom",
                  **half},
-                _chart(ids["forecast"], after=chr(10) * 2 + "*" + x["now_basis"] + "*"),
+                _chart(ids["forecast"], after=_largest_load_line(ids, x) + chr(10) * 2 + "*" + x["now_basis"] + "*"),
             ]},
             # 0.16.2: the news card right below, hidden while there is none (or the switch *News* is off)
             *([news_section(ids["news"], lang)] if ids.get("news") else []),
@@ -765,7 +775,10 @@ def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, 
                                                    *([("pause_coupled", "pause_coupled")] if plugwhen is not False else []),
                                                    ("strategy", "strategy"), ("limit", "limit"), ("margin", "margin"))],
         {"type": "heading", "heading": x["features"], "heading_style": "subtitle"},
-        *[_setting(ids[k], x[n]) for k, n in (("paid_peak", "paid_peak"), ("notify_intervention", "notify"))],
+        _setting(ids["paid_peak"], x["paid_peak"]),
+        # 0.16.2 (Beta, default off): among the switches of the control, also while it is off; not there: nothing changes
+        *([_setting(ids["saved_budget"], x["saved_budget"])] if ids.get("saved_budget") else []),
+        _setting(ids["notify_intervention"], x["notify"]),
         {"type": "markdown", "content": _limit_markdown(ids, x)},   # 0.16.0: the effective limit and why, the notify hint
         *[_setting(ids[k], x[n]) for k, n in (
             ("costs_enabled", "costs_on"),
@@ -820,6 +833,7 @@ ENTITY_KEYS: dict[str, str] = {
     "feedback_text": "text", "feedback_send": "button", "feedback_report": "button", "share_usage": "switch", "device_check": "sensor",
     "advisor": "sensor", "advisor_limit": "number", "advisor_day": "select",   # advisor (stage 1)
     "news": "switch",   # news tile (0.16.2): the switch carries the news as attributes
+    "saved_budget": "switch",   # 0.16.2 (Beta): use the saved budget of the quarter hour, on the settings card
 }
 
 

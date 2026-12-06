@@ -54,7 +54,7 @@ from .pricing import effective_limit as _effective_limit, monthly_cost
 from .report import week_label, week_report
 from .engine import (
     KIND_BATTERY, KIND_SCRIPT, KIND_SETTING, KIND_VEHICLE, KIND_SWITCH, KIND_THROTTLE, KIND_WALLBOX, STRATEGY_COMFORT, Action,
-    DeviceConfig, Guard, Reading, KIND_EVCC, WALLBOX_KINDS, amps_of, percent_of, pick_option, smoothed_forecast, step_down,
+    DeviceConfig, Guard, Reading, KIND_EVCC, WALLBOX_KINDS, amps_of, largest_load, percent_of, pick_option, smoothed_forecast, step_down,
     POWER_GAP_KEEP, POWER_GAP_MIN_KW, power_gap,
 )
 
@@ -189,6 +189,7 @@ class Waechter:
         self._reserve_plan = PlanCache() # the reserve per quarter hour for Plugwhen (status attribute, display only)
         self.prewarn = False             # message before an intervention: the quarter hour heads for the limit (default off)
         self.forecast_smooth = False     # display only: the forecast leans on the typical value in the first 2 minutes (default off)
+        self.largest_load: dict[str, Any] | None = None   # display only (0.16.2): the device with the highest power, {name, kw}
         self.saved_budget = False        # 0.16.2 (Beta, default off): raising may use the budget saved earlier in the quarter hour
         self.weekly_enabled = True       # weekly report on Monday morning
         self.share_usage = bool(self.cfg.get("share_usage"))   # voluntary anonymous usage statistics, weekly (default off, rueckmeldung.py)
@@ -1132,6 +1133,8 @@ class Waechter:
             now = dt_util.now()
             await self._poll_evcc()
             readings = self._readings()
+            # display only (0.16.2): the largest running load for the forecast card; the control never reads it
+            self.largest_load = largest_load(readings, {i: d.get(D_NAME, i) for i, d in self.raw_devices.items()})
             if self.mode != MODE_OFF:
                 await self._reach_step(now, readings)
                 self._src_step(now)

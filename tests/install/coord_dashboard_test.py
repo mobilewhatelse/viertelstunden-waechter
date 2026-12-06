@@ -109,5 +109,71 @@ class ChartAttributeTests(unittest.TestCase):
         self.assertIn("weather_chart", se.ForecastNowSensor._Entity__combined_unrecorded_attributes)
 
 
+class LargestLoadAttributeTests(unittest.TestCase):
+    """0.16.2: the forecast sensor carries the largest running load for one line on the card, only while there is one."""
+
+    def test_with_a_running_load(self):
+        w = fake()
+        w.largest_load = {"name": "go-e", "kw": 10.96}
+        a = sensor(se.QuarterForecastSensor, w).extra_state_attributes
+        self.assertEqual((a["largest_load_name"], a["largest_load_kw"]), ("go-e", 10.96))
+        self.assertTrue(a["chart"].startswith("<svg"))
+
+    def test_without_one_no_attribute(self):
+        for ll in (None, "missing"):
+            w = fake()
+            if ll != "missing":
+                w.largest_load = ll
+            a = sensor(se.QuarterForecastSensor, w).extra_state_attributes
+            self.assertNotIn("largest_load_name", a)
+            self.assertNotIn("largest_load_kw", a)
+
+    def test_not_recorded(self):
+        combined = getattr(se.QuarterForecastSensor, "_Entity__combined_unrecorded_attributes", None)
+        if combined is None:
+            self.skipTest("Home Assistant keeps the unrecorded attributes elsewhere")
+        self.assertIn("largest_load_name", combined)
+        self.assertIn("largest_load_kw", combined)
+
+
+class SavedBudgetOnTheDashboardTests(unittest.TestCase):
+    """0.16.2 (Beta): *Create dashboard* in Home Assistant finds the switch by its unique id like every other entity and puts it on
+    the settings card, also while it is off (the dashboard does not look at its state)."""
+
+    def _create(self, language):
+        import asyncio
+        from unittest import mock
+
+        from custom_components.viertelstunden_waechter import _create_dashboard
+        from custom_components.viertelstunden_waechter.const import DOMAIN
+
+        entry = SimpleNamespace(entry_id="e1", data={}, options={}, title="Guard", runtime_data=SimpleNamespace(raw_devices={}))
+        calls = []
+
+        async def call(*a, **kw):
+            calls.append(a)
+
+        hass = SimpleNamespace(
+            config=SimpleNamespace(language=language),
+            config_entries=SimpleNamespace(async_entries=lambda d: [entry] if d == DOMAIN else [],
+                                           async_get_entry=lambda i: None),
+            services=SimpleNamespace(async_call=call),
+            states=SimpleNamespace(get=lambda e: None))
+        reg = SimpleNamespace(async_get_entity_id=lambda domain, platform, uid: f"{domain}.my_{uid.split('_', 1)[1]}")
+        with mock.patch("homeassistant.helpers.entity_registry.async_get", return_value=reg):
+            config = asyncio.run(_create_dashboard(hass))
+        self.assertTrue(calls)
+        return config
+
+    def test_switch_on_the_settings_card(self):
+        for lang, word in (("de", "Beta, mehr Risiko von Spitzen"), ("en", "Beta, more risk of peaks")):
+            views = self._create(lang)["views"]
+            settings = next(v for v in views if v["path"] == "waechter")["sections"][0]["cards"]
+            tiles = [c for c in settings if c.get("entity") == "switch.my_saved_budget"]
+            self.assertEqual(len(tiles), 1, lang)
+            self.assertIn(word, tiles[0]["name"])
+            self.assertNotIn("visibility", tiles[0])
+
+
 if __name__ == "__main__":
     unittest.main()

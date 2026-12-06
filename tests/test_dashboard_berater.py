@@ -42,7 +42,8 @@ class EntityTests(unittest.TestCase):
         for k, d in BEFORE.items():
             self.assertEqual(ENTITY_KEYS[k], d, k)
         later = {"pause": "select", "pause_coupled": "switch",   # 0.16.1: pause and its coupling (tests/test_pause_koordinator.py)
-                 "news": "switch"}   # 0.16.2: the switch *News* (tests/test_dashboard_nachrichten.py)
+                 "news": "switch",   # 0.16.2: the switch *News* (tests/test_dashboard_nachrichten.py)
+                 "saved_budget": "switch"}   # 0.16.2 (Beta): on the settings card (tests/test_nachtrag_0162.py)
         self.assertEqual({k: d for k, d in ENTITY_KEYS.items() if k not in BEFORE and k not in later},
                          {"advisor": "sensor", "advisor_limit": "number", "advisor_day": "select"})
 
