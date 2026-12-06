@@ -219,7 +219,8 @@ with at least 3 minutes left; never after a restart without the counter, after a
 hour), with the forecast reserve, while a command is unconfirmed, and with a wallbox whose power comes only every 30 s or less
 often or whose interval is not known (always with evcc, with a wallbox without its own power sensor, and after every start or reload until the guard has measured the interval while charging). The log says "(saved budget of the quarter hour, up to +… kW)" at the raise, the status sensor has the attribute
 `budget_extra_kw`. By the simulation it brings little (about +0.07 kW) and **more risk**: using the budget leaves less cushion
-against late peaks. Keep it off with slow wallboxes (Wattpilot, cloud). Off, the guard behaves exactly as in 0.16.1.
+against late peaks (with a wallbox slow by 60 s 19 instead of 17 of 240 quarter hours above the limit, see the CHANGELOG).
+The wallbox is also changed more often, and in some cases the average even falls slightly. Keep it off with slow wallboxes (Wattpilot, cloud). Off, the guard behaves exactly as in 0.16.1.
 
 **What happens when putting a setting back fails (battery, setting, precautionary lock)?** (from 0.16.2)
 If the setting is not reachable just when it should go back, or the command fails, the guard keeps the old value (also over a

@@ -226,7 +226,9 @@ der Viertelstunde gesparte Budget nutzen, abzüglich des Polsters, und nur mit m
 ohne Zähler, nach einer Lücke im Netzwert (bis zur nächsten Viertelstunde), mit der Prognose-Reserve, solange ein Befehl
 unbestätigt ist und bei einer Wallbox, deren Leistung nur alle 30 s oder seltener kommt oder deren Intervall unbekannt ist (bei evcc immer, bei einer Wallbox ohne eigenen Leistungssensor und nach jedem Start oder Neuladen, bis der Wächter das Intervall beim Laden gemessen hat). Im Protokoll steht beim Anheben
 „(gespartes Budget der Viertelstunde, bis +… kW)“, im Status-Sensor das Attribut `budget_extra_kw`. Er bringt laut Simulation nur
-wenig (rund +0,07 kW) und **mehr Risiko**: Wer das Budget nutzt, hat weniger Polster gegen späte Spitzen. Bei trägen Wallboxen
+wenig (rund +0,07 kW) und **mehr Risiko**: Wer das Budget nutzt, hat weniger Polster gegen späte Spitzen (mit einer um 60 s trägen Wallbox 19 statt
+17 von 240 Viertelstunden über der Grenze, siehe CHANGELOG). Die Wallbox wird außerdem öfter umgestellt, und in manchen Fällen
+sinkt das Mittel sogar leicht. Bei trägen Wallboxen
 (Wattpilot, Cloud) aus lassen. Aus verhält sich der Wächter genau wie in 0.16.1.
 
 **Was passiert, wenn das Zurückstellen scheitert (Akku, Einstellung, vorsorgliche Sperre)?** (ab 0.16.2)
