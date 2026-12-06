@@ -2814,8 +2814,14 @@ class Waechter:
             due = self._restore_due.get(a.device_id) or {}     # 0.16.2: a restore still owed from the release before
             for ent, val in self._battery_pairs(d):
                 st = self._state(ent)
-                if ent in due:
+                back = st is not None and st.state not in _BAD
+                if ent in due and (not back or _same_value(st.state, due[ent]["release"])):
                     orig[ent] = str(due[ent]["value"])            # the value from before the first release, not the release value
+                elif ent in due and stepping is None:              # back with another value (by hand meanwhile): that one is
+                    orig[ent] = st.state                          # kept and put back, never the old one (review A2, 06.12.2026)
+                    if not _same_value(st.state, due[ent]["value"]):
+                        self._log(Action(a.device_id, "log", None, self.t("restore_changed", name=d.get(D_NAME, a.device_id),
+                                                                          entity=ent), False), False)
                 elif stepping and stepping.get("entity") == ent:
                     orig[ent] = str(stepping["target"])           # the value from before the first release, not the step
                 elif st is not None:
@@ -2824,6 +2830,7 @@ class Waechter:
             self._battery_orig[a.device_id] = orig
             if due:
                 self._restore_due.pop(a.device_id, None)         # now in the original values of this release
+                self._restore_drop(a.device_id, due)
         elif a.kind == "battery_restore":
             await self._battery_restore(a.device_id, d, dt_util.now())
         elif a.kind == "script_on":
@@ -2907,7 +2914,7 @@ class Waechter:
         for dev_id in list(self._restore_due):
             d = self.raw_devices.get(dev_id)
             if d is None:                               # device deleted: leave its settings alone
-                self._restore_due.pop(dev_id, None)
+                self._restore_drop(dev_id, self._restore_due.pop(dev_id, None) or {})
                 continue
             if self.executing and (dev_id in self.guard.interventions or dev_id in self.guard.precaution):
                 continue                                # held again: its release took the old value over
@@ -2954,6 +2961,14 @@ class Waechter:
                           False, switched=True)
             if not owed:
                 self._restore_due.pop(dev_id, None)
+
+    def _restore_drop(self, dev_id: str, owed: dict[str, Any]) -> None:
+        """Open restores that are dropped without being done (a new release took them over, the device is gone): a repair
+        shown for one of them goes too (review B1, 06.12.2026)."""
+        for ent, due in owed.items():
+            if isinstance(due, dict) and due.get("gave_up"):
+                self._restore_repair(dev_id, ent, due, False)
+            self._restore_shown.discard((dev_id, ent))
 
     def _restore_repair(self, dev_id: str, ent: str, due: dict[str, Any], on: bool) -> None:
         """The repair after 24 hours of failed restores (0.16.2); removed again once the setting holds another value."""

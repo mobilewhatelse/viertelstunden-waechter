@@ -250,6 +250,55 @@ class RetryTests(unittest.TestCase):
         restore(w, T0 + timedelta(minutes=30))
         self.assertEqual(w.states[MIN], "20")
 
+    def test_a2_new_release_when_the_setting_is_back_with_another_value(self):
+        """Review A2 (06.12.2026): Modbus drops out at the restore, meanwhile the user sets 15 in the Fronius app, the setting
+        comes back with 15 and the guard releases again in the same cycle (before the restore step): 15 is the value from
+        before, not 20 from the open restore - and 15 is put back later."""
+        w = make({MIN: "unavailable", SOC: "40"})
+        w._battery_orig["bat"] = {MIN: "20"}
+        restore(w)
+        self.assertEqual(w._restore_due["bat"][MIN]["value"], "20")
+        w.states[MIN] = "15"   # back with the user's value
+        run(w._exec(Action("bat", "battery_release", None, "x", True)))
+        self.assertEqual(w._battery_orig["bat"], {MIN: "15"})
+        self.assertEqual(w._restore_due, {})
+        restore(w, T0 + timedelta(minutes=30))
+        self.assertEqual(w.calls, [(MIN, "10"), (MIN, "15")])
+        self.assertEqual(w.states[MIN], "15")
+
+    def test_a2_new_release_while_the_setting_is_still_not_reachable_keeps_the_old_value(self):
+        w = make({MIN: "unavailable", SOC: "40"})
+        w._battery_orig["bat"] = {MIN: "20"}
+        restore(w)
+        run(w._exec(Action("bat", "battery_release", None, "x", True)))   # still unavailable: the open restore's value
+        self.assertEqual(w._battery_orig["bat"], {MIN: "20"})
+
+    def test_b1_a_new_release_takes_the_open_restore_over_and_the_repair_goes(self):
+        """Review B1: after 24 h the repair is shown; a new release takes the open restore over, so the repair goes."""
+        w = make({MIN: "10", SOC: "40"})
+        w._battery_orig["bat"] = {MIN: "20"}
+        w.fail.add(MIN)
+        restore(w)
+        step(w, T0 + timedelta(hours=24, minutes=1))
+        self.assertEqual(w.repairs, [("bat", MIN, "20", "10", True)])
+        w.fail.clear()
+        run(w._exec(Action("bat", "battery_release", None, "x", True)))
+        self.assertEqual((w._battery_orig["bat"], w._restore_due), ({MIN: "20"}, {}))
+        self.assertEqual(w.repairs[-1], ("bat", MIN, "20", "10", False))
+        self.assertNotIn(("bat", MIN), w._restore_shown)
+        restore(w, T0 + timedelta(hours=25))
+        self.assertEqual(w.states[MIN], "20")
+
+    def test_b1_device_deleted_the_repair_goes(self):
+        w = make({MIN: "10"})
+        w._restore_due = {"bat": {MIN: {"value": "20", "release": "10", "since": T0.isoformat(), "gave_up": True}}}
+        w._restore_shown.add(("bat", MIN))
+        w.raw_devices = {}
+        step(w, T0 + timedelta(hours=25))
+        self.assertEqual(w._restore_due, {})
+        self.assertEqual(w.repairs, [("bat", MIN, "20", "10", False)])
+        self.assertNotIn(("bat", MIN), w._restore_shown)
+
     def test_b8_two_settings_only_the_failed_one_is_done_later(self):
         dev = {"kind": "battery", "name": "Fronius", "release_entity_1": MIN, "release_value_1": "10",
                "release_entity_2": MAX, "release_value_2": "4000", "restore_original": True}
