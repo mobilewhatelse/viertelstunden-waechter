@@ -424,5 +424,5 @@ Ist er an, holt der Wächter höchstens alle 12 Stunden eine kleine Datei mit ku
 Hinweis auf ein Update oder eine bekannte Störung. Mitgeschickt wird nur der Produktname „waechter“, keine Werte und keine Kennung;
 der Webserver sieht wie bei jedem Aufruf deine IP-Adresse. Welche Texte zu dir passen (Wallbox, evcc, Speicher, PV, deine Version),
 entscheidet der Wächter bei dir zu Hause. Sie erscheinen auf *Heute* in einer eigenen Karte, nur wenn es etwas gibt. Der Schalter
-ist unabhängig von *Anonyme Daten teilen*. Aus: nichts wird geholt, und die Karte ist sofort weg. Für die Karte das Dashboard nach
+ist unabhängig von *Anonyme Daten teilen*. Aus (oder die Entität in der Entitätenliste deaktiviert): nichts wird geholt, und die Karte ist sofort weg. Für die Karte das Dashboard nach
 dem Update neu erstellen.

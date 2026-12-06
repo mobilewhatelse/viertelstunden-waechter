@@ -1858,7 +1858,7 @@ class Waechter:
     async def _news_step(self, now: datetime) -> None:
         """Every cycle while the switch is on: choose again (the day may have changed) and, at most every 12 hours, start a
         fetch in the background. Nothing here may stop the cycle."""
-        if not self.news_on:
+        if not self.news_on or self._news_disabled():
             return
         try:
             self._news_has = await self._news_needs()
@@ -1869,6 +1869,19 @@ class Waechter:
         if not self._news_busy and nachrichten.faellig(self._news.get("at"), now):
             self._news_busy = True
             self.entry.async_create_background_task(self.hass, self._news_run(now, self._news_gen), f"{DOMAIN} news")
+
+    def _news_disabled(self) -> bool:
+        """The entity *News* disabled in the entity list (review B-N4, 06.12.2026): its state is never restored, so news_on
+        stays at the default on; a disabled switch must not fetch either."""
+        try:
+            from homeassistant.helpers import entity_registry as er
+
+            reg = er.async_get(self.hass)
+            eid = reg.async_get_entity_id("switch", DOMAIN, f"{self.entry.entry_id}_news")
+            ent = reg.async_get(eid) if eid else None
+            return bool(ent is not None and ent.disabled_by)
+        except Exception:  # noqa: BLE001 - no registry (tests): as before
+            return False
 
     async def _news_run(self, now: datetime, gen: int) -> None:
         """The fetch. Switched off (or off and on again) meanwhile: keeps nothing and sets no time, so a fetch after switching
@@ -2915,6 +2928,15 @@ class Waechter:
             d = self.raw_devices.get(dev_id)
             if d is None:                               # device deleted: leave its settings alone
                 self._restore_drop(dev_id, self._restore_due.pop(dev_id, None) or {})
+                continue
+            # set up anew meanwhile (another setting, *Restore previous values* off): the old setting is left alone (review A-N4)
+            keep = {e for e, _v in self._battery_pairs(d)} if d.get(D_RESTORE_ORIG, True) else set()
+            gone = {e: v for e, v in self._restore_due[dev_id].items() if e not in keep}
+            for e in gone:
+                self._restore_due[dev_id].pop(e)
+            self._restore_drop(dev_id, gone)
+            if not self._restore_due[dev_id]:
+                self._restore_due.pop(dev_id, None)
                 continue
             if self.executing and (dev_id in self.guard.interventions or dev_id in self.guard.precaution):
                 continue                                # held again: its release took the old value over

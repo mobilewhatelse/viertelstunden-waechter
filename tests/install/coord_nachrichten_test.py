@@ -118,6 +118,26 @@ class NewsTests(unittest.TestCase):
         self.assertEqual(len(f.calls), 1)                                # off: no fetch
         self.assertEqual(w.news_now, [])
 
+    def test_b_n4_entity_disabled_no_fetch(self):
+        """Review B-N4 (06.12.2026): the entity *News* disabled in the entity list (not switched off): its state is never
+        restored, news_on stays at the default on - but nothing is fetched and nothing shown."""
+        from homeassistant.helpers import entity_registry as er
+
+        def registry(disabled):
+            ents = {"switch.wachter_nachrichten": SimpleNamespace(disabled_by="user" if disabled else None)}
+            return SimpleNamespace(
+                async_get_entity_id=lambda domain, platform, uid: "switch.wachter_nachrichten" if (domain, platform, uid) == (
+                    "switch", co.DOMAIN, "w1_news") else None,
+                async_get=lambda eid: ents.get(eid))
+
+        w, f = waechter(), Fetch([entry_item()])
+        with mock.patch.object(er, "async_get", lambda hass: registry(True)):
+            tick(w, T0, f)
+        self.assertEqual((f.calls, w.news_now), ([], []))
+        with mock.patch.object(er, "async_get", lambda hass: registry(False)):
+            tick(w, T0 + timedelta(minutes=1), f)
+        self.assertEqual(len(f.calls), 1)
+
     def test_on_again_fetches_with_the_next_cycle(self):
         w, f = waechter(), Fetch([entry_item()])
         tick(w, T0, f)

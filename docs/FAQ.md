@@ -411,4 +411,4 @@ While it is on, the guard fetches a small file with short texts from www.aiwhate
 about an update or a known problem. Only the product name "waechter" is sent along, no values and no ID; as with any request the web
 server sees your IP address. Which texts fit you (wallbox, evcc, battery, PV, your version) is decided by the guard in your house.
 They show on *Today* in a card of their own, only when there is something. The switch is independent of *Share anonymous data*.
-Off: nothing is fetched and the card is gone at once. For the card create the dashboard again after the update.
+Off (or the entity disabled in the entity list): nothing is fetched and the card is gone at once. For the card create the dashboard again after the update.

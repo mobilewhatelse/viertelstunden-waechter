@@ -391,6 +391,23 @@ class RetryTests(unittest.TestCase):
         step(w, T0 + timedelta(minutes=1))
         self.assertEqual((w.calls, w._restore_due), ([], {}))
 
+    def test_a_n4_device_set_to_another_entity_drops_the_open_restore(self):
+        """Review A-N4: the device now uses another setting: the old one is not written any more (and a repair goes)."""
+        w = make({MIN: "10", MAX: "10"})
+        w._restore_due = {"bat": {MIN: {"value": "20", "release": "10", "since": T0.isoformat()}}}
+        w.raw_devices["bat"]["release_entity_1"] = MAX
+        step(w, T0 + timedelta(minutes=1))
+        self.assertEqual((w.calls, w._restore_due), ([], {}))
+
+    def test_a_n4_restore_original_switched_off_drops_the_open_restore(self):
+        w = make({MIN: "10"})
+        w._restore_due = {"bat": {MIN: {"value": "20", "release": "10", "since": T0.isoformat(), "gave_up": True}}}
+        w._restore_shown.add(("bat", MIN))
+        w.raw_devices["bat"]["restore_original"] = False
+        step(w, T0 + timedelta(hours=25))
+        self.assertEqual((w.calls, w._restore_due), ([], {}))
+        self.assertEqual(w.repairs, [("bat", MIN, "20", "10", False)])
+
     def test_restore_original_off_remembers_nothing(self):
         dev = {"kind": "battery", "name": "Fronius", "release_entity_1": MIN, "release_value_1": "10", "restore_original": False}
         w = make({MIN: "unavailable"}, dev)
