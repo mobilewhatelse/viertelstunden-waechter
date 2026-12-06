@@ -216,7 +216,7 @@ fixed cushion of 0.1 kWh (under *Settings > Devices & services > Viertelstunden-
 on, only the raising of a wallbox or throttle may use the budget saved earlier in the quarter hour, minus the cushion, and only
 with at least 3 minutes left; never after a restart without the counter, after a gap in the grid reading (until the next quarter
 hour), with the forecast reserve, while a command is unconfirmed, and with a wallbox whose power comes only every 30 s or less
-often. The log says "(saved budget of the quarter hour, up to +… kW)" at the raise, the status sensor has the attribute
+often or whose interval is not known (always with evcc, with a wallbox without its own power sensor, and after every start or reload until the guard has measured the interval while charging). The log says "(saved budget of the quarter hour, up to +… kW)" at the raise, the status sensor has the attribute
 `budget_extra_kw`. By the simulation it brings little (about +0.07 kW) and **more risk**: using the budget leaves less cushion
 against late peaks. Keep it off with slow wallboxes (Wattpilot, cloud). Off, the guard behaves exactly as in 0.16.1.
 

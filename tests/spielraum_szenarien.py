@@ -25,7 +25,9 @@ def _house_kw(name: str, t_min: float) -> float:
 def run(engine, name: str, minutes: int = 120, *, slow_wb: bool = False, gap: tuple[float, float] | None = None,
         restart_at: float | None = None, reserve: float = 0.0, saved_budget: bool = False, limit: float = 10.0,
         margin: float = 0.2, start=None, with_wb: bool = True, with_switch: bool = False, gap_known: bool = True):
-    """One car (16 A three-phase, always wants more) behind the guard; returns (actions as text, quarter averages, guard)."""
+    """One car (16 A three-phase, always wants more) behind the guard; returns (actions as text, quarter averages, guard).
+    `gap_known`: the guard has measured the interval of the wallbox's power sensor (60 s slow, 20 s otherwise); False as after a
+    start, without a power sensor or with evcc (an evcc loadpoint is a wallbox for the engine, its interval is never measured)."""
     D, R = engine.DeviceConfig, engine.Reading
     devs = []
     if with_wb:
@@ -65,7 +67,7 @@ def run(engine, name: str, minutes: int = 120, *, slow_wb: bool = False, gap: tu
         wb_kw = reported[1] if slow_wb else car_kw
         readings = {}
         if with_wb:
-            readings["wb"] = R(power_w=wb_kw * 1000.0, current_a=cur, phases=3, power_gap_s=60.0 if slow_wb and gap_known else None)
+            readings["wb"] = R(power_w=wb_kw * 1000.0, current_a=cur, phases=3, power_gap_s=(60.0 if slow_wb else float(STEP_S)) if gap_known else None)
         if with_switch:
             readings["pool"] = R(power_w=2500.0 if pool_on else 0.0, is_on=pool_on)
         missing = gap is not None and gap[0] <= t < gap[1]

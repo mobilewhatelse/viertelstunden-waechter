@@ -1580,7 +1580,8 @@ class Guard:
         """0.16.2 (Beta): how much more than min(allowed, target) the raising of a wallbox or throttle may aim at. 0 with less
         than 3 minutes left, after a start that had to guess the quarter hour, after a gap in the readings in this quarter hour,
         with the forecast reserve, while a command waits for its confirmation or a device is left out after a miss, and with a
-        wallbox whose power comes only every half minute or less often (a slow wallbox needs the cushion)."""
+        wallbox whose power comes only every half minute or less often or whose interval is not known (evcc, no power sensor,
+        not measured yet since the start): a slow wallbox needs the cushion."""
         if (q_end - now).total_seconds() < SAVED_BUDGET_MIN_REST_S or self.quarter_estimated or self._power_hole:
             return 0.0
         if self._gap_q == self.quarter or reserve_kw > 0 or self._pending:
@@ -1589,7 +1590,9 @@ class Guard:
             return 0.0
         for dev_id, dev in self.devices.items():
             r = readings.get(dev_id)
-            if dev.kind in WALLBOX_KINDS and r is not None and r.power_gap_s is not None and r.power_gap_s > 30:
+            # an interval not measured yet counts as slow (review A1, 06.12.2026): after a start, without a power sensor and
+            # always with evcc (its interval is not measured) the wallbox gets no extra
+            if dev.kind in WALLBOX_KINDS and (r is None or r.power_gap_s is None or r.power_gap_s > 30):
                 return 0.0
         if allowed <= target:   # nothing saved (or already over budget): never more than without the switch
             return 0.0

@@ -71,6 +71,15 @@ class OnTests(unittest.TestCase):
             on, _, _ = sz.run(engine, start=START, saved_budget=True, **sz.CASES[case])
             self.assertEqual(off, on, case)
 
+    def test_unknown_interval_counts_as_slow(self):
+        """Review A1 (06.12.2026): an interval not measured yet (after a start, without a power sensor, always with evcc) is
+        treated like a slow one: never the saved budget, action for action as with the switch off."""
+        for case in ("jump", "jump_slow", "cycle", "cycle_slow", "early"):
+            off, _, _ = sz.run(engine, start=START, gap_known=False, **sz.CASES[case])
+            on, _, g = sz.run(engine, start=START, saved_budget=True, gap_known=False, **sz.CASES[case])
+            self.assertEqual(off, on, case)
+            self.assertEqual(g.values.get("budget_extra_kw"), 0.0, case)
+
     def test_a8_load_jump_at_minute_12_not_more_often_over_the_limit(self):
         _, q_off, _ = sz.run(engine, start=START, name="jump", minutes=8 * 60)
         _, q_on, _ = sz.run(engine, start=START, name="jump", minutes=8 * 60, saved_budget=True)
@@ -85,14 +94,14 @@ class GuardTests(unittest.TestCase):
         g.use_saved_budget = True
         return g
 
-    def drive(self, g, minutes, kw, start=START, counter=1000.0, gap=None):
+    def drive(self, g, minutes, kw, start=START, counter=1000.0, gap=None, power_gap_s=10.0):
         t = start
         for i in range(int(minutes * 3)):
             now = start + timedelta(seconds=20 * i)
             missing = gap is not None and gap[0] <= i / 3 < gap[1]
             counter += kw * 20 / 3600
             g.step(now, None if missing else kw, None if missing else counter,
-                   {"wb": engine.Reading(power_w=1000.0, current_a=8, phases=3)}, 10.0, 0.2, True)
+                   {"wb": engine.Reading(power_w=1000.0, current_a=8, phases=3, power_gap_s=power_gap_s)}, 10.0, 0.2, True)
             t = now
         return t, counter
 
@@ -100,6 +109,29 @@ class GuardTests(unittest.TestCase):
         g = self.guard()
         self.drive(g, 8, 2.0)                       # 8 minutes at 2 kW of a 9.8 kW target: much saved
         self.assertGreater(g.values.get("budget_extra_kw", 0.0), 0.5)
+
+    def test_unknown_interval_no_extra(self):
+        """Review A1: power_gap_s None (not measured yet, no power sensor, evcc) is no fast wallbox."""
+        g = self.guard()
+        self.drive(g, 8, 2.0, power_gap_s=None)
+        self.assertEqual(g.values.get("budget_extra_kw"), 0.0)
+
+    def test_evcc_loadpoint_never_gets_the_extra(self):
+        """Review A1, the field case (two wallboxes over evcc): the coordinator never measures the interval of an evcc
+        loadpoint, so its reading has power_gap_s None - also as the kind evcc itself."""
+        for kind in ("wallbox", "evcc"):
+            g = engine.Guard([engine.DeviceConfig(id="wb", name="Wallbox", kind=kind, priority=1)], lang="en")
+            g.use_saved_budget = True
+            self.drive(g, 8, 2.0, power_gap_s=None)
+            self.assertEqual(g.values.get("budget_extra_kw"), 0.0, kind)
+        coord = (Path(__file__).resolve().parents[1] / "custom_components" / "viertelstunden_waechter" / "coordinator.py").read_text(
+            encoding="utf-8")
+        self.assertRegex(coord, r"if kind != KIND_EVCC:\s+r\.power_gap_s = self\._power_gap\(")
+
+    def test_slow_wallbox_measured_no_extra(self):
+        g = self.guard()
+        self.drive(g, 8, 2.0, power_gap_s=60.0)
+        self.assertEqual(g.values.get("budget_extra_kw"), 0.0)
 
     def test_a2_nothing_saved_no_extra(self):
         for kw in (9.8, 11.0):   # at the target from the start, or above it: allowed is never above the target
