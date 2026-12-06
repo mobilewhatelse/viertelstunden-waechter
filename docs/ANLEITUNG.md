@@ -453,11 +453,12 @@ anlegt. Die Integration fragt nur an der Stelle danach, an der man ein Gerät ei
 
 ## 3a. Kosten, Ersparnis und Zusatzfunktionen
 
-Drei Schalter, **alle standardmäßig an** (nach einem Neustart gilt der letzte Stand):
+Vier Schalter; drei sind **standardmäßig an**, der Beta-Schalter *Gespartes Budget der Viertelstunde nutzen* ist **standardmäßig aus** (nach einem Neustart gilt bei allen der letzte Stand):
 
 | Schalter | Wirkung |
 |---|---|
 | **Bereits erreichte Spitze als Grenze nutzen** | Abgerechnet wird die höchste Viertelstunde des Monats. Gab es in diesem Monat schon eine Spitze über der Grenze (z. B. 12 kW), kosten Viertelstunden darunter nichts mehr extra. Der Wächter arbeitet dann für den Rest des Monats mit dieser Spitze als Grenze (die Zahl „Grenze“ selbst bleibt unverändert). Das hilft nur nach einer Spitze über der Grenze; liegt die Monatsspitze unter der Grenze, ändert sich nichts. Die Monatsspitze zählt ab dem Zeitpunkt, an dem die Integration misst. |
+| **Gespartes Budget der Viertelstunde nutzen (Beta, mehr Risiko für Spitzen)** | Ab 0.16.2, **standardmäßig aus**, steht auf der Einstellungskarte. Nur das Anheben von Wallbox oder Drossel darf das früher in der Viertelstunde gesparte Budget nutzen, abzüglich eines Polsters von 0,1 kWh. Der Gewinn ist klein, das Risiko späterer Spitzen größer; bei trägen Wallboxen (Wattpilot, Cloud) aus lassen. Ausschlüsse und Zahlen: [Häufige Fragen](HAEUFIGE_FRAGEN.md). |
 | **Meldung bei Eingriff** | Meldung über die Benachrichtigungsdienste aus den allgemeinen Einstellungen: (1) beim ersten echten Eingriff mit **allem, was der Wächter in diesem Schritt getan hat** (z. B. „Wallbox 16 A -> 12 A (3-phasig, 1,6 kW zu viel)“), höchstens alle 30 Minuten; (2) wenn alles wieder freigegeben ist, eine **Zusammenfassung aller Schritte** mit Uhrzeiten (bis zu 15 Zeilen). Im Beobachtungsmodus wird nichts gesendet. |
 | **Kosten und Ersparnis berechnen** | Zeigt, was die Monatsspitze kostet und was sie ohne Wächter gekostet hätte. |
 

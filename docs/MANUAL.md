@@ -345,11 +345,12 @@ locally with simple statistics (see *Load forecast*).
 
 ### Cost, savings and optional features
 
-Three switches, **all on by default** (the last state is restored after a restart):
+Four switches; three are **on by default**, the Beta switch *Use the saved budget of the quarter hour* is **off by default** (for all of them the last state is restored after a restart):
 
 | Switch | What it does |
 |---|---|
 | **Use peak already reached as limit** | The tariff bills the highest quarter hour of the month. If a peak above the limit has already happened this month (say 12 kW), quarter hours below it cost nothing extra – the guard then works with that peak as its limit for the rest of the month (the limit number itself stays unchanged). Only helps after a peak above the limit; with a month peak below the limit nothing changes. The month peak counts from the moment the integration measures it. |
+| **Use the saved budget of the quarter hour (Beta, more risk of peaks)** | From 0.16.2, **off by default**, on the settings card. Only the raising of a wallbox or throttle may use the budget saved earlier in the quarter hour, minus a cushion of 0.1 kWh. The gain is small, the risk of late peaks larger; keep it off with slow wallboxes (Wattpilot, cloud). Exclusions and numbers: [FAQ](FAQ.md). |
 | **Message on intervention** | Via the notify services of the general settings: (1) at the first real intervention a message **with everything the guard did in that step** (e.g. "Wallbox 16 A -> 12 A (3-phasig, 1.6 kW zu viel)"), at most every 30 minutes; (2) when the guard has given everything back a **summary of all steps** with times (up to 15 lines). Not sent in observe mode. |
 | **Calculate cost and savings** | Shows what the month's peak costs and what it would have cost without the guard. |
 

@@ -220,8 +220,8 @@ den Abstand nicht unter 0,2 kW stellen, eine Wallbox mit Phasenumschaltung, bei 
 „Am Anfang der Viertelstunde mehr erlauben“ klingt naheliegend, braucht aber genau das Polster auf, das späte Spitzen abfängt:
 In der Simulation stieg das Mittel auf bis zu 9,7 kW, aber die Viertelstunden über der Grenze wurden deutlich mehr (bei träger
 Wallbox 31 statt 17 von 240). Ab 0.16.2 gibt es dafür den Schalter *Gespartes Budget der Viertelstunde nutzen (Beta)*,
-standardmäßig **aus**, mit einem festen Polster von 0,1 kWh (zu finden unter *Einstellungen > Geräte & Dienste >
-Viertelstunden-Wächter*, Entitäten; nicht auf dem Dashboard). Ist er an, darf nur das Anheben von Wallbox und Drossel das früher in
+standardmäßig **aus**, mit einem festen Polster von 0,1 kWh (auf der Einstellungskarte des Dashboards, nach *Dashboard neu erstellen*, und unter *Einstellungen > Geräte & Dienste >
+Viertelstunden-Wächter*, Entitäten). Ist er an, darf nur das Anheben von Wallbox und Drossel das früher in
 der Viertelstunde gesparte Budget nutzen, abzüglich des Polsters, und nur mit mindestens 3 Minuten Rest; nie nach einem Neustart
 ohne Zähler, nach einer Lücke im Netzwert (bis zur nächsten Viertelstunde), mit der Prognose-Reserve, solange ein Befehl
 unbestätigt ist und bei einer Wallbox, deren Leistung nur alle 30 s oder seltener kommt oder deren Intervall unbekannt ist (bei evcc immer, bei einer Wallbox ohne eigenen Leistungssensor und nach jedem Start oder Neuladen, bis der Wächter das Intervall beim Laden gemessen hat). Im Protokoll steht beim Anheben

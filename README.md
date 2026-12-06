@@ -58,6 +58,13 @@ Off unless you switch it on. With *Share anonymous data* the guard sends a weekl
 country, kinds of devices) and, from 0.15, daily values of your devices for the device check. Never names,
 entity ids, addresses or passwords. [What exactly is sent](docs/MANUAL.md#anonymous-usage-statistics-voluntary-and-feedback)
 
+## News (on by default)
+
+From 0.16.2 the switch *News* (on by default, independent of *Share anonymous data*) fetches one small file with
+short texts from www.aiwhatelse.eu at most every 12 hours. Only the product name is sent along, no values and no ID;
+which texts are shown is decided in your Home Assistant. Switch it off and nothing is fetched.
+[Privacy policy](https://www.aiwhatelse.eu/datenschutz/?lang=en), [details](docs/FAQ.md)
+
 ## Support
 
 Bug reports and questions go to the [issues](https://github.com/mobilewhatelse/viertelstunden-waechter/issues).
