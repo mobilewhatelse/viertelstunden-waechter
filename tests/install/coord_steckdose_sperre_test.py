@@ -114,7 +114,8 @@ class SocketTests(unittest.TestCase):
         w.states[SOCKET] = "on"   # by the user
         free(w)
         self.assertEqual(len(w.calls), 1)
-        self.assertEqual(w.lines, [])
+        self.assertEqual(len(w.lines), 1, "review 2, B2-2: one line that says what is (nothing sent)")
+        self.assertIn("schon an", w.lines[0])
 
     def test_schedule_off_keeps_it_off(self):
         w = make({SOCKET: "on", SCHEDULE: "off"}, restore_entity=SCHEDULE)
@@ -198,12 +199,170 @@ class SocketTests(unittest.TestCase):
         self.assertIsNone(w._readings()["wm"].running)
 
 
+ENGINE_TEXT = "Vorsorgliche Sperre: Waschmaschine wieder eingeschaltet (Spielraum 6,5 kW)"
+
+
+def make_logging(states=None, **dev):
+    """As make(), the log also notes how many commands had been sent when a line was written."""
+    w = make(states, **dev)
+    w.when = []
+
+    def log(act, shadow, **_):
+        w.lines.append(act.text)
+        w.when.append(len(w.calls))
+    w._log = log
+    return w
+
+
+def free_run(w, text=ENGINE_TEXT):
+    a = Action("wm", "pc_switch_on", None, text, False)
+    run(w._run([a], True))
+    return a
+
+
+class Review2Text(unittest.TestCase):
+    """B2-2: the log says what the coordinator did, written after its decision (no "switched on again" for a socket that
+    stays off)."""
+
+    def test_schedule_off_no_switched_on_again(self):
+        w = make_logging({SOCKET: "on", SCHEDULE: "on"}, restore_entity=SCHEDULE)
+        lock(w)
+        w.states[SCHEDULE] = "off"
+        a = free_run(w)
+        self.assertEqual(w.states[SOCKET], "off")
+        self.assertFalse([x for x in w.lines if "wieder eingeschaltet" in x], w.lines)
+        self.assertIn("bleibt aus", w.lines[-1])
+        self.assertIn("bleibt aus", a.text, "the message of the session tells the same")
+
+    def test_switched_on_the_text_comes_after_the_command(self):
+        w = make_logging()
+        lock(w)
+        free_run(w)
+        self.assertEqual(w.states[SOCKET], "on")
+        self.assertEqual(w.lines.count(ENGINE_TEXT), 1, w.lines)
+        self.assertEqual(w.when[w.lines.index(ENGINE_TEXT)], 2, "written after turn_on was sent")
+
+    def test_on_already(self):
+        w = make_logging()
+        lock(w)
+        w.states[SOCKET] = "on"
+        free_run(w)
+        self.assertFalse([x for x in w.lines if "wieder eingeschaltet" in x], w.lines)
+        self.assertIn("schon an", w.lines[-1])
+
+    def test_not_reachable_no_switched_on_again(self):
+        w = make_logging()
+        lock(w)
+        w.states[SOCKET] = "unavailable"
+        a = free_run(w)
+        self.assertFalse([x for x in w.lines if "wieder eingeschaltet" in x], w.lines)
+        self.assertIn("nachgeholt", w.lines[-1])
+        self.assertNotIn("alter Wert on", w.lines[-1], "words, not the raw state (N2)")
+        self.assertEqual(a.text, w.lines[-1])
+
+    def test_observe_mode_writes_the_text_as_before(self):
+        w = make_logging()
+        a = Action("wm", "pc_switch_on", None, ENGINE_TEXT, False)
+        run(w._run([a], False))
+        self.assertEqual((w.lines, w.calls), ([ENGINE_TEXT], []))
+
+
+class Review2ScheduleUnknown(unittest.TestCase):
+    """A3: *Switch on again only while* not known yet (restart: the template is not loaded) at the release: not "stays off",
+    the decision waits for it, at most RESTORE_ASK_MAX; still unknown then: stays off as with "not allowed"."""
+
+    def _locked(self, sched=None):
+        w = make_logging({SOCKET: "on", SCHEDULE: "on"}, restore_entity=SCHEDULE)
+        lock(w)
+        w.states.pop(SCHEDULE)
+        if sched is not None:
+            w.states[SCHEDULE] = sched
+        free_run(w)
+        return w
+
+    def test_unknown_then_on_switches_on(self):
+        w = self._locked()
+        self.assertEqual(w.states[SOCKET], "off")
+        self.assertFalse([x for x in w.lines if "bleibt aus" in x], w.lines)
+        self.assertIn(SOCKET, w._restore_due["wm"])
+        step(w, T0)
+        self.assertEqual(w.states[SOCKET], "off", "still unknown: waits")
+        w.states[SCHEDULE] = "on"
+        step(w, T0 + timedelta(minutes=1))
+        self.assertEqual((w.states[SOCKET], w._restore_due), ("on", {}))
+        self.assertFalse([x for x in w.lines if x.endswith(" on") or " on)" in x], "words, not the raw state (N2)")
+        self.assertIn("wieder an", w.lines[-1])
+
+    def test_unavailable_counts_as_unknown(self):
+        w = self._locked("unavailable")
+        self.assertIn(SOCKET, w._restore_due["wm"])
+        w.states[SCHEDULE] = "on"
+        step(w, T0)
+        self.assertEqual(w.states[SOCKET], "on")
+
+    def test_unknown_then_off_stays_off(self):
+        w = self._locked()
+        w.states[SCHEDULE] = "off"
+        step(w, T0)
+        self.assertEqual((w.states[SOCKET], w._restore_due), ("off", {}))
+        self.assertIn("bleibt aus", w.lines[-1])
+        w.states[SCHEDULE] = "on"
+        step(w, T0 + timedelta(minutes=1))
+        self.assertEqual(w.states[SOCKET], "off", "decided: never switched on later")
+
+    def test_still_unknown_after_the_limit_stays_off(self):
+        w = self._locked()
+        since = co.dt_util.parse_datetime(w._restore_due["wm"][SOCKET]["since"])
+        step(w, since + co.RESTORE_ASK_MAX + timedelta(seconds=1))
+        self.assertEqual((w.states[SOCKET], w._restore_due), ("off", {}))
+        self.assertIn("bleibt aus", w.lines[-1])
+        self.assertEqual(w.repairs, [])
+
+
+class Review2CatchUp(unittest.TestCase):
+    """A5: a socket is switched on later only within the maximum time of a lock, not 24 hours later (the machine would
+    start long after anyone expects it); after that the repair asks."""
+
+    def test_back_after_the_maximum_time_is_not_switched_on(self):
+        w = make(start_max_min=30)
+        lock(w)
+        w.states[SOCKET] = "unavailable"
+        free(w)
+        since = co.dt_util.parse_datetime(w._restore_due["wm"][SOCKET]["since"])
+        w.states[SOCKET] = "off"
+        step(w, since + timedelta(minutes=31))
+        self.assertEqual(w.states[SOCKET], "off")
+        self.assertEqual(len(w.repairs), 1)
+        self.assertEqual(w.repairs[0][4], True)
+
+    def test_back_within_the_maximum_time_is_switched_on(self):
+        w = make(start_max_min=30)
+        lock(w)
+        w.states[SOCKET] = "unavailable"
+        free(w)
+        since = co.dt_util.parse_datetime(w._restore_due["wm"][SOCKET]["since"])
+        w.states[SOCKET] = "off"
+        step(w, since + timedelta(minutes=20))
+        self.assertEqual(w.states[SOCKET], "on")
+
+    def test_changed_by_hand_meanwhile_does_nothing(self):
+        w = make()
+        lock(w)
+        w.states[SOCKET] = "unavailable"
+        free(w)
+        w.states[SOCKET] = "on"   # by the user
+        step(w, T0)
+        w.states[SOCKET] = "off"  # and off again
+        step(w, T0 + timedelta(minutes=2))
+        self.assertEqual((w.states[SOCKET], w._restore_due), ("off", {}))
+
+
 class WithTheEngine(unittest.TestCase):
     """Engine and coordinator together: the washing machine is kept off and switched on again once the start fits."""
 
     def test_a_whole_lock(self):
         w = make()
-        guard = Guard([DeviceConfig.from_dict({**w.raw_devices["wm"], "id": "wm"})])
+        guard = Guard([DeviceConfig.from_dict({**w.raw_devices["wm"], "id": "wm", "start_idle_min": 5})])   # the shortest rest
         start = datetime(2026, 12, 7, 17, 0)
         seen = []
         for i in range(25 * 3):

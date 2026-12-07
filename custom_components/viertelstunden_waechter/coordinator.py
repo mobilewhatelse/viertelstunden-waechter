@@ -27,7 +27,7 @@ from .const import (
 )
 from .const import CONF_EVCC_BACKUP, CONF_EVCC_PASSWORD, CONF_EVCC_URL, D_EVCC_LOADPOINT, D_EVCC_ONE_PHASE, D_EVCC_PASSWORD, D_EVCC_URL
 from .const import D_ART, D_BATTERY_POWER, D_MAX_CURRENT
-from .const import D_RUNNING, D_START_KW, PRECAUTION_ENTITIES
+from .const import D_RUNNING, D_START_KW, D_START_MAX, PRECAUTION_ENTITIES
 from .const import D_MAY_PAUSE, D_WB_PAUSE, D_WB_PAUSE_VALUE, D_WB_RESUME, D_WB_RESUME_VALUE
 from . import autoakku as ak
 from . import plugwhen_original as po
@@ -120,6 +120,10 @@ def load_news(raw: Any) -> dict[str, Any]:
 RESTORE_RETRY = timedelta(minutes=1)     # 0.16.2: a failed restore is tried again at most once a minute
 RESTORE_TELL = timedelta(minutes=10)     # ... its failure in the log at most every 10 minutes
 RESTORE_GIVE_UP = timedelta(hours=24)    # ... and for 24 hours, then a repair asks to put it back by hand
+# 0.16.2, socket (review 2): *Switch on again only while* not known at the end of a lock (restart: the template is not loaded):
+# the decision waits for it this long, then the socket stays off as with "not allowed" (A3). A socket is switched on later only
+# within the maximum time of a lock (its field, default 30 min), not up to 24 hours later (A5): then the repair asks
+RESTORE_ASK_MAX = timedelta(minutes=10)
 
 
 def _parse_dt(raw: Any, default: datetime) -> datetime:
@@ -2661,7 +2665,9 @@ class Waechter:
 
     async def _run(self, acts: list[Action], execute: bool) -> None:
         for a in acts:
-            if a.text:
+            # 0.16.2 (review 2, B2-2): the end of a socket lock is written by _pc_switch_on after its decision (switched on,
+            # stays off, already on, done later), never "switched on again" before it
+            if a.text and not (execute and a.kind == "pc_switch_on"):
                 self._log(a, not execute)
             if a.kind == "unconfirmed" and execute:
                 day = self.counts.setdefault(dt_util.now().strftime("%Y-%m-%d"), {"real": 0, "shadow": 0})
@@ -2824,7 +2830,7 @@ class Waechter:
         elif a.kind == "pc_switch_off":   # 0.16.2: precautionary lock of a switchable socket
             await self._pc_switch_off(a.device_id, d)
         elif a.kind == "pc_switch_on":
-            await self._pc_switch_on(a.device_id, d, dt_util.now())
+            await self._pc_switch_on(a.device_id, d, dt_util.now(), a)
         elif a.kind == "set_value":
             await self._set_entity(d[D_VALUE], str(a.value))
         elif a.kind == "battery_release":
@@ -2897,31 +2903,49 @@ class Waechter:
         self._battery_orig[dev_id] = {ent: before} if before is not None else {}
         await self._call("homeassistant", "turn_off", {"entity_id": ent})
 
-    async def _pc_switch_on(self, dev_id: str, d: dict[str, Any], now: datetime) -> None:
+    async def _pc_switch_on(self, dev_id: str, d: dict[str, Any], now: datetime, a: Action | None = None) -> None:
         """End of the precautionary lock of a socket (0.16.2): switched on only if it was on before the lock, it is still off and
         `Switch on again only while` (if set) allows it. Switched on by someone meanwhile: theirs, nothing is sent. Not
-        reachable or the command fails: noted and done later by `_restore_step`, like a setting (never against another value)."""
+        reachable or the command fails: noted and done later by `_restore_step`, like a setting (never against another value).
+        Review 2: `Switch on again only while` not known yet (restart): the decision waits for it (A3); the log line is written
+        here, after the decision, and `a.text` becomes it, so the message of the session tells the same (B2-2)."""
         ent = d[D_SWITCH]
+        name = d.get(D_NAME, dev_id)
+
+        def say(text: str) -> None:
+            if a is not None:
+                a.text = text
+            self._log(Action(dev_id, "log", None, text, False), False)
+
         before = self._battery_orig.pop(dev_id, {}).get(ent)
         st = self._state(ent)
         if st is not None and st.state == "on":
+            say(self.t("pc_sw_already", name=name))
             return
-        name = d.get(D_NAME, dev_id)
-        if before != "on" or (d.get(D_RESTORE) and not self._is_on(d[D_RESTORE], False)):
-            self._log(Action(dev_id, "log", None, self.t("pc_sw_stays", name=name), False), False)
+        rst = self._state(d[D_RESTORE]) if d.get(D_RESTORE) else None
+        if before == "on" and d.get(D_RESTORE) and (rst is None or rst.state in _BAD):
+            say(self._restore_owed(dev_id, d, ent, "on", "off", now, "", timedelta(0), ask=True))
+            return
+        if before != "on" or (d.get(D_RESTORE) and rst.state != "on"):
+            say(self.t("pc_sw_stays", name=name))
             return
         if st is None or st.state in _BAD:
-            self._restore_owed(dev_id, d, ent, "on", "off", now, self.t("err_unreachable"), timedelta(0))
+            say(self._restore_owed(dev_id, d, ent, "on", "off", now, self.t("err_unreachable"), timedelta(0)))
             return
         if st.state != "off":
             return
         try:
             await self._call("homeassistant", "turn_on", {"entity_id": ent})
         except SlowCall:
-            self._restore_owed(dev_id, d, ent, "on", "off", now, self.t("err_slow", s=CALL_TIMEOUT_S))
+            say(self._restore_owed(dev_id, d, ent, "on", "off", now, self.t("err_slow", s=CALL_TIMEOUT_S)))
+            return
         except Exception as err:  # noqa: BLE001 - tried again later
             _LOGGER.warning("Switching on %s for %s failed: %s", ent, dev_id, err)
-            self._restore_owed(dev_id, d, ent, "on", "off", now, self._err(err))
+            say(self._restore_owed(dev_id, d, ent, "on", "off", now, self._err(err)))
+            return
+        if a is not None:
+            a.text = a.text or self.t("pc_back", name=name)
+            self._log(a, False)   # switched on: the line of the engine, now that it is done
 
     async def _set_entity(self, entity_id: str, value: str) -> None:
         domain = entity_id.split(".")[0]
@@ -2968,13 +2992,41 @@ class Waechter:
             await self._call("script", "turn_on", {"entity_id": d[D_OFF_SCRIPT]})
 
     def _restore_owed(self, dev_id: str, d: dict[str, Any], ent: str, before: str, val: str, now: datetime, why: str,
-                      wait: timedelta = RESTORE_RETRY) -> None:
+                      wait: timedelta = RESTORE_RETRY, ask: bool = False) -> str:
         """Note a restore that did not happen (0.16.2): stored, so a restart goes on with it. Not reachable: tried as soon as it
-        is back (`wait` 0); a failed or slow call: not again within a minute."""
-        self._restore_due.setdefault(dev_id, {})[ent] = {"value": str(before), "release": str(val), "since": now.isoformat(),
-                                                         "next": (now + wait).isoformat(), "told": now.isoformat()}
-        self._log(Action(dev_id, "log", None, self.t("restore_owed", name=d.get(D_NAME, dev_id), entity=ent, value=before,
-                                                     err=why), False), False)
+        is back (`wait` 0); a failed or slow call: not again within a minute. `ask` (socket, review 2 A3): *Switch on again
+        only while* is not known yet, the decision waits for it (at most RESTORE_ASK_MAX). Returns the line written to the log
+        (the caller writes it nowhere else)."""
+        due = {"value": str(before), "release": str(val), "since": now.isoformat(), "next": (now + wait).isoformat(),
+               "told": now.isoformat()}
+        name = d.get(D_NAME, dev_id)
+        if ask:
+            due["ask"] = True
+            text = self.t("pc_sw_wait", name=name, min=int(RESTORE_ASK_MAX.total_seconds() // 60))
+        else:
+            text = self.t("restore_owed", name=name, entity=ent, value=self._word(before), err=why)
+        self._restore_due.setdefault(dev_id, {})[ent] = due
+        self._log(Action(dev_id, "log", None, text, False), False)
+        return text
+
+    @staticmethod
+    def _give_up_after(d: dict[str, Any]) -> timedelta:
+        """How long a failed restore is tried: 24 hours; a socket (review 2, A5) only as long as its lock could have lasted (its
+        maximum time), so a machine never starts long after anyone expects it."""
+        if d.get(D_KIND) == KIND_SWITCH:
+            return timedelta(minutes=max(1.0, float(d.get(D_START_MAX) or 30)))
+        return RESTORE_GIVE_UP
+
+    @staticmethod
+    def _hours(span: timedelta) -> str:
+        """24 h, 30 min: how long a restore was tried (the log line of the give-up)."""
+        minutes = int(round(span.total_seconds() / 60))
+        return f"{minutes // 60} h" if minutes >= 60 and minutes % 60 == 0 else f"{minutes} min"
+
+    def _word(self, value: Any) -> str:
+        """A value for the log: "on"/"off" (a socket, a switch as setting) as words of the language (review 2, N2)."""
+        v = str(value)
+        return self.t("word_on") if v == "on" else self.t("word_off") if v == "off" else v
 
     async def _restore_step(self, now: datetime) -> None:
         """Each cycle (0.16.2): do the restores that failed. Only while the setting still holds the release value: another value
@@ -2996,10 +3048,28 @@ class Waechter:
                 continue
             if self.executing and (dev_id in self.guard.interventions or dev_id in self.guard.precaution):
                 continue                                # held again: its release took the old value over
-            if d.get(D_KIND) == KIND_SWITCH and d.get(D_RESTORE) and not self._is_on(d[D_RESTORE], False):
-                continue                                # 0.16.2, socket: only while *Switch on again only while* allows it
             name = d.get(D_NAME, dev_id)
             owed = self._restore_due[dev_id]
+            if d.get(D_KIND) == KIND_SWITCH and d.get(D_RESTORE):
+                # 0.16.2, socket: only while *Switch on again only while* allows it. Review 2 A3: a release that waits for it to
+                # be known decides once it is (off: stays off, as at the release) or after RESTORE_ASK_MAX (stays off)
+                rst = self._state(d[D_RESTORE])
+                known = rst is not None and rst.state not in _BAD
+                for ent in [e for e, due in owed.items() if due.get("ask")]:
+                    sst = self._state(ent)
+                    if sst is not None and sst.state not in _BAD and not _same_value(sst.state, owed[ent]["release"]):
+                        owed.pop(ent)                   # switched on meanwhile (by the user): theirs, nothing to decide
+                    elif known and rst.state == "on":
+                        owed[ent].pop("ask", None)
+                    elif known or now - _parse_dt(owed[ent].get("since"), now) >= RESTORE_ASK_MAX:
+                        owed.pop(ent)
+                        self._log(Action(dev_id, "log", None, self.t("pc_sw_stays", name=name), False), False)
+                if not owed:
+                    self._restore_due.pop(dev_id, None)
+                    continue
+                if not known or rst.state != "on":
+                    continue
+            give_up = self._give_up_after(d)
             for ent in list(owed):
                 due = owed[ent]
                 st = self._state(ent)
@@ -3017,12 +3087,13 @@ class Waechter:
                         self._restore_shown.add((dev_id, ent))
                         self._restore_repair(dev_id, ent, due, True)
                     continue
-                if now - _parse_dt(due.get("since"), now) >= RESTORE_GIVE_UP:
+                if now - _parse_dt(due.get("since"), now) >= give_up:
                     due["gave_up"] = True
                     self._restore_shown.add((dev_id, ent))
                     self._restore_repair(dev_id, ent, due, True)
-                    self._log(Action(dev_id, "log", None, self.t("restore_give_up", name=name, entity=ent, value=due["value"],
-                                                                 cur=due["release"]), False), False)
+                    self._log(Action(dev_id, "log", None, self.t("restore_give_up", name=name, entity=ent,
+                                                                 value=self._word(due["value"]), cur=self._word(due["release"]),
+                                                                 h=self._hours(give_up)), False), False)
                     continue
                 if st is None or st.state in _BAD or now < _parse_dt(due.get("next"), now):
                     continue
@@ -3037,8 +3108,8 @@ class Waechter:
                                                                      err=self._err(err)), False), False)
                     continue
                 owed.pop(ent)
-                self._log(Action(dev_id, "log", None, self.t("restore_done", name=name, entity=ent, value=due["value"]), False),
-                          False, switched=True)
+                self._log(Action(dev_id, "log", None, self.t("restore_done", name=name, entity=ent, value=self._word(due["value"])),
+                                 False), False, switched=True)
             if not owed:
                 self._restore_due.pop(dev_id, None)
 
@@ -3058,10 +3129,12 @@ class Waechter:
         if not on:
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
             return
-        name = self.raw_devices.get(dev_id, {}).get(D_NAME, dev_id)
+        d = self.raw_devices.get(dev_id, {})
+        span = self._give_up_after(d)
         ir.async_create_issue(self.hass, DOMAIN, issue_id, is_fixable=False, is_persistent=False, severity=ir.IssueSeverity.WARNING,
                               translation_key="restore_due", translation_placeholders={
-                                  "name": str(name), "entity": ent, "current": str(due["release"]), "value": str(due["value"])})
+                                  "name": str(d.get(D_NAME, dev_id)), "entity": ent, "current": self._word(due["release"]),
+                                  "value": self._word(due["value"]), "span": self._hours(span)})
 
     def _log(self, a: Action, shadow: bool, switched: bool = False) -> None:
         now = dt_util.now()

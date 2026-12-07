@@ -1483,7 +1483,7 @@
     },
     "restore_due": {
       "title": "{name}: {entity} nicht zurückgestellt",
-      "description": "Nach einer Freigabe konnte der Wächter **{entity}** 24 Stunden lang nicht zurückstellen (nicht erreichbar oder der Befehl ist fehlgeschlagen). Die Einstellung stand zuletzt auf **{current}** (dem Freigabewert; ist die Einstellung nicht erreichbar, sieht der Wächter den Wert nicht). Bitte stell sie von Hand wieder auf **{value}**.\n\nDer Wächter versucht es nicht mehr selbst. Die Meldung verschwindet, sobald die Einstellung einen anderen Wert hat."
+      "description": "Nach einer Freigabe konnte der Wächter **{entity}** {span} lang nicht zurückstellen (nicht erreichbar oder der Befehl ist fehlgeschlagen). **{entity}** stand zuletzt auf **{current}** (dem Freigabewert; ist **{entity}** nicht erreichbar, sieht der Wächter den Wert nicht). Bitte stell es von Hand wieder auf **{value}**, wenn du das noch willst.\n\nDer Wächter versucht es nicht mehr selbst. Die Meldung verschwindet, sobald **{entity}** einen anderen Wert hat."
     }
   }
 }
