@@ -255,13 +255,25 @@ Notfall frei, damit er das Haus versorgt und den Netzbezug senkt.
 | Mindest-Ladestand | 30 % | Freigabe nur ab diesem Wert; fällt der Akku darunter, wird zurückgenommen |
 | Einstellung, die die Batterie freigibt + Wert | `number.akku_max_ausgangsleistung` → `800` | eine Zahl, eine Auswahl (Option als Text, z. B. `on`) oder ein Schalter (`on`/`off`) |
 | Zweite Einstellung (optional) | `select.akku_modus` → `on` | z. B. der Modus, wenn die erste Einstellung die Leistung ist |
+| Skript beim Freigeben (0.16.2, optional) | `script.akku_freigeben` | wird gestartet, wenn der Wächter die Batterie freigibt: zusätzlich zu den Einstellungen oder allein (dann dürfen beide Einstellungen leer bleiben). Je Freigabe einmal, nur bei einer echten Freigabe (im Beobachten-Modus und mit *Nur beobachten* nur eine Protokollzeile). Der Wächter gibt dem Skript **keine Variablen** mit, er startet es nur. Allein braucht es ein *Skript nach dem Zurücknehmen* |
 | Erwartete Entlastung | 800 W | für Planung und Ersparnis-Schätzung |
 | Höchste Dauer | 0 = ohne Grenze | danach wird auf jeden Fall zurückgenommen |
 | Vorherige Werte wiederherstellen | an | stellt die Werte von vor der Freigabe wieder her – **nur die, die noch den Freigabewert haben**; hat inzwischen eine andere Automation etwas gesetzt, bleibt es |
-| Skript nach dem Zurücknehmen | optional | z. B. damit deine eigene Automation den Akku setzt (statt Wiederherstellen, wenn der Akku eine eigene Steuerlogik hat) |
+| Skript nach dem Zurücknehmen | optional | z. B. damit deine eigene Automation den Akku setzt (statt Wiederherstellen, wenn der Akku eine eigene Steuerlogik hat); Pflicht beim *Skript beim Freigeben* ohne Einstellung |
 
 Die Batterie wird nur als Maßnahme angeboten, wenn mindestens eine ihrer Einstellungen vom Freigabewert abweicht
-(sie wird nicht zweimal „freigegeben“) und der Ladestand es zulässt. Standard-Priorität ist 10: zuletzt.
+(sie wird nicht zweimal „freigegeben“) und der Ladestand es zulässt. Beim *Skript beim Freigeben* ohne Einstellung
+gibt es nichts zu vergleichen: Der Wächter merkt sich seine eigene Freigabe und startet das Skript erst wieder,
+nachdem er die Batterie zurückgenommen hat. Standard-Priorität ist 10: zuletzt.
+
+**Skript beim Freigeben, was wann passiert** (0.16.2): Im Protokoll steht „Skript beim Freigeben gestartet“. Ist
+das Skript nicht da (nicht verfügbar) oder schlägt sein Start fehl, ist die Freigabe nicht erfolgt: Keine
+Einstellung wird geändert, das Protokoll sagt es, und der Wächter lässt die Batterie 10 Minuten in Ruhe, bevor er
+es wieder versuchen darf. Mit *Skript beim Freigeben* geht ein *Skript nach dem Zurücknehmen*, das sich nicht
+starten lässt, nie verloren: Es wird gestartet, sobald es wieder da ist (auch nach einem Neustart), höchstens
+einmal je Minute; nach 24 Stunden bittet eine Protokollzeile, die Batterie von Hand zurückzustellen. Alle anderen
+Bedingungen (Ladestand, Höchste Dauer, *Eingriff nur, solange*, Priorität, Beobachten) gelten wie ohne Skript.
+Ohne das Feld arbeitet die Batterie genau wie in 0.16.1.
 
 ### Wärmepumpen und andere Geräte mit Leistungsbegrenzung
 

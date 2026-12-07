@@ -139,6 +139,50 @@ the min-SOC is frozen at the current charge level; in his case *Expected relief*
 4. **Victron prerequisites:** In the ESS mode *Keep batteries charged* the min-SOC is ignored, so the battery does not help. And the guard only steps
    in once the effective limit is reached (see the question about the switch *Use peak already reached as limit*).
 
+**My battery needs more than two settings to release it (e.g. Marstek Venus E: mode, timer, power). (from 0.16.2)**
+Use the field *Script at release* of the device *Battery*: the guard starts that script when it releases the battery, in addition to the
+two settings or alone. A second script under *Script after taking back* sets everything back. The guard **passes no variables** to the
+scripts, it only starts them, so write the values into the scripts themselves. Not tested on a real Marstek yet; the entity names
+below are examples and differ by integration (look them up under *Settings > Devices*), and test each script once with *Run*.
+1. **Script that releases** (*Settings > Automations & scenes > Scripts*, three dots > *Edit in YAML*):
+   ```yaml
+   alias: Marstek release for the guard
+   sequence:
+     - action: select.select_option          # 1. mode that lets you set the power yourself
+       target:
+         entity_id: select.marstek_venus_e_work_mode
+       data:
+         option: manual
+     - action: switch.turn_on                # 2. activate the timer / time period
+       target:
+         entity_id: switch.marstek_venus_e_time_period_1
+     - action: number.set_value              # 3. discharge power
+       target:
+         entity_id: number.marstek_venus_e_discharge_power
+       data:
+         value: 2500
+   ```
+2. **Script that sets back** (the mode of before, timer off):
+   ```yaml
+   alias: Marstek back to normal for the guard
+   sequence:
+     - action: switch.turn_off
+       target:
+         entity_id: switch.marstek_venus_e_time_period_1
+     - action: select.select_option
+       target:
+         entity_id: select.marstek_venus_e_work_mode
+       data:
+         option: anti_feed
+   ```
+3. **Device *Battery* in the guard:** *State of charge* and *Minimum state of charge* as usual; *Setting that releases the battery* and
+   the second setting **empty**; *Script at release* = script 1; *Script after taking back* = script 2 (required when no setting is
+   chosen, so a release has an end); *Expected relief* about the discharge power (here 2500 W); a *Maximum duration* (e.g. 30 min) as
+   a safety net. Try it in observe mode first: the log then only says what the guard would do and starts nothing.
+4. **What the log says:** "Marstek: battery released (...)" and "Marstek: script at release started (script....)". If the script is not
+   there or fails, "... not started (...), battery not released, next try in 10 min at the earliest": no setting was changed. If
+   script 2 cannot be started when the guard takes the battery back, it is started as soon as it can be (also after a restart).
+
 **Typical mistakes when setting up a battery (from real cases).**
 - **Entity in the wrong field:** *Setting while recharging* takes the **charge current of the battery** (e.g. with Victron "Ess maxchargecurrent"),
   **not** the charge current of a wallbox (e.g. "Maxcurrent" of the evcharger). Otherwise the guard changes the wallbox current at the *Recharge from*

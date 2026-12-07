@@ -215,15 +215,26 @@ The device type **Battery** releases the home battery in an emergency, without s
 | Field | Meaning |
 |---|---|
 | State of charge, minimum state of charge | released only at or above the minimum, given back if it falls below |
-| Setting that releases the battery + value | e.g. a `number` "maximum output power" with value `800`, or a `select` "mode" with the option `on`; a second setting is optional |
+| Setting that releases the battery + value | e.g. a `number` "maximum output power" with value `800`, or a `select` "mode" with the option `on`; a second setting is optional. Since 0.16.2 both may stay empty if *Script at release* does the release |
+| Script at release (0.16.2) | optional `script`, started when the guard releases the battery: in addition to the settings or alone (e.g. a battery that needs mode, timer and power at once, see the FAQ for the Marstek Venus E). Started once per release (a repetition of the check never starts it twice), only in a real release - in observe mode or with *Observe only* only a log line. The guard passes **no variables** to the script, it only starts it. Alone (without a setting) it needs *Script after taking back*, else a release would have no end |
 | Expected relief (W) | how much the release lowers the import (planning, savings estimate) |
 | Maximum duration | taken back after this time in any case (0 = no limit) |
 | Put the previous values back | on: settings are restored to their values from before the release - **only those that still hold the release value**, so a value set meanwhile by another automation is left alone |
-| Script after taking back | optional, e.g. to let your own automation set the battery (use it instead of restoring if your battery has its own control logic) |
+| Script after taking back | optional, e.g. to let your own automation set the battery (use it instead of restoring if your battery has its own control logic); required with *Script at release* alone |
 
 The battery is offered as a measure only if at least one of its settings differs from the release value (it is
-not "released" twice) and the state of charge allows it. It defaults to priority 10: last. Example:
-`number.battery_max_output_power` → `800` and `select.battery_mode` → `on`.
+not "released" twice) and the state of charge allows it. With *Script at release* alone there is nothing to
+compare: the guard remembers its own release and starts the script again only after it has taken the battery
+back. It defaults to priority 10: last. Example: `number.battery_max_output_power` → `800` and
+`select.battery_mode` → `on`.
+
+**Script at release, what happens when** (0.16.2): the log says "script at release started". If the script is not
+there (unavailable) or its start fails, the release did not happen: no setting is changed, the log says so, and the
+guard leaves the battery alone for 10 minutes before it may try again. With *Script at release* a *Script after
+taking back* that cannot be started is never forgotten: it is started as soon as it is there again (also after a
+restart), at most once a minute; after 24 hours a log line asks you to set the battery back by hand. All other
+conditions (state of charge, maximum duration, *Only while*, priority, observe mode) are the same as without the
+script. Without the field the battery works exactly as in 0.16.1.
 
 ### Heat pumps and other devices with a power limit
 

@@ -145,6 +145,51 @@ vielen Dank für das Beispiel):
 4. **Voraussetzungen beim Victron:** Im ESS-Modus *Batterien geladen halten* wird der Min-SOC ignoriert, der Speicher hilft dann nicht. Damit der
    Wächter überhaupt eingreift, muss die wirksame Grenze erreicht sein (siehe die Frage zum Schalter *Bereits erreichte Spitze als Grenze nutzen*).
 
+**Mein Speicher braucht zum Freigeben mehr als zwei Einstellungen (z. B. Marstek Venus E: Modus, Timer, Leistung). (ab 0.16.2)**
+Nimm das Feld *Skript beim Freigeben* beim Gerät *Batterie*: Der Wächter startet dieses Skript, wenn er die Batterie freigibt, zusätzlich zu
+den beiden Einstellungen oder allein. Ein zweites Skript unter *Skript nach dem Zurücknehmen* stellt alles zurück. Der Wächter **gibt den
+Skripten keine Variablen mit**, er startet sie nur; schreib die Werte also in die Skripte selbst. Noch nicht an einem echten Marstek getestet;
+die Entitätsnamen unten sind Beispiele und heißen je nach Integration anders (unter *Einstellungen > Geräte* nachsehen), und teste jedes
+Skript einmal mit *Ausführen*.
+1. **Skript, das freigibt** (*Einstellungen > Automationen & Szenen > Skripte*, drei Punkte > *In YAML bearbeiten*):
+   ```yaml
+   alias: Marstek freigeben für den Wächter
+   sequence:
+     - action: select.select_option          # 1. Modus, in dem du die Leistung selbst vorgibst
+       target:
+         entity_id: select.marstek_venus_e_work_mode
+       data:
+         option: manual
+     - action: switch.turn_on                # 2. Timer / Zeitraum aktivieren
+       target:
+         entity_id: switch.marstek_venus_e_time_period_1
+     - action: number.set_value              # 3. Entladeleistung
+       target:
+         entity_id: number.marstek_venus_e_discharge_power
+       data:
+         value: 2500
+   ```
+2. **Skript, das zurückstellt** (Modus von vorher, Timer aus):
+   ```yaml
+   alias: Marstek zurück auf normal für den Wächter
+   sequence:
+     - action: switch.turn_off
+       target:
+         entity_id: switch.marstek_venus_e_time_period_1
+     - action: select.select_option
+       target:
+         entity_id: select.marstek_venus_e_work_mode
+       data:
+         option: anti_feed
+   ```
+3. **Gerät *Batterie* im Wächter:** *Ladestand* und *Mindest-Ladestand* wie gewohnt; *Einstellung, die die Batterie freigibt* und die zweite
+   Einstellung **leer**; *Skript beim Freigeben* = Skript 1; *Skript nach dem Zurücknehmen* = Skript 2 (Pflicht, wenn keine Einstellung gewählt
+   ist, damit eine Freigabe ein Ende hat); *Erwartete Entlastung* etwa die Entladeleistung (hier 2500 W); eine *Höchste Dauer* (z. B. 30 min)
+   als Sicherheitsnetz. Zuerst im Beobachten-Modus ausprobieren: Dann sagt das Protokoll nur, was der Wächter tun würde, und startet nichts.
+4. **Was im Protokoll steht:** „Marstek: Batterie freigegeben (...)“ und „Marstek: Skript beim Freigeben gestartet (script....)“. Ist das Skript
+   nicht da oder schlägt es fehl: „... nicht gestartet (...), Freigabe nicht erfolgt, nächster Versuch frühestens in 10 min“, keine Einstellung
+   wurde geändert. Lässt sich Skript 2 beim Zurücknehmen nicht starten, startet der Wächter es, sobald es geht (auch nach einem Neustart).
+
 **Typische Fehler bei der Einrichtung eines Speichers (aus echten Fällen).**
 - **Entität im falschen Feld:** Bei *Einstellung beim Nachladen* gehört der **Ladestrom des Speichers** hin (z. B. beim Victron „Ess maxchargecurrent“),
   **nicht** der Ladestrom einer Wallbox (z. B. „Maxcurrent“ des evchargers). Sonst stellt der Wächter zur *Nachladen ab*-Uhrzeit den Strom der Wallbox
