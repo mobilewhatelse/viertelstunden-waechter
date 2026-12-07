@@ -12,11 +12,12 @@ from sim import START, engine
 
 R = engine.Reading
 LIMIT, MARGIN = 10.0, 0.5   # target 9.5 kW
-IDLE = engine.PC_IDLE_S / 60.0   # minutes a socket must have been idle before its first lock
+IDLE = 5.0   # minutes a socket must have been idle before its first lock (field *rest after the run*, the shortest; default 30)
 
 
 def wm(**kw):
-    d = {"id": "wm", "name": "Waschmaschine", "kind": "switch", "priority": 5, "start_kw": 2.5, "min_power_w": 5}
+    d = {"id": "wm", "name": "Waschmaschine", "kind": "switch", "priority": 5, "start_kw": 2.5, "min_power_w": 5,
+         "start_idle_min": IDLE}
     d.update(kw)
     return engine.DeviceConfig.from_dict(d)
 
@@ -126,7 +127,7 @@ class SocketLockTests(unittest.TestCase):
         self.assertEqual(sock.calls, [])
         self.assertFalse(sock.on, "never switched on by itself")
 
-    def test_switched_on_by_the_user_during_the_lock_goes_off_again_after_the_gap(self):
+    def test_switched_on_by_the_user_during_the_lock_goes_off_again_after_the_rest(self):
         guard, sock = engine.Guard([wm(start_gap_min=3)]), Socket()
         log = drive(guard, sock, lambda t: 8.5, 8)
         self.assertFalse(sock.on)
@@ -137,7 +138,7 @@ class SocketLockTests(unittest.TestCase):
         self.assertNotIn(notes[0][1].kind, ("pc_switch_on",), "nothing is sent for it: the socket is on already")
         offs = kinds(log, "pc_switch_off")
         self.assertEqual(len(offs), 1, texts(log))
-        self.assertGreaterEqual(offs[0] - notes[0][0], 3.0 - 0.01, "only after the minimum gap")
+        self.assertGreaterEqual(offs[0] - notes[0][0], IDLE - 0.01, "only after the rest after the run (review 2, A4)")
         self.assertFalse(sock.on)
 
     def test_switched_on_by_the_user_and_started_is_never_switched_off(self):
@@ -324,7 +325,7 @@ class ConfigFlowTests(unittest.TestCase):
             s = json.loads(_src(f).read_text(encoding="utf-8"))["config_subentries"]["switch"]
             for step in ("user", "reconfigure"):
                 data, desc = s["step"][step]["data"], s["step"][step]["data_description"]
-                for key in ("start_kw", "running_entity", "start_max_min", "start_gap_min", "start_day_h"):
+                for key in ("start_kw", "running_entity", "start_max_min", "start_gap_min", "start_day_h", "start_idle_min"):
                     self.assertIn(key, data, (f, step, key))
                     self.assertIn(key, desc, (f, step, key))
                 for key in ("power_entity", "min_power_w"):   # the power of the socket itself, no second sensor
@@ -342,7 +343,7 @@ class ConfigFlowTests(unittest.TestCase):
         self.assertIn("_precaution_errors(u)", ast.unparse(flow))
         schema = ast.unparse(next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_device_schema"))
         sw = schema[schema.index("elif kind == KIND_SWITCH"):schema.index("elif kind == KIND_SETTING")]
-        for key in ("D_START_KW", "D_RUNNING", "D_START_MAX", "D_START_GAP", "D_START_DAY"):
+        for key in ("D_START_KW", "D_RUNNING", "D_START_MAX", "D_START_GAP", "D_START_DAY", "D_START_IDLE"):
             self.assertIn(key, sw)
         self.assertEqual(sw.count("D_POWER,"), 1, "the power sensor of the socket is the one of the device (not a second field)")
 

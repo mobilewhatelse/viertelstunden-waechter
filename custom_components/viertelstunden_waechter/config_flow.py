@@ -32,7 +32,7 @@ from .const import (
     D_REL2_VALUE, D_RESTORE_ORIG, D_RESTORE_STEPWISE, D_SOC_STEP, D_RECHARGE_AT, D_RECHARGE_ENTITY, D_RECHARGE_VALUE, D_SOC, D_STEP, D_VALUE,
 )
 from .const import D_ART, D_BATTERY_POWER
-from .const import D_RUNNING, D_START_DAY, D_START_GAP, D_START_KW, D_START_MAX
+from .const import D_RUNNING, D_START_DAY, D_START_GAP, D_START_IDLE, D_START_KW, D_START_MAX
 from .const import D_MAY_PAUSE, D_WB_PAUSE, D_WB_PAUSE_VALUE, D_WB_RESUME, D_WB_RESUME_VALUE
 from .engine import KIND_BATTERY, KIND_EVCC, KIND_SCRIPT, KIND_SETTING, KIND_SWITCH, KIND_THROTTLE, KIND_VEHICLE, KIND_WALLBOX
 from .geraete_check import ARTS
@@ -288,7 +288,7 @@ def _device_schema(kind: str, d: dict[str, Any]) -> vol.Schema:
     elif kind == KIND_SWITCH:
         s[vol.Required(D_SWITCH, default=d.get(D_SWITCH, vol.UNDEFINED))] = _ent(["switch", "input_boolean", "light", "fan"])
         s[_opt(D_POWER, d)] = _ent("sensor")
-        s[vol.Required(D_MIN_POWER, default=d.get(D_MIN_POWER, 100))] = _num(0, 20000, 10, "W")
+        s[vol.Required(D_MIN_POWER, default=d.get(D_MIN_POWER, 100))] = _num(0, 20000, 5, "W")   # 5 W: a washing machine
         s[vol.Required(D_POWER_W, default=d.get(D_POWER_W, 0))] = _num(0, 20000, 10, "W")
         s[vol.Required(D_MAX_OFF, default=d.get(D_MAX_OFF, 0))] = _num(0, 1440, 1, "min")
         s[vol.Required(D_PAUSE, default=d.get(D_PAUSE, 0))] = _num(0, 240, 1, "min")
@@ -300,6 +300,7 @@ def _device_schema(kind: str, d: dict[str, Any]) -> vol.Schema:
         s[vol.Required(D_START_MAX, default=d.get(D_START_MAX, 30))] = _num(1, 240, 1, "min")
         s[vol.Required(D_START_GAP, default=d.get(D_START_GAP, 3))] = _num(0, 60, 1, "min")
         s[vol.Required(D_START_DAY, default=d.get(D_START_DAY, 4))] = _num(0, 24, 0.5, "h")
+        s[vol.Required(D_START_IDLE, default=d.get(D_START_IDLE, 30))] = _num(5, 120, 1, "min")   # review 2, A4/B2-1
     elif kind == KIND_SETTING:
         s[vol.Required(D_REL1, default=d.get(D_REL1, vol.UNDEFINED))] = _ent(RELEASE_DOMAINS)
         s[vol.Required(D_REL1_VALUE, default=d.get(D_REL1_VALUE, vol.UNDEFINED))] = TextSelector()
@@ -317,7 +318,7 @@ def _device_schema(kind: str, d: dict[str, Any]) -> vol.Schema:
         # point: KIND_THROTTLE (keep low) once the engine can lock it in advance (engine.PC_KINDS)
         s[vol.Required(D_START_KW, default=d.get(D_START_KW, 0))] = _num(0, 50, 0.1, "kW")
         s[_opt(D_POWER, d)] = _ent("sensor")
-        s[vol.Required(D_MIN_POWER, default=d.get(D_MIN_POWER, 100))] = _num(0, 20000, 10, "W")
+        s[vol.Required(D_MIN_POWER, default=d.get(D_MIN_POWER, 100))] = _num(0, 20000, 5, "W")
         s[_opt(D_RUNNING, d)] = _ent(ON_OFF_DOMAINS)
         s[vol.Required(D_START_MAX, default=d.get(D_START_MAX, 30))] = _num(1, 240, 1, "min")
         s[vol.Required(D_START_GAP, default=d.get(D_START_GAP, 3))] = _num(0, 60, 1, "min")

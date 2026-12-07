@@ -679,7 +679,8 @@
             "running_entity": "Running entity (optional)",
             "start_max_min": "Precautionary lock: maximum duration",
             "start_gap_min": "Precautionary lock: minimum gap",
-            "start_day_h": "Precautionary lock: daily limit"
+            "start_day_h": "Precautionary lock: daily limit",
+            "start_idle_min": "Rest after the run"
           },
           "data_description": {
             "priority": "1 = restricted first, 10 = only when nothing else helps.",
@@ -689,10 +690,11 @@
             "observe_only": "The guard only logs what it would do with this device and does not switch it. Good for trying it out.",
             "power_invert": "On = the power sensor counts consumption as negative.",
             "device_type": "For the device check: a heat pump is compared by outdoor temperature, a water heater by its daily energy.",
-            "start_kw": "Draft for testing, 0 = off. The power the device needs soon after its start (e.g. 2 kW for a washing machine that heats). While the device does not run and the headroom up to the limit is smaller, the guard keeps the socket OFF, so the device cannot be started, and switches it on again as soon as the start fits. Choose the program at the machine beforehand (start time or remote start), so it starts when the socket comes back (if the machine keeps it over a power cut, see its manual). The lock never lasts longer than the maximum duration below. A socket that is off is never touched and never switched on by the guard. A device that runs (power above 'Counts as running above') is never switched off by it, and only after 5 minutes without running. Needs the power sensor of the socket or a running entity.",
-            "running_entity": "Optional, wins over the power sensor: on = the device is running (e.g. the program state of the machine).",
+            "start_kw": "Draft for testing, 0 = off. The power the device needs soon after its start (e.g. 2 kW for a washing machine that heats). While the device does not run and the headroom up to the limit is smaller, the guard keeps the socket OFF, so the device cannot be started, and switches it on again as soon as the start fits. Choose the program at the machine beforehand (start time or remote start), so it starts when the socket comes back (if the machine keeps it over a power cut, see its manual). The lock never lasts longer than the maximum duration below. A socket that is off is never touched and never switched on by the guard. While 'Switch on again only while' (if set) is off, it does not lock. The precautionary lock never switches off a device that runs (power above 'Counts as running above' or the running entity on), and only after the rest after the run (below). The normal control may still switch a running device off at a peak (priority 10 = last lever). Needs the power sensor of the socket or a running entity.",
+            "running_entity": "Optional, in addition to the power sensor: on = the device is running (e.g. the program state of the machine). The device counts as running when the entity is on or the power is above 'Counts as running above'.",
             "start_max_min": "A precautionary lock never lasts longer. Then the socket is switched on again and not kept off in advance for the same time.",
-            "start_gap_min": "At least this long between two changes of the socket (off, on). If someone switches the socket on during the lock and the device does not start, it goes off again after this time at the earliest.",
+            "start_gap_min": "At least this long between two changes of the socket (off, on).",
+            "start_idle_min": "Locked at the earliest this long after the last run (5 to 120 min). Pauses in the program up to this length are protected (soaking, pumping). If your program has longer pauses below 'Counts as running above', use a running entity (program state), else the guard may switch the machine off in the pause; check it first with 'Observe only'. If you switch the socket on yourself during the lock, the same rest holds: the guard does not switch it off again within it; if the device does not start in it, the lock holds again after it. After a restart it counts from the start.",
             "start_day_h": "At most this many hours of precautionary lock per calendar day (0 = no daily limit). When reached, no further precautionary lock until the next day.",
             "power_entity": "Power of the socket. Tells whether the device is running (and how much switching it off would save).",
             "min_power_w": "Above this power the device counts as running: it is switched off only above it (normal control), and the precautionary lock never switches it off above it. For a washing machine just above its standby (e.g. 5 W)."
@@ -719,7 +721,8 @@
             "running_entity": "Running entity (optional)",
             "start_max_min": "Precautionary lock: maximum duration",
             "start_gap_min": "Precautionary lock: minimum gap",
-            "start_day_h": "Precautionary lock: daily limit"
+            "start_day_h": "Precautionary lock: daily limit",
+            "start_idle_min": "Rest after the run"
           },
           "data_description": {
             "priority": "1 = restricted first, 10 = only when nothing else helps.",
@@ -729,10 +732,11 @@
             "observe_only": "The guard only logs what it would do with this device and does not switch it. Good for trying it out.",
             "power_invert": "On = the power sensor counts consumption as negative.",
             "device_type": "For the device check: a heat pump is compared by outdoor temperature, a water heater by its daily energy.",
-            "start_kw": "Draft for testing, 0 = off. The power the device needs soon after its start (e.g. 2 kW for a washing machine that heats). While the device does not run and the headroom up to the limit is smaller, the guard keeps the socket OFF, so the device cannot be started, and switches it on again as soon as the start fits. Choose the program at the machine beforehand (start time or remote start), so it starts when the socket comes back (if the machine keeps it over a power cut, see its manual). The lock never lasts longer than the maximum duration below. A socket that is off is never touched and never switched on by the guard. A device that runs (power above 'Counts as running above') is never switched off by it, and only after 5 minutes without running. Needs the power sensor of the socket or a running entity.",
-            "running_entity": "Optional, wins over the power sensor: on = the device is running (e.g. the program state of the machine).",
+            "start_kw": "Draft for testing, 0 = off. The power the device needs soon after its start (e.g. 2 kW for a washing machine that heats). While the device does not run and the headroom up to the limit is smaller, the guard keeps the socket OFF, so the device cannot be started, and switches it on again as soon as the start fits. Choose the program at the machine beforehand (start time or remote start), so it starts when the socket comes back (if the machine keeps it over a power cut, see its manual). The lock never lasts longer than the maximum duration below. A socket that is off is never touched and never switched on by the guard. While 'Switch on again only while' (if set) is off, it does not lock. The precautionary lock never switches off a device that runs (power above 'Counts as running above' or the running entity on), and only after the rest after the run (below). The normal control may still switch a running device off at a peak (priority 10 = last lever). Needs the power sensor of the socket or a running entity.",
+            "running_entity": "Optional, in addition to the power sensor: on = the device is running (e.g. the program state of the machine). The device counts as running when the entity is on or the power is above 'Counts as running above'.",
             "start_max_min": "A precautionary lock never lasts longer. Then the socket is switched on again and not kept off in advance for the same time.",
-            "start_gap_min": "At least this long between two changes of the socket (off, on). If someone switches the socket on during the lock and the device does not start, it goes off again after this time at the earliest.",
+            "start_gap_min": "At least this long between two changes of the socket (off, on).",
+            "start_idle_min": "Locked at the earliest this long after the last run (5 to 120 min). Pauses in the program up to this length are protected (soaking, pumping). If your program has longer pauses below 'Counts as running above', use a running entity (program state), else the guard may switch the machine off in the pause; check it first with 'Observe only'. If you switch the socket on yourself during the lock, the same rest holds: the guard does not switch it off again within it; if the device does not start in it, the lock holds again after it. After a restart it counts from the start.",
             "start_day_h": "At most this many hours of precautionary lock per calendar day (0 = no daily limit). When reached, no further precautionary lock until the next day.",
             "power_entity": "Power of the socket. Tells whether the device is running (and how much switching it off would save).",
             "min_power_w": "Above this power the device counts as running: it is switched off only above it (normal control), and the precautionary lock never switches it off above it. For a washing machine just above its standby (e.g. 5 W)."
