@@ -148,6 +148,44 @@ The device types:
 Each device has a **priority** (1 = restricted first, 10 = only if nothing else helps), an optional
 *intervention only while* entity, and for switches/scripts a maximum off time.
 
+### Keeping a socket off in advance, e.g. a washing machine (0.16.2, draft, off by default)
+
+Normally the guard acts on a switchable device only once it runs, and then switches it off - bad for a washing machine in the
+middle of its program. With the field **Start power** it keeps the socket off **beforehand** instead: while the device does not
+run and the headroom up to the limit is smaller than the start power, the socket stays **off** (the device cannot be started);
+once the start has fitted for two minutes, it switches the socket **on** again.
+
+| Field | Example | Meaning |
+|---|---|---|
+| Start power | 2 kW | 0 = off (as before). What the device needs soon after its start; for a washing machine its heating |
+| Power sensor | `sensor.washing_machine_power` | the power of the socket itself, no second sensor; needed unless a running entity is set |
+| Counts as running above | 5 W | just above standby: above it the device runs and is **never** switched off in advance |
+| Running entity (optional) | program state of the machine | wins over the power sensor (on = runs) |
+| Maximum duration | 30 min | the socket is never kept off in advance for longer |
+| Minimum gap | 3 min | between off and on |
+| Daily limit | 4 h | at most this long per day (0 = none) |
+
+**Important:**
+
+- **Choose the program at the machine beforehand.** While the socket is off you cannot start the washing machine. Preset the
+  program (start time or remote start of the machine), then it starts when the socket comes back. This works only if your
+  machine keeps the preset over a power cut or resumes its program (see its manual); otherwise start it once the socket is on
+  again (log: "switched on again"). The lock never lasts longer than the maximum duration.
+- **Never in the middle of a program.** Above *counts as running above* the precautionary lock never switches off, and it waits
+  5 minutes after the last run (pauses in the program, soaking). The normal control may still switch off a running device at a
+  peak, as before; give the washing machine priority 10, then it is the last lever.
+- **What was off stays off.** A socket that is off is never touched and never switched on by the guard. It switches on only
+  what it switched off itself, only while it is still off and *Switch on again only while* allows it.
+- **Switched on by you:** if you switch the socket on during the lock and start the device, it stays on. If you do not start it
+  and the headroom is still too small, the guard switches it off again after the minimum gap.
+- **What "only below 9 kW" looks like:** the guard uses the headroom of the quarter hour (headroom = the smaller of *allowed* and
+  target, minus the grid import; target = limit − safety margin), not a fixed house power. With a 10 kW limit and 0.5 kW margin
+  (target 9.5 kW) and a start power of 0.5 kW the socket stays off while more than about 9 kW flow. With the real heating power
+  (e.g. 2 kW) it locks from about 7.5 kW, and the whole program then fits below the limit.
+
+Observe first (*Observe only* at the device): the log then says "would have been switched off ...". Details (German):
+[draft: precautionary lock](ENTWURF_VORSORGLICHE_SPERRE.md).
+
 The guard knows no brands, only roles. Any wallbox whose integration offers a settable charging current works
 (phase switching optional); a home battery is controlled through two small scripts, because every battery is
 controlled differently. Wallboxes that can only be started and stopped are not supported (the car is never

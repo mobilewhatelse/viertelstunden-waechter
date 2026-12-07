@@ -246,6 +246,18 @@ der Leistung der Umwälzpumpe lassen (Standard 100 W), sonst bricht die Sperre S
 `precaution` des Status-Sensors je Gerät die Sperren von heute (Anzahl, Minuten, längste), und um Mitternacht steht eine Zeile für
 den Vortag im Protokoll. Mehr in [Entwurf: Vorsorgliche Sperre](ENTWURF_VORSORGLICHE_SPERRE.md).
 
+**Kann der Wächter verhindern, dass die Waschmaschine startet, solange der Verbrauch hoch ist?** (ab 0.16.2, Entwurf)
+Ja, wenn sie an einer schaltbaren Steckdose mit Leistungsmessung hängt: beim Gerät *Schaltbar* die **Anlaufleistung** eintragen
+(z. B. 2 kW, die Heizung), *Läuft ab* knapp über den Standby setzen (z. B. 5 W). Solange die Maschine nicht läuft und der
+Spielraum kleiner ist, bleibt die Steckdose aus; reicht er zwei Minuten lang, geht sie wieder an. Eine laufende Maschine
+(Leistung über *Läuft ab*) schaltet die Sperre nie ab, und erst 5 Minuten nach dem letzten Lauf. Eine Steckdose, die aus war,
+schaltet der Wächter nie ein. Wichtig: Während die Steckdose aus ist, lässt sich die Maschine nicht starten; das Programm vorher
+wählen (Startzeit, Fernstart) klappt nur, wenn die Maschine die Vorwahl über eine Stromunterbrechung behält. Länger als die
+*Höchstdauer* (Standard 30 min) dauert die Sperre nie. Eine feste Grenze „nur unter 9 kW“ gibt es nicht: Der Wächter rechnet
+mit dem Spielraum der Viertelstunde (Ziel minus Netzbezug). Bei Grenze 10 kW und Abstand 0,5 kW wirkt eine Anlaufleistung von
+0,5 kW wie „aus, solange mehr als etwa 9 kW fließen“. Zuerst mit *Nur beobachten* testen. Mehr in der
+[Anleitung](ANLEITUNG.md#steckdose-vorsorglich-aus-lassen-z-b-waschmaschine-ab-0162-entwurf-standard-aus).
+
 **Warum komme ich trotz Wächter über die Grenze?**
 Der Wächter kann nur senken, was er steuern darf, und nur so schnell, wie die Geräte und ihre Messwerte reagieren. Die häufigsten
 Gründe: Es läuft mehr, als sich abschalten oder drosseln lässt (Herd, Backofen, Wärmepumpe ohne Eintrag). Ein Gerät steht auf

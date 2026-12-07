@@ -187,6 +187,47 @@ Poolpumpe, Boiler, Heizstab, Klimaanlage, Wärmepumpe über SG-Ready-Kontakt …
 Ein abgeschaltetes Gerät bleibt mindestens 5 Minuten aus. Wieder eingeschaltet wird nur, was der Wächter selbst
 ausgeschaltet hat – und nur, wenn es noch aus ist.
 
+#### Steckdose vorsorglich aus lassen, z. B. Waschmaschine (ab 0.16.2, Entwurf, Standard aus)
+
+Normal greift der Wächter bei einem schaltbaren Gerät erst ein, wenn es schon läuft, und schaltet es dann ab – bei einer
+Waschmaschine mitten im Waschgang ungünstig. Mit dem Feld **Anlaufleistung** hält er die Steckdose stattdessen **vorher** aus:
+Solange das Gerät nicht läuft und der Spielraum bis zur Grenze kleiner ist als die Anlaufleistung, bleibt die Steckdose **aus**
+(das Gerät lässt sich dann nicht starten); sobald der Anlauf zwei Minuten lang passt, schaltet er sie wieder **ein**.
+
+| Feld | Beispiel | Bedeutung |
+|---|---|---|
+| Anlaufleistung | 2 kW | 0 = aus (wie bisher). Was das Gerät bald nach dem Start braucht, bei einer Waschmaschine die Heizung |
+| Leistungssensor | `sensor.waschmaschine_leistung` | die Leistung der Steckdose selbst, kein zweiter Sensor nötig; Pflicht, wenn keine Läuft-Entität gesetzt ist |
+| Läuft ab | 5 W | knapp über dem Standby: darüber läuft das Gerät und wird **nie** vorsorglich ausgeschaltet |
+| Läuft-Entität (optional) | Programmstatus der Maschine | hat Vorrang vor dem Leistungssensor (an = läuft) |
+| Höchstdauer | 30 min | länger bleibt die Steckdose nie vorsorglich aus |
+| Mindestabstand | 3 min | zwischen Aus und An |
+| Tagesgrenze | 4 h | höchstens so lange je Tag vorsorglich aus (0 = keine) |
+
+**Wichtig:**
+
+- **Programm am Gerät vorwählen.** Solange die Steckdose aus ist, kannst du die Waschmaschine nicht starten. Wähle das
+  Programm vor (Startzeit- oder Fernstart-Funktion der Maschine), dann startet sie, sobald die Steckdose wieder an ist. Das
+  klappt nur, wenn deine Maschine die Vorwahl nach einer Stromunterbrechung behält oder das Programm fortsetzt (steht in ihrer
+  Anleitung); sonst startest du sie, wenn die Steckdose wieder an ist (Protokoll: „wieder eingeschaltet“). Die Sperre dauert
+  nie länger als die Höchstdauer.
+- **Nie mitten im Waschgang.** Liegt die Leistung über *Läuft ab*, schaltet die vorsorgliche Sperre nie ab. Zusätzlich wartet
+  sie nach dem letzten Lauf 5 Minuten (Pausen im Programm, Einweichen). Die normale Regelung kann ein laufendes Gerät bei einer
+  Spitze weiter abschalten wie bisher; gib der Waschmaschine Priorität 10, dann ist sie der letzte Hebel.
+- **Was aus war, bleibt aus.** Eine Steckdose, die aus ist, fasst der Wächter nicht an und schaltet sie nie ein. Wieder
+  eingeschaltet wird nur, was er selbst ausgeschaltet hat, nur wenn es noch aus ist und *Nur wieder einschalten, solange* es
+  erlaubt.
+- **Selbst eingeschaltet:** Schaltest du die Steckdose während der Sperre ein und startest das Gerät, bleibt sie an. Startest du
+  es nicht und reicht der Spielraum weiter nicht, schaltet der Wächter sie nach dem Mindestabstand wieder aus.
+- **Wie „nur unter 9 kW einschaltbar“ aussieht:** Der Wächter rechnet mit dem Spielraum der Viertelstunde
+  (Spielraum = kleiner Wert aus *erlaubt* und Ziel, minus Netzbezug; Ziel = Grenze − Sicherheitsabstand), nicht mit einer festen
+  Hausleistung. Bei Grenze 10 kW und Abstand 0,5 kW (Ziel 9,5 kW) und Anlaufleistung 0,5 kW bleibt die Steckdose aus, solange
+  mehr als etwa 9 kW fließen. Mit der echten Heizleistung (z. B. 2 kW) sperrt er schon ab etwa 7,5 kW, dafür passt der ganze
+  Waschgang unter die Grenze.
+
+Zuerst beobachten (*Nur beobachten* am Gerät): Im Protokoll steht dann „hätte vorsorglich ausgeschaltet …“. Details:
+[Entwurf: Vorsorgliche Sperre](ENTWURF_VORSORGLICHE_SPERRE.md).
+
 ### Batterie (direkt freigeben)
 
 Für den **Hausakku** braucht es keine Skripte und keine Hilfs-Vorlagen: Der Gerätetyp **Batterie** gibt ihn im

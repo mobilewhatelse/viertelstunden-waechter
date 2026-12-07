@@ -15,9 +15,14 @@ den Verdichter. Die vorsorgliche Sperre verhindert den Anlauf, solange er nicht 
 > schon wieder weg sein, wenn die Wärmepumpe endlich anläuft; jede vorsorgliche Sperre kann den Start zusätzlich um diese
 > Wartezeit verschieben. Deshalb **zuerst im Beobachten-Modus testen** und im Protokoll prüfen, wie oft gesperrt würde.
 
+> **Ab 0.16.2 auch für schaltbare Steckdosen** (Wunsch eines Nutzers: „Waschmaschine lässt sich nur einschalten, wenn die
+> Leistung unter etwa 9 kW ist“). Statt des Sperrwerts hält der Wächter die Steckdose **aus**; siehe Abschnitt
+> [Schaltbare Steckdose](#schaltbare-steckdose-ab-0162). Alles hier Beschriebene gilt dort ebenso, mit den dort genannten
+> Unterschieden.
+
 ## Funktionsweise
 
-Alle 20 Sekunden, für jedes Gerät vom Typ *Einstellung ändern* mit einer Anlaufleistung größer 0:
+Alle 20 Sekunden, für jedes Gerät vom Typ *Einstellung ändern* (ab 0.16.2 auch *Schaltbar*) mit einer Anlaufleistung größer 0:
 
 - **Spielraum** = `min(erlaubt, Ziel) − Netzbezug` (Netzbezug als Mittel der letzten 60 Sekunden, wie bei der normalen
   Regelung). *Erlaubt* ist der Durchschnitt, der bis zum Ende der Viertelstunde noch passt, *Ziel* = Grenze − Sicherheitsabstand.
@@ -103,8 +108,49 @@ alle 30 s oder seltener meldet, zählen nicht: er sieht die Spitze nicht). Er wi
 - **Nutzen realistisch:** Die Sperre prüft nur den Moment des Starts. Steigt die Hauslast während eines 30-Minuten-Laufs, greift
   ohnehin die normale Regelung. In der Simulation (Grenze 7 kW, Anlauf 4,5 kW) gab es mit und ohne Sperre fast gleich viele
   Viertelstunden über der Grenze; der Nutzen ist vor allem weniger „starten und gleich wieder abwürgen“.
-- Nur der Typ *Einstellung ändern*. Erweiterungspunkte im Code: `engine.PC_KINDS`, `Guard._pc_lock` (Befehl je Typ) und der Block
-  im Config-Flow (`_device_schema`, Typ *Einstellung ändern*).
+- Nur die Typen *Einstellung ändern* und (ab 0.16.2) *Schaltbar*. Erweiterungspunkte im Code: `engine.PC_KINDS`,
+  `Guard._pc_lock` (Befehl je Typ) und die Blöcke im Config-Flow (`_device_schema`). Eine *Leistung drosseln* (niedrig halten)
+  bräuchte eigenes Sperren und Freigeben.
+
+## Schaltbare Steckdose (ab 0.16.2)
+
+Ein Gerät vom Typ *Schaltbar* (Steckdose, Schalter, auch `light`/`fan`) mit Anlaufleistung größer 0. Gedacht für Geräte, die man
+nicht mitten im Lauf abschalten will, etwa eine Waschmaschine.
+
+- **Sperren = Steckdose aus.** Der Wächter schaltet die Steckdose aus, solange das Gerät nicht läuft und der Spielraum kleiner als
+  die Anlaufleistung ist. Das Gerät lässt sich dann **nicht starten**. **Freigeben = Steckdose wieder an**, sobald der Spielraum
+  120 s lang mindestens Anlaufleistung + 0,2 kW beträgt (wie oben). Protokoll: „Vorsorgliche Sperre: Waschmaschine ausgeschaltet
+  (Spielraum 1,0 kW, Anlauf 2,0 kW), das Gerät lief nicht“ und „… wieder eingeschaltet (Spielraum 2,5 kW)“.
+- **Läuft es?** Der Leistungssensor der Steckdose (kein zweiter Sensor) gegen *Läuft ab*, oder die Läuft-Entität (Vorrang).
+  *Läuft ab* knapp über den Standby setzen (z. B. 5 W). Über *Läuft ab* schaltet die vorsorgliche Sperre **nie** ab. Zusätzlich
+  sperrt sie erst, wenn das Gerät **5 Minuten** lang nicht gelaufen ist (`PC_IDLE_S`): Pausen im Waschprogramm (Einweichen,
+  Abpumpen) beenden so keinen Waschgang. Nach einem Neustart zählen die 5 Minuten ab dem Start.
+- **Schattenwert: Was aus war, bleibt aus.** Gesperrt wird nur eine Steckdose, die **an** ist (sonst gibt es nichts aus zu
+  halten). Beim Ausschalten merkt sich der Koordinator ihren Zustand von vorher (`battery_orig`, gespeichert wie bei
+  *Einstellung ändern*). Beim Freigeben schaltet er sie nur ein, wenn sie vorher **an** war, **jetzt noch aus** ist und *Nur wieder
+  einschalten, solange* (falls gesetzt) es erlaubt; sonst Protokollzeile „bleibt aus“. Das entspricht beim Typ *Einstellung
+  ändern* dem Zurückstellen „nur, was noch den Sperrwert hat“: Den Sperrwert hat hier die Steckdose „aus“, den Wert von vorher
+  „an“. Eine Steckdose, die von Anfang an aus war, fasst der Wächter nie an und schaltet sie nie ein.
+- **Von jemand anderem eingeschaltet:** Wird die Steckdose während der Sperre eingeschaltet (Taste, App, Automation) und das
+  Gerät läuft nicht an, endet die Sperre ohne Befehl (Zeile „wurde eingeschaltet (nicht vom Wächter) …“). Reicht der Spielraum
+  weiter nicht, schaltet der Wächter sie **nach dem Mindestabstand** wieder aus (nie, wenn die Leistung über *Läuft ab* liegt).
+  Läuft das Gerät an, bleibt sie an. Ging die Steckdose nach dem Ausschalten nie aus (Befehl kam nicht an), gilt wie oben „Sperre
+  nicht übernommen“ (10 min Ruhe).
+- **Zurückstellen wird nachgeholt:** Ist die Steckdose beim Freigeben nicht erreichbar oder schlägt der Befehl fehl, schaltet der
+  Wächter sie ein, sobald sie wieder erreichbar ist und **noch aus** ist (wie oben, höchstens ein Versuch je Minute, nach 24 h ein
+  Hinweis unter *Reparaturen*). Ist sie dann an, bleibt alles, wie es ist.
+- **Programm vorwählen:** Damit die Waschmaschine nach der Freigabe startet, das Programm vorher wählen (Startzeit, Fernstart).
+  Das klappt nur, wenn die Maschine die Vorwahl über eine Stromunterbrechung behält oder das Programm fortsetzt; sonst nach der
+  Freigabe von Hand starten. Länger als die Höchstdauer bleibt die Steckdose nie aus.
+- **Kein Vorschlag für die Anlaufleistung:** Die gemessene Spitze der ersten drei Minuten passt bei einer Waschmaschine nicht (sie
+  heizt erst nach dem Wasserzulauf). Die Heizleistung vom Typenschild nehmen (meist 2 bis 2,2 kW). Karte und Attribut zeigen die
+  Steckdose erst mit eingetragener Anlaufleistung.
+- **„Nur unter 9 kW einschaltbar“:** Eine feste Hausleistungs-Schwelle gibt es bewusst nicht. Gesperrt wird, wenn
+  Spielraum = min(erlaubt, Ziel) − Netzbezug kleiner als die Anlaufleistung ist. Bei Grenze 10 kW, Abstand 0,5 kW (Ziel 9,5 kW)
+  und Anlaufleistung 0,5 kW heißt das: aus, solange mehr als etwa 9 kW fließen, wieder an unter etwa 8,8 kW (+0,2 kW
+  Abstand). Spät in einer schon vollen Viertelstunde ist *erlaubt* kleiner als das Ziel, dann sperrt er früher.
+- **Normale Regelung unverändert:** Bei einer Spitze kann die normale Regelung eine laufende Waschmaschine weiter abschalten
+  (wie bisher bei jedem schaltbaren Gerät). Wer das nicht will: Priorität 10 (letzter Hebel).
 
 ## So testen
 
@@ -129,7 +175,11 @@ Spielraum, Höchstdauer, Mindestabstand, Tagesgrenze, Mitternacht, Tagessumme na
 Sperren begrenzen die echten nicht, läuft schon, Beobachten, Nur beobachten, Neustart, fehlende Messwerte, EVU-Sperre schon aktiv, ohne Sensor,
 Sperre nicht übernommen, Komfort-Minimum, Feld 0 = wie bisher, andere Typen, Vorschlag, Dashboard, Config-Flow),
 `tests/test_vorsorge_zaehler.py` (Tageszähler) und `tests/install/coord_restore_retry_test.py` (Relais beim Freigeben nicht
-erreichbar → Freigabe nachgeholt; kommt es frei zurück, wird nichts geschrieben).
+erreichbar → Freigabe nachgeholt; kommt es frei zurück, wird nichts geschrieben). Steckdose (0.16.2):
+`tests/test_vorsorge_steckdose.py` (aus und wieder an, läuft = nie aus, Pause im Programm, Steckdose vorher aus bleibt aus, vom
+Nutzer eingeschaltet → nach dem Mindestabstand wieder aus, Beobachten, Höchstdauer, Tagesgrenze, Mindestabstand, nicht
+übernommen, Neustart, Anlaufleistung 0 = wie bisher, Config-Flow, Karte) und `tests/install/coord_steckdose_sperre_test.py`
+(Schattenwert, Zeitplan-Entität, Nachholen, Neustart, Engine und Koordinator zusammen).
 
 ## Kommentar für Issue 5 (nicht gepostet; Stand 22.11.: Sperre kommt als Beta mit 0.15.1 am 13.12.)
 

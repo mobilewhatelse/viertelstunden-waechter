@@ -236,6 +236,17 @@ It has one: the field *Minimum gap* is the minimum time between lock and release
 circulation pump (default 100 W), otherwise the lock breaks off starts. From 0.16.2 the attribute `precaution` of the status
 sensor shows today's locks per device (number, minutes, longest), and at midnight one line for the day before goes into the log.
 
+**Can the guard keep the washing machine from starting while the use is high?** (from 0.16.2, draft)
+Yes, if it is plugged into a switchable socket with power measurement: at the device *Switchable* enter the **Start power** (e.g.
+2 kW, its heating) and set *Counts as running above* just above standby (e.g. 5 W). While the machine does not run and the
+headroom is smaller, the socket stays off; once it has fitted for two minutes, the socket goes on again. A running machine (power
+above *Counts as running above*) is never switched off by the lock, and only 5 minutes after its last run. A socket that was off
+is never switched on by the guard. Important: while the socket is off the machine cannot be started; presetting the program
+(start time, remote start) works only if the machine keeps it over a power cut. The lock never lasts longer than the *Maximum
+duration* (default 30 min). There is no fixed "only below 9 kW": the guard uses the headroom of the quarter hour (target minus
+grid import). With a 10 kW limit and 0.5 kW margin a start power of 0.5 kW acts like "off while more than about 9 kW flow". Test
+with *Observe only* first. More in the [manual](MANUAL.md#keeping-a-socket-off-in-advance-eg-a-washing-machine-0162-draft-off-by-default).
+
 **Why do I get above the limit although the guard is running?**
 The guard can only lower what it may control, and only as fast as the devices and their readings react. The usual reasons: more is
 running than can be switched off or throttled (cooker, oven, a heat pump that is not entered). A device is set to *Observe only*.
