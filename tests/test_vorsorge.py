@@ -282,11 +282,12 @@ class PrecautionTests(unittest.TestCase):
         self.assertEqual(engine.DeviceConfig.from_dict(base).start_kw, 0.0)
 
     def test_other_kinds_are_not_locked_yet(self):
-        sw = engine.DeviceConfig.from_dict({"id": "hp", "name": "WP", "kind": "switch", "start_kw": 5.0})
-        guard = engine.Guard([sw])
+        # 0.16.2: a switchable socket can be locked too (tests/test_vorsorge_steckdose.py); a throttle still not
+        th = engine.DeviceConfig.from_dict({"id": "hp", "name": "WP", "kind": "throttle", "start_kw": 5.0})
+        guard = engine.Guard([th])
         acts = []
         for i in range(6):
-            acts += guard.step(START + timedelta(seconds=20 * i), 5.5, None, {"hp": R(power_w=0.0, is_on=True)}, LIMIT, MARGIN, True)
+            acts += guard.step(START + timedelta(seconds=20 * i), 5.5, None, {"hp": R(power_w=0.0, value=100.0)}, LIMIT, MARGIN, True)
         self.assertEqual(acts, [])
 
 
@@ -357,7 +358,7 @@ class CoordinatorTests(unittest.TestCase):
         node.returns = None
         node.args.args[0].annotation = None
         now = datetime(2026, 12, 2, 8, 0)
-        ns = {"Any": object, "KIND_SETTING": "setting", "D_KIND": "kind", "D_NAME": "name", "D_START_KW": "start_kw",
+        ns = {"Any": object, "KIND_SETTING": "setting", "KIND_SWITCH": "switch", "D_KIND": "kind", "D_NAME": "name", "D_START_KW": "start_kw",
               "dt_util": SimpleNamespace(now=lambda: now)}
         exec(compile(ast.Module(body=[node], type_ignores=[]), "coordinator.py", "exec"), ns)  # noqa: S102
         p = pr.Protokoll()
@@ -424,8 +425,8 @@ class ConfigFlowTests(unittest.TestCase):
             self.assertIn("start_needs_sensor", s["error"])
             self.assertIn("start_needs_restore", s["error"])
             self.assertIn("start_day_range", s["error"])
-            other = json.loads((pkg / f).read_text(encoding="utf-8"))["config_subentries"]["switch"]["step"]["user"]["data"]
-            self.assertNotIn("start_kw", other, "only at the kind change a setting for now")
+            other = json.loads((pkg / f).read_text(encoding="utf-8"))["config_subentries"]["throttle"]["step"]["user"]["data"]
+            self.assertNotIn("start_kw", other, "change a setting and (0.16.2) switchable, not a throttle")
 
 
 class SuggestionTests(unittest.TestCase):

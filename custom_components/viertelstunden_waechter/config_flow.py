@@ -293,6 +293,13 @@ def _device_schema(kind: str, d: dict[str, Any]) -> vol.Schema:
         s[vol.Required(D_MAX_OFF, default=d.get(D_MAX_OFF, 0))] = _num(0, 1440, 1, "min")
         s[vol.Required(D_PAUSE, default=d.get(D_PAUSE, 0))] = _num(0, 240, 1, "min")
         s[_opt(D_RESTORE, d)] = _ent(ON_OFF_DOMAINS)
+        # precautionary lock (0.16.2, user wish: washing machine): start power 0 = off. The power sensor and *counts as running
+        # above* of the socket above tell whether the device runs (no second sensor)
+        s[vol.Required(D_START_KW, default=d.get(D_START_KW, 0))] = _num(0, 50, 0.1, "kW")
+        s[_opt(D_RUNNING, d)] = _ent(ON_OFF_DOMAINS)
+        s[vol.Required(D_START_MAX, default=d.get(D_START_MAX, 30))] = _num(1, 240, 1, "min")
+        s[vol.Required(D_START_GAP, default=d.get(D_START_GAP, 3))] = _num(0, 60, 1, "min")
+        s[vol.Required(D_START_DAY, default=d.get(D_START_DAY, 4))] = _num(0, 24, 0.5, "h")
     elif kind == KIND_SETTING:
         s[vol.Required(D_REL1, default=d.get(D_REL1, vol.UNDEFINED))] = _ent(RELEASE_DOMAINS)
         s[vol.Required(D_REL1_VALUE, default=d.get(D_REL1_VALUE, vol.UNDEFINED))] = TextSelector()
@@ -306,8 +313,8 @@ def _device_schema(kind: str, d: dict[str, Any]) -> vol.Schema:
         s[vol.Required(D_MAX_OFF, default=d.get(D_MAX_OFF, 0))] = _num(0, 1440, 1, "min")
         s[vol.Required(D_RESTORE_ORIG, default=d.get(D_RESTORE_ORIG, True))] = BooleanSelector()
         s[_opt(D_OFF_SCRIPT, d)] = _ent("script")
-        # precautionary lock (0.15.1, issue #5): start power 0 = off. Extension point: the same block for KIND_SWITCH
-        # (keep off) or KIND_THROTTLE (keep low) once the engine can lock them in advance (engine.PC_KINDS)
+        # precautionary lock (0.15.1, issue #5): start power 0 = off. KIND_SWITCH has it since 0.16.2 (keep off); extension
+        # point: KIND_THROTTLE (keep low) once the engine can lock it in advance (engine.PC_KINDS)
         s[vol.Required(D_START_KW, default=d.get(D_START_KW, 0))] = _num(0, 50, 0.1, "kW")
         s[_opt(D_POWER, d)] = _ent("sensor")
         s[vol.Required(D_MIN_POWER, default=d.get(D_MIN_POWER, 100))] = _num(0, 20000, 10, "W")
@@ -426,6 +433,8 @@ def device_title(d: dict[str, Any], kind: str | None = None) -> str:
         what = f"{int(d.get(D_MAX_CURRENT, 16))}→{int(d.get(D_MIN_CURRENT, 6))} A" + (", 1~" if d.get(D_ONE_PHASE) else "")
     elif kind == KIND_SWITCH:
         what = f"aus ab {int(d.get(D_MIN_POWER, 100))} W" + (f", ≤ {int(d.get(D_MAX_OFF))} min" if d.get(D_MAX_OFF) else "")
+        if float(d.get(D_START_KW) or 0) > 0:
+            what += f", vorsorglich ab {float(d[D_START_KW]):g} kW Anlauf"
     elif kind == KIND_VEHICLE:
         return f"Ladeplan · {d.get(D_NAME, '?')} · bis {int(d.get(D_TARGET_SOC, 80))} % zur Abfahrt"
     elif kind == KIND_SETTING:
@@ -741,6 +750,9 @@ class WallboxFlow(_DeviceFlow):
 
 class SwitchFlow(_DeviceFlow):
     kind = KIND_SWITCH
+
+    def _validate(self, u: dict[str, Any]) -> dict[str, str]:
+        return _precaution_errors(u)   # 0.16.2: precautionary lock of the socket (a switch is always switched back itself)
 
 
 class ScriptFlow(_DeviceFlow):

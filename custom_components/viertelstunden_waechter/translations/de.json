@@ -674,7 +674,12 @@
             "pause_min": "Pause nach dem Zurücknehmen",
             "observe_only": "Nur beobachten",
             "power_invert": "Vorzeichen umkehren (Leistungssensor)",
-            "device_type": "Art des Geräts (optional)"
+            "device_type": "Art des Geräts (optional)",
+            "start_kw": "Anlaufleistung (vorsorgliche Sperre, Entwurf)",
+            "running_entity": "Läuft-Entität (optional)",
+            "start_max_min": "Vorsorgliche Sperre: Höchstdauer",
+            "start_gap_min": "Vorsorgliche Sperre: Mindestabstand",
+            "start_day_h": "Vorsorgliche Sperre: Tagesgrenze"
           },
           "data_description": {
             "priority": "1 = wird zuerst eingeschränkt, 10 = nur wenn sonst nichts hilft.",
@@ -683,7 +688,14 @@
             "pause_min": "Nach dem Wiedereinschalten so lange warten, bevor wieder ausgeschaltet wird (Verdichterschutz).",
             "observe_only": "Der Wächter schreibt nur ins Protokoll, was er mit diesem Gerät tun würde, und schaltet es nicht. Gut zum Ausprobieren.",
             "power_invert": "An = der Leistungssensor zählt den Verbrauch negativ.",
-            "device_type": "Für den Geräte-Check: eine Wärmepumpe wird nach Außentemperatur verglichen, ein Boiler nach seiner Tagesenergie."
+            "device_type": "Für den Geräte-Check: eine Wärmepumpe wird nach Außentemperatur verglichen, ein Boiler nach seiner Tagesenergie.",
+            "start_kw": "Entwurf zum Testen, 0 = aus. Die Leistung, die das Gerät bald nach dem Start braucht (z. B. 2 kW bei einer Waschmaschine, die heizt). Solange das Gerät nicht läuft und der Spielraum bis zur Grenze kleiner ist, hält der Wächter die Steckdose AUS, das Gerät lässt sich dann nicht starten, und schaltet sie wieder ein, sobald der Anlauf passt. Das Programm vorher am Gerät vorwählen (Startzeit oder Fernstart), dann startet es von selbst, wenn die Steckdose wieder an ist. Die Sperre dauert nie länger als die Höchstdauer unten. Eine Steckdose, die aus ist, fasst der Wächter nie an und schaltet sie nie ein. Ein Gerät, das läuft (Leistung über „Läuft ab“), schaltet sie nie ab, und erst nach 5 Minuten ohne Lauf. Braucht den Leistungssensor der Steckdose oder eine Läuft-Entität.",
+            "running_entity": "Optional, hat Vorrang vor dem Leistungssensor: an = das Gerät läuft (z. B. der Programmstatus der Maschine).",
+            "start_max_min": "Länger dauert eine vorsorgliche Sperre nie. Danach wird die Steckdose wieder eingeschaltet und für dieselbe Zeit nicht wieder vorsorglich ausgeschaltet.",
+            "start_gap_min": "Mindestens so lange zwischen zwei Änderungen an der Steckdose (aus, an). Schaltet jemand die Steckdose während der Sperre ein und das Gerät läuft nicht an, geht sie frühestens nach dieser Zeit wieder aus.",
+            "start_day_h": "Höchstens so viele Stunden vorsorgliche Sperre je Kalendertag (0 = keine Tagesgrenze). Danach keine weitere vorsorgliche Sperre bis zum nächsten Tag.",
+            "power_entity": "Leistung der Steckdose. Daran sieht der Wächter, ob das Gerät läuft (und wie viel das Ausschalten bringt).",
+            "min_power_w": "Ab dieser Leistung gilt das Gerät als laufend: Ausgeschaltet wird es nur darüber (normale Regelung), die vorsorgliche Sperre schaltet es darüber nie ab. Bei einer Waschmaschine knapp über dem Standby (z. B. 5 W)."
           }
         },
         "reconfigure": {
@@ -702,7 +714,12 @@
             "pause_min": "Pause nach dem Zurücknehmen",
             "observe_only": "Nur beobachten",
             "power_invert": "Vorzeichen umkehren (Leistungssensor)",
-            "device_type": "Art des Geräts (optional)"
+            "device_type": "Art des Geräts (optional)",
+            "start_kw": "Anlaufleistung (vorsorgliche Sperre, Entwurf)",
+            "running_entity": "Läuft-Entität (optional)",
+            "start_max_min": "Vorsorgliche Sperre: Höchstdauer",
+            "start_gap_min": "Vorsorgliche Sperre: Mindestabstand",
+            "start_day_h": "Vorsorgliche Sperre: Tagesgrenze"
           },
           "data_description": {
             "priority": "1 = wird zuerst eingeschränkt, 10 = nur wenn sonst nichts hilft.",
@@ -711,13 +728,22 @@
             "pause_min": "Nach dem Wiedereinschalten so lange warten, bevor wieder ausgeschaltet wird (Verdichterschutz).",
             "observe_only": "Der Wächter schreibt nur ins Protokoll, was er mit diesem Gerät tun würde, und schaltet es nicht. Gut zum Ausprobieren.",
             "power_invert": "An = der Leistungssensor zählt den Verbrauch negativ.",
-            "device_type": "Für den Geräte-Check: eine Wärmepumpe wird nach Außentemperatur verglichen, ein Boiler nach seiner Tagesenergie."
+            "device_type": "Für den Geräte-Check: eine Wärmepumpe wird nach Außentemperatur verglichen, ein Boiler nach seiner Tagesenergie.",
+            "start_kw": "Entwurf zum Testen, 0 = aus. Die Leistung, die das Gerät bald nach dem Start braucht (z. B. 2 kW bei einer Waschmaschine, die heizt). Solange das Gerät nicht läuft und der Spielraum bis zur Grenze kleiner ist, hält der Wächter die Steckdose AUS, das Gerät lässt sich dann nicht starten, und schaltet sie wieder ein, sobald der Anlauf passt. Das Programm vorher am Gerät vorwählen (Startzeit oder Fernstart), dann startet es von selbst, wenn die Steckdose wieder an ist. Die Sperre dauert nie länger als die Höchstdauer unten. Eine Steckdose, die aus ist, fasst der Wächter nie an und schaltet sie nie ein. Ein Gerät, das läuft (Leistung über „Läuft ab“), schaltet sie nie ab, und erst nach 5 Minuten ohne Lauf. Braucht den Leistungssensor der Steckdose oder eine Läuft-Entität.",
+            "running_entity": "Optional, hat Vorrang vor dem Leistungssensor: an = das Gerät läuft (z. B. der Programmstatus der Maschine).",
+            "start_max_min": "Länger dauert eine vorsorgliche Sperre nie. Danach wird die Steckdose wieder eingeschaltet und für dieselbe Zeit nicht wieder vorsorglich ausgeschaltet.",
+            "start_gap_min": "Mindestens so lange zwischen zwei Änderungen an der Steckdose (aus, an). Schaltet jemand die Steckdose während der Sperre ein und das Gerät läuft nicht an, geht sie frühestens nach dieser Zeit wieder aus.",
+            "start_day_h": "Höchstens so viele Stunden vorsorgliche Sperre je Kalendertag (0 = keine Tagesgrenze). Danach keine weitere vorsorgliche Sperre bis zum nächsten Tag.",
+            "power_entity": "Leistung der Steckdose. Daran sieht der Wächter, ob das Gerät läuft (und wie viel das Ausschalten bringt).",
+            "min_power_w": "Ab dieser Leistung gilt das Gerät als laufend: Ausgeschaltet wird es nur darüber (normale Regelung), die vorsorgliche Sperre schaltet es darüber nie ab. Bei einer Waschmaschine knapp über dem Standby (z. B. 5 W)."
           }
         }
       },
       "error": {
         "not_power": "Dieser Sensor hat keine Leistungseinheit (W, kW oder MW). Ergänze beim Template-Sensor unit_of_measurement: W oder wähle einen anderen Sensor.",
-        "looks_inverted": "Fast alle Werte dieses Sensors sind negativ. Ein Verbraucher speist nie ein: „Vorzeichen umkehren“ ankreuzen."
+        "looks_inverted": "Fast alle Werte dieses Sensors sind negativ. Ein Verbraucher speist nie ein: „Vorzeichen umkehren“ ankreuzen.",
+        "start_needs_sensor": "Die vorsorgliche Sperre braucht einen Leistungssensor oder eine Läuft-Entität des Geräts.",
+        "start_day_range": "Tagesgrenze: zwischen 0 und 24 Stunden."
       }
     },
     "script": {

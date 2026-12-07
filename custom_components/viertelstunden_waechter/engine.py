@@ -71,7 +71,8 @@ COUNTER_GAP_KEEP = 15         # gaps between new counter values remembered (the 
 COUNTER_GAP_FACTOR = 2.5      # a gap counts as an outage only if it is this much longer than the usual interval (a cloud counter
                               # that reports every 20 to 30 minutes is no outage, review 20.11.2026)
 # precautionary lock (0.15.1, issue #5): a device that is not running is kept locked while its start would not fit
-PC_KINDS = (KIND_SETTING,)    # extension point: other kinds (switch: keep off; throttle: keep low) need their own lock/release
+PC_KINDS = (KIND_SETTING, KIND_SWITCH)  # 0.16.2: a switch (socket) is kept off; extension point: a throttle (keep low) needs its own
+PC_IDLE_S = 300               # 0.16.2, switch: locked only after it did not run for this long (pauses within a washing program)
 PC_MAX_MIN = 30.0             # a precautionary lock never lasts longer than this (default of the device setting)
 PC_GAP_MIN = 3.0              # at least this long between two changes of the same device (lock, release; compressor protection)
 PC_HYST_KW = 0.2              # released only with this much more headroom than the start needs (no flapping at the border)
@@ -374,6 +375,7 @@ class Guard:
         self._pc_day: dict[str, dict[str, Any]] = {}
         self._pc_at: dict[str, datetime] = {}             # when the daily sum was last counted up (only while locked)
         self._pc_prev: dict[str, dict[str, Any]] = {}     # 0.16.2: the counts of a day that just ended, for its line in the log
+        self._pc_busy: dict[str, datetime] = {}           # 0.16.2, switch: when it last ran (or was first seen)
         self._pause_rest: dict[str, datetime] = {}        # wallbox pause (0.16.0): no new pause of the device before this
         # 0.16.2 (Beta, default off): the raising of a wallbox or throttle may use the budget saved earlier in the quarter hour
         self.use_saved_budget = False
@@ -655,10 +657,18 @@ class Guard:
         self._pc_last[dev.id] = now
         self._pc_at[self._pc_key(dev.id, shadow)] = now   # the daily sum counts from here
         self._pc_today(dev.id, shadow, now)["n"] += 1      # 0.16.2: one more lock today (only counted, nothing else)
-        text = self.t("pc_would_lock" if shadow else "pc_lock", name=dev.name, room=max(0.0, room), kw=dev.start_kw)
-        # extension point: KIND_SETTING locks with the release values of its settings (the same command as the normal control,
-        # so the value for "locked" is the one of the device setting); a switch would be "turn_off", a throttle "set_value"
-        return Action(dev.id, "log" if shadow else "battery_release", None, text, False)
+        sw = "_sw" if dev.kind == KIND_SWITCH else ""
+        text = self.t(("pc_would_lock" if shadow else "pc_lock") + sw, name=dev.name, room=max(0.0, room), kw=dev.start_kw)
+        # KIND_SETTING locks with the release values of its settings (the same command as the normal control, so the value for
+        # "locked" is the one of the device setting). 0.16.2: a switch is switched off (the coordinator remembers that it was on
+        # and switches it on again only then); extension point: a throttle would be "set_value"
+        return Action(dev.id, "log" if shadow else "pc_switch_off" if sw else "battery_release", None, text, False)
+
+    @staticmethod
+    def _pc_lockable(dev: DeviceConfig, r: Reading) -> bool:
+        """Not locked yet: a setting that differs from its value for "locked"; a switch (socket) that is on. A socket that is off
+        (by the user, a schedule, the guard) is never touched: nothing to keep off, and never switched on by the guard."""
+        return r.is_on is True if dev.kind == KIND_SWITCH else r.releasable
 
     @staticmethod
     def _pc_key(dev_id: str, shadow: bool) -> str:
@@ -748,6 +758,9 @@ class Guard:
             self._pc_at.pop(self._pc_key(dev.id, bool(st.get("shadow"))), None)
         if st.get("shadow"):
             return Action(dev.id, "log", None, text, False)
+        if dev.kind == KIND_SWITCH:
+            # 0.16.2: switched on again only if it was on before the lock and is still off (coordinator: _pc_switch_on)
+            return Action(dev.id, "pc_switch_on", None, text, False)
         # battery_restore puts back only the settings that still hold the release value (coordinator: _battery_restore), so a
         # lock of the utility (EVU) or of the user that came meanwhile is not lifted by the guard's own
         return Action(dev.id, "battery_restore", None, text, False)
@@ -762,11 +775,16 @@ class Guard:
         out: list[Action] = self._pc_day_lines(now)   # 0.16.2: only with a lock the day before
         touched = {a.device_id for a in acts if a.kind != "log"}
         for dev_id, dev in self.devices.items():
-            if a := self._pc_device(dev, readings.get(dev_id), room, now, dev_id in touched):
+            r = readings.get(dev_id)
+            if dev.kind == KIND_SWITCH and dev.start_kw > 0 and r is not None:   # 0.16.2: when the socket's device last ran
+                if dev_id not in self._pc_busy or self._pc_running(dev, r):
+                    self._pc_busy[dev_id] = now
+            if a := self._pc_device(dev, r, room, now, dev_id in touched):
                 out.append(a)
         # a change of the normal control counts for the gap too (no lock right after it gave the device back)
         for a in acts:
-            if a.kind in ("battery_release", "battery_restore") and a.device_id in self.devices and self.devices[a.device_id].start_kw > 0:
+            if (a.kind in ("battery_release", "battery_restore", "turn_off", "turn_on") and a.device_id in self.devices
+                    and self.devices[a.device_id].start_kw > 0):
                 self._pc_last[a.device_id] = now
         return out
 
@@ -778,8 +796,8 @@ class Guard:
             return None
         if touched or dev.id in self.interventions or now < self._pc_rest.get(dev.id, now):
             return None
-        if r is None or not r.available or not r.allowed or not r.releasable:
-            return None   # not reachable, the condition entity says no, or already locked (by the utility, the user, the guard)
+        if r is None or not r.available or not r.allowed or not self._pc_lockable(dev, r):
+            return None   # not reachable, the condition entity says no, or already locked (utility, user, guard; a socket: off)
         if r.soc is not None and r.soc < dev.min_soc:
             return None   # the comfort value (room, hot water) is below its minimum: never kept from starting
         running = self._pc_running(dev, r)
@@ -792,6 +810,8 @@ class Guard:
             return None
         if _secs(self._pc_last.get(dev.id), now) < dev.start_gap_min * 60:
             return None
+        if dev.kind == KIND_SWITCH and _secs(self._pc_busy.get(dev.id), now) < PC_IDLE_S:
+            return None   # 0.16.2: ran only minutes ago (a pause within the program): never switched off in the middle of it
         shadow = not self.real_effect or dev.observe_only
         if dev.start_day_h > 0 and self._pc_today(dev.id, shadow, now)["s"] >= dev.start_day_h * 3600:
             return None   # daily limit reached: no further precautionary lock until the next day (said once, when reached)
@@ -829,9 +849,19 @@ class Guard:
             if shadow:
                 return self._pc_free(dev, now, self.t("pc_would_start", name=dev.name, room=max(0.0, room), kw=dev.start_kw))
             return self._pc_free(dev, now, self.t("pc_running", name=dev.name))
+        sw = "_sw" if dev.kind == KIND_SWITCH else ""
         if not r.allowed or (r.soc is not None and r.soc < dev.min_soc):   # condition says no, or the comfort value too low
-            return self._pc_free(dev, now, self.t("pc_free", name=dev.name, room=max(0.0, room)))
-        if not shadow and r.releasable and age >= PC_VERIFY_S:
+            return self._pc_free(dev, now, self.t("pc_free" + sw, name=dev.name, room=max(0.0, room)))
+        if sw and not shadow:
+            if r.is_on is False:
+                st["off_seen"] = True   # the lock shows: the socket is off
+            elif r.is_on and st.get("off_seen"):
+                # 0.16.2: switched on by someone else while locked (the device does not run, see above): the lock ends without a
+                # command; while the start still does not fit it is switched off again, but only after the minimum gap
+                act = self._pc_free(dev, now, self.t("pc_user_on", name=dev.name, min=dev.start_gap_min))
+                act.kind = "log"   # it is on already: nothing to send
+                return act
+        if not shadow and self._pc_lockable(dev, r) and age >= PC_VERIFY_S:
             self._pc_rest[dev.id] = now + timedelta(minutes=MISS_REST_MIN)
             return self._pc_free(dev, now, self.t("pc_not_followed", name=dev.name, min=MISS_REST_MIN))
         if room < dev.start_kw + PC_HYST_KW:
@@ -840,7 +870,7 @@ class Guard:
         # released only after the headroom held 120 s, like the normal control gives back (cookers and kettles cycle)
         ok = self._pc_ok.setdefault(dev.id, now)
         if _secs(ok, now) >= ROOM_SUSTAIN_S and _secs(self._pc_last.get(dev.id), now) >= dev.start_gap_min * 60:
-            key = "pc_would_free" if shadow else "pc_free"
+            key = ("pc_would_free" if shadow else "pc_free") + sw
             return self._pc_free(dev, now, self.t(key, name=dev.name, room=room))
         return None
 
@@ -1683,5 +1713,6 @@ class Guard:
         self._pc_rest = {}
         self._pc_ok = {}
         self._pc_at = {}
+        self._pc_busy = {}
         # the daily sums of real locks stay (a change of the mode does not give a new day); observed ones are dropped
         self._pc_day = {k: v for k, v in self._pc_day.items() if not k.endswith(PC_OBSERVED)}

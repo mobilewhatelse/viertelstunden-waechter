@@ -1055,6 +1055,9 @@ class Waechter:
                 r.available = st is not None
                 r.is_on = st is not None and st.state == "on"
                 r.restore_allowed = self._is_on(d.get(D_RESTORE), False) if d.get(D_RESTORE) else True
+                if d.get(D_RUNNING):   # precautionary lock of a socket (0.16.2): "running" entity, if set
+                    st = self._state(d.get(D_RUNNING))
+                    r.running = None if st is None else st.state in ("on", "true", "running", "1")
             elif kind == KIND_SCRIPT:
                 r.available = self.hass.states.get(d.get(D_ON_SCRIPT) or "") is not None
             elif kind == KIND_THROTTLE:
@@ -1337,7 +1340,7 @@ class Waechter:
             self._session = []
             return
         shown = ("set_current", "set_phase", "turn_off", "turn_on", "script_on", "script_off", "battery_release",
-                 "battery_restore", "set_value", "wb_pause", "wb_resume")
+                 "battery_restore", "set_value", "wb_pause", "wb_resume", "pc_switch_off", "pc_switch_on")
         done = [a for a in acts if a.text and a.kind in shown]
         reductions = [a for a in done if a.intervention]
         if self._session or reductions:
@@ -1686,7 +1689,7 @@ class Waechter:
         for d in self.raw_devices.values():
             kinds[d[D_KIND]] = kinds.get(d[D_KIND], 0) + 1
             ids += [v for k, v in d.items() if str(k).endswith("_entity") and isinstance(v, str)
-                    and not (d[D_KIND] == KIND_SETTING and k in PRECAUTION_ENTITIES)]   # draft: nothing new is sent
+                    and not (k in PRECAUTION_ENTITIES and (d[D_KIND] == KIND_SETTING or k == D_RUNNING))]   # draft: nothing new is sent
 
         def platform(eid: str) -> str | None:
             ent = reg.async_get(eid)
@@ -2818,6 +2821,10 @@ class Waechter:
             await self._call(eid.split(".")[0], "select_option", {"entity_id": eid, "option": a.value})
         elif a.kind in ("turn_off", "turn_on"):
             await self._call("homeassistant", a.kind, {"entity_id": d[D_SWITCH]})
+        elif a.kind == "pc_switch_off":   # 0.16.2: precautionary lock of a switchable socket
+            await self._pc_switch_off(a.device_id, d)
+        elif a.kind == "pc_switch_on":
+            await self._pc_switch_on(a.device_id, d, dt_util.now())
         elif a.kind == "set_value":
             await self._set_entity(d[D_VALUE], str(a.value))
         elif a.kind == "battery_release":
@@ -2867,13 +2874,62 @@ class Waechter:
     def _battery_pairs(d: dict[str, Any]) -> list[tuple[str, str]]:
         return [(d[e], str(d[v])) for e, v in ((D_REL1, D_REL1_VALUE), (D_REL2, D_REL2_VALUE)) if d.get(e) and d.get(v) not in (None, "")]
 
+    @classmethod
+    def _lock_pairs(cls, d: dict[str, Any]) -> list[tuple[str, str]]:
+        """The entities a lock changes and their value for "locked": the settings of a battery or setting device; 0.16.2: the
+        socket of a switchable device (off)."""
+        if d.get(D_KIND) == KIND_SWITCH:
+            return [(d[D_SWITCH], "off")] if d.get(D_SWITCH) else []
+        return cls._battery_pairs(d)
+
+    async def _pc_switch_off(self, dev_id: str, d: dict[str, Any]) -> None:
+        """Precautionary lock of a socket (0.16.2): its state from before is remembered (stored like the settings of a setting
+        device), then it is switched off. The engine locks only a socket that is on; an open restore of the socket from the
+        lock before is taken over (it is on again, so nothing is owed any more)."""
+        ent = d[D_SWITCH]
+        st = self._state(ent)
+        due = self._restore_due.pop(dev_id, None) or {}
+        before = st.state if st is not None and st.state not in _BAD else None
+        if ent in due and before in (None, "off"):
+            before = str(due[ent]["value"])   # still locked from the last time: the value from before that one
+        if due:
+            self._restore_drop(dev_id, due)
+        self._battery_orig[dev_id] = {ent: before} if before is not None else {}
+        await self._call("homeassistant", "turn_off", {"entity_id": ent})
+
+    async def _pc_switch_on(self, dev_id: str, d: dict[str, Any], now: datetime) -> None:
+        """End of the precautionary lock of a socket (0.16.2): switched on only if it was on before the lock, it is still off and
+        `Switch on again only while` (if set) allows it. Switched on by someone meanwhile: theirs, nothing is sent. Not
+        reachable or the command fails: noted and done later by `_restore_step`, like a setting (never against another value)."""
+        ent = d[D_SWITCH]
+        before = self._battery_orig.pop(dev_id, {}).get(ent)
+        st = self._state(ent)
+        if st is not None and st.state == "on":
+            return
+        name = d.get(D_NAME, dev_id)
+        if before != "on" or (d.get(D_RESTORE) and not self._is_on(d[D_RESTORE], False)):
+            self._log(Action(dev_id, "log", None, self.t("pc_sw_stays", name=name), False), False)
+            return
+        if st is None or st.state in _BAD:
+            self._restore_owed(dev_id, d, ent, "on", "off", now, self.t("err_unreachable"), timedelta(0))
+            return
+        if st.state != "off":
+            return
+        try:
+            await self._call("homeassistant", "turn_on", {"entity_id": ent})
+        except SlowCall:
+            self._restore_owed(dev_id, d, ent, "on", "off", now, self.t("err_slow", s=CALL_TIMEOUT_S))
+        except Exception as err:  # noqa: BLE001 - tried again later
+            _LOGGER.warning("Switching on %s for %s failed: %s", ent, dev_id, err)
+            self._restore_owed(dev_id, d, ent, "on", "off", now, self._err(err))
+
     async def _set_entity(self, entity_id: str, value: str) -> None:
         domain = entity_id.split(".")[0]
         if domain in ("number", "input_number"):
             await self._call(domain, "set_value", {"entity_id": entity_id, "value": float(value)})
         elif domain in ("select", "input_select"):
             await self._call(domain, "select_option", {"entity_id": entity_id, "option": value})
-        elif domain in ("switch", "input_boolean"):
+        elif domain in ("switch", "input_boolean", "light", "fan"):   # light, fan: a switchable device (0.16.2, socket restore)
             await self._call("homeassistant", "turn_on" if value == "on" else "turn_off", {"entity_id": entity_id})
         elif domain == "button":
             await self._call("button", "press", {"entity_id": entity_id})
@@ -2930,7 +2986,7 @@ class Waechter:
                 self._restore_drop(dev_id, self._restore_due.pop(dev_id, None) or {})
                 continue
             # set up anew meanwhile (another setting, *Restore previous values* off): the old setting is left alone (review A-N4)
-            keep = {e for e, _v in self._battery_pairs(d)} if d.get(D_RESTORE_ORIG, True) else set()
+            keep = {e for e, _v in self._lock_pairs(d)} if d.get(D_RESTORE_ORIG, True) else set()   # 0.16.2: a socket too
             gone = {e: v for e, v in self._restore_due[dev_id].items() if e not in keep}
             for e in gone:
                 self._restore_due[dev_id].pop(e)
@@ -2940,6 +2996,8 @@ class Waechter:
                 continue
             if self.executing and (dev_id in self.guard.interventions or dev_id in self.guard.precaution):
                 continue                                # held again: its release took the old value over
+            if d.get(D_KIND) == KIND_SWITCH and d.get(D_RESTORE) and not self._is_on(d[D_RESTORE], False):
+                continue                                # 0.16.2, socket: only while *Switch on again only while* allows it
             name = d.get(D_NAME, dev_id)
             owed = self._restore_due[dev_id]
             for ent in list(owed):
@@ -3119,15 +3177,20 @@ class Waechter:
 
     def precaution_info(self) -> list[dict[str, Any]]:
         """Precautionary lock (0.15.1), per device of the kind *change a setting* that has a start power or measured starts:
-        what is set, whether it is held now, and the measured start peak of the local log as a suggestion (never taken over)."""
+        what is set, whether it is held now, and the measured start peak of the local log as a suggestion (never taken over).
+        0.16.2: a switchable socket too, but only with a start power and without a suggestion (the peak of the first minutes is
+        not the power that matters for a washing machine, it heats only later)."""
         out: list[dict[str, Any]] = []
         now = dt_util.now()
         for dev_id, d in self.raw_devices.items():
-            if d.get(D_KIND) != KIND_SETTING:   # extension point: other kinds once they can be locked in advance
+            kind = d.get(D_KIND)
+            if kind not in (KIND_SETTING, KIND_SWITCH):   # extension point: other kinds once they can be locked in advance
                 continue
             kw = float(d.get(D_START_KW) or 0.0)
+            if kind == KIND_SWITCH and kw <= 0:
+                continue
             try:
-                sug = self.protokoll.start_peak(dev_id, now)
+                sug = self.protokoll.start_peak(dev_id, now) if kind == KIND_SETTING else None
             except Exception:  # noqa: BLE001 - the local log must never break the status
                 sug = None
             if kw <= 0 and sug is None:
