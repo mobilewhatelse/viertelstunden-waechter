@@ -240,12 +240,15 @@ sensor shows today's locks per device (number, minutes, longest), and at midnigh
 Yes, if it is plugged into a switchable socket with power measurement: at the device *Switchable* enter the **Start power** (e.g.
 2 kW, its heating) and set *Counts as running above* just above standby (e.g. 5 W). While the machine does not run and the
 headroom is smaller, the socket stays off; once it has fitted for two minutes, the socket goes on again. A running machine (power
-above *Counts as running above*) is never switched off by the lock, and only 5 minutes after its last run. A socket that was off
-is never switched on by the guard. Important: while the socket is off the machine cannot be started; presetting the program
+above *Counts as running above* or the running entity on) is never switched off by the lock, and only after the *Rest after the
+run* (default 30 min). Pauses in the program up to that length are protected; longer pauses below *Counts as running above* only
+with a running entity. The normal control may still switch a running machine off at a peak (priority 10 = last lever). A socket
+that was off is never switched on by the guard; an "off" during the lock it cannot see, though (the socket is off already), and
+at the release it switches it on. Important: while the socket is off the machine cannot be started; presetting the program
 (start time, remote start) works only if the machine keeps it over a power cut. The lock never lasts longer than the *Maximum
 duration* (default 30 min). There is no fixed "only below 9 kW": the guard uses the headroom of the quarter hour (target minus
-grid import). With a 10 kW limit and 0.5 kW margin a start power of 0.5 kW acts like "off while more than about 9 kW flow". Test
-with *Observe only* first. More in the [manual](MANUAL.md#keeping-a-socket-off-in-advance-eg-a-washing-machine-0162-draft-off-by-default).
+grid import). With a 10 kW limit and 0.5 kW margin a start power of 0.5 kW acts like "off while more than about 9 kW flow"; after
+that the heating may lift the quarter hour above the target, then the normal control acts. Test with *Observe only* first. More in the [manual](MANUAL.md#keeping-a-socket-off-in-advance-eg-a-washing-machine-0162-draft-off-by-default).
 
 **Why do I get above the limit although the guard is running?**
 The guard can only lower what it may control, and only as fast as the devices and their readings react. The usual reasons: more is

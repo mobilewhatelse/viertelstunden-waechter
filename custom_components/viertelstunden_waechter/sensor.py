@@ -237,7 +237,7 @@ class StatusSensor(WaechterEntity, SensorEntity):
             "sources_differ": w.sources_differ,
             "wallbox_twice": w.wallbox_twice,
             "configuration": w.configuration(),
-            # precautionary lock (draft): only when a setting device has a start power or measured starts
+            # precautionary lock (draft): only when a setting device or (0.16.2) a switchable socket has a start power
             **({"precaution": pc} if (pc := w.precaution_info()) else {}),
             # Unreleased, for Plugwhen: predictive, paused, reserve_plan, reserve_plan_computed_at (display only)
             **_reserve_plan(w, now),

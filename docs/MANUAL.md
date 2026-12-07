@@ -160,7 +160,8 @@ once the start has fitted for two minutes, it switches the socket **on** again.
 | Start power | 2 kW | 0 = off (as before). What the device needs soon after its start; for a washing machine its heating |
 | Power sensor | `sensor.washing_machine_power` | the power of the socket itself, no second sensor; needed unless a running entity is set |
 | Counts as running above | 5 W | just above standby: above it the device runs and is **never** switched off in advance |
-| Running entity (optional) | program state of the machine | wins over the power sensor (on = runs) |
+| Running entity (optional) | program state of the machine | in addition to the power: the device runs when the entity is on **or** the power is above *counts as running above* |
+| Rest after the run | 30 min | 5 to 120 min: locked at the earliest this long after the last run |
 | Maximum duration | 30 min | the socket is never kept off in advance for longer |
 | Minimum gap | 3 min | between off and on |
 | Daily limit | 4 h | at most this long per day (0 = none) |
@@ -170,18 +171,34 @@ once the start has fitted for two minutes, it switches the socket **on** again.
 - **Choose the program at the machine beforehand.** While the socket is off you cannot start the washing machine. Preset the
   program (start time or remote start of the machine), then it starts when the socket comes back. This works only if your
   machine keeps the preset over a power cut or resumes its program (see its manual); otherwise start it once the socket is on
-  again (log: "switched on again"). The lock never lasts longer than the maximum duration.
-- **Never in the middle of a program.** Above *counts as running above* the precautionary lock never switches off, and it waits
-  5 minutes after the last run (pauses in the program, soaking). The normal control may still switch off a running device at a
-  peak, as before; give the washing machine priority 10, then it is the last lever.
+  again (log: "switched on again"; that line is written only once the guard really switched it on). The lock never lasts longer
+  than the maximum duration.
+- **Pauses in the program.** Above *counts as running above* (or with the running entity on) the precautionary lock never
+  switches off. It also waits the **rest after the run** (default 30 min) after the last run: pauses in the program up to this
+  length (soaking, pumping) are protected. If your program has longer pauses in which the power falls below *counts as running
+  above*, the guard may switch the machine off in such a pause; then use a running entity (program state) or a longer rest, and
+  check it first with *Observe only*. After a restart the rest counts from the start.
+- **The normal control stays.** The precautionary lock never switches off a running device, but the **normal control** may still
+  switch it off at a peak, as before; give the washing machine priority 10, then it is the last lever.
 - **What was off stays off.** A socket that is off is never touched and never switched on by the guard. It switches on only
-  what it switched off itself, only while it is still off and *Switch on again only while* allows it.
-- **Switched on by you:** if you switch the socket on during the lock and start the device, it stays on. If you do not start it
-  and the headroom is still too small, the guard switches it off again after the minimum gap.
+  what it switched off itself, only while it is still off and *Switch on again only while* allows it. While *Switch on again only
+  while* is off it does not lock at all. If it is not known yet at the end of the lock (shortly after a restart), the guard waits
+  up to 10 minutes for it; then the socket stays off.
+- **An "off" during the lock is not seen.** During the lock the socket is off already. If you (or an automation, e.g. a schedule
+  "off at night") switch it off in that time, nothing changes that the guard can see: at the release it switches it on all the
+  same. If the socket was not reachable at the release, the guard switches it on later, once it is back and still off, but only
+  within the maximum duration of the lock; after that a hint under *Repairs* asks. If you switch it on yourself meanwhile, the
+  catch-up is done. For schedules set *Switch on again only while*.
+- **Switched on by you:** if you switch the socket on during the lock, the same rest after the run holds: the guard does not
+  switch it off again within it, so you have time to load and start the machine. Started in that time, it stays on. If it does
+  not start and the headroom is still too small after it, the guard switches it off again.
 - **What "only below 9 kW" looks like:** the guard uses the headroom of the quarter hour (headroom = the smaller of *allowed* and
   target, minus the grid import; target = limit − safety margin), not a fixed house power. With a 10 kW limit and 0.5 kW margin
-  (target 9.5 kW) and a start power of 0.5 kW the socket stays off while more than about 9 kW flow. With the real heating power
-  (e.g. 2 kW) it locks from about 7.5 kW, and the whole program then fits below the limit.
+  (target 9.5 kW) and a start power of 0.5 kW the socket stays off while more than about 9 kW flow. After that the heating (e.g.
+  2 kW) may lift the quarter hour above the target; then the normal control acts. With the real heating power as start power it
+  locks from about 7.5 kW; that is less likely, but not ruled out, as the lock checks only the start, not the whole program.
+- **Back to 0.16.1:** set the start power of the socket to 0 first (then 0.16.2 frees it itself). A socket that is locked at the
+  moment of the step back is not switched on again by 0.16.1.
 
 Observe first (*Observe only* at the device): the log then says "would have been switched off ...". Details (German):
 [draft: precautionary lock](ENTWURF_VORSORGLICHE_SPERRE.md).

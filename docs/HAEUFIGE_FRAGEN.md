@@ -250,12 +250,16 @@ den Vortag im Protokoll. Mehr in [Entwurf: Vorsorgliche Sperre](ENTWURF_VORSORGL
 Ja, wenn sie an einer schaltbaren Steckdose mit Leistungsmessung hängt: beim Gerät *Schaltbar* die **Anlaufleistung** eintragen
 (z. B. 2 kW, die Heizung), *Läuft ab* knapp über den Standby setzen (z. B. 5 W). Solange die Maschine nicht läuft und der
 Spielraum kleiner ist, bleibt die Steckdose aus; reicht er zwei Minuten lang, geht sie wieder an. Eine laufende Maschine
-(Leistung über *Läuft ab*) schaltet die Sperre nie ab, und erst 5 Minuten nach dem letzten Lauf. Eine Steckdose, die aus war,
-schaltet der Wächter nie ein. Wichtig: Während die Steckdose aus ist, lässt sich die Maschine nicht starten; das Programm vorher
-wählen (Startzeit, Fernstart) klappt nur, wenn die Maschine die Vorwahl über eine Stromunterbrechung behält. Länger als die
-*Höchstdauer* (Standard 30 min) dauert die Sperre nie. Eine feste Grenze „nur unter 9 kW“ gibt es nicht: Der Wächter rechnet
-mit dem Spielraum der Viertelstunde (Ziel minus Netzbezug). Bei Grenze 10 kW und Abstand 0,5 kW wirkt eine Anlaufleistung von
-0,5 kW wie „aus, solange mehr als etwa 9 kW fließen“. Zuerst mit *Nur beobachten* testen. Mehr in der
+(Leistung über *Läuft ab* oder Läuft-Entität an) schaltet die Sperre nie ab, und erst nach der *Ruhezeit nach dem Lauf*
+(Standard 30 min). Pausen im Programm bis zu dieser Länge sind geschützt; längere Pausen unter *Läuft ab* nur mit einer
+Läuft-Entität. Die normale Regelung kann eine laufende Maschine bei einer Spitze weiter abschalten (Priorität 10 = letzter
+Hebel). Eine Steckdose, die aus war, schaltet der Wächter nie ein; ein Aus während der Sperre sieht er aber nicht (die Steckdose
+ist dann schon aus), bei der Freigabe schaltet er sie ein. Wichtig: Während die Steckdose aus ist, lässt sich die Maschine nicht
+starten; das Programm vorher wählen (Startzeit, Fernstart) klappt nur, wenn die Maschine die Vorwahl über eine
+Stromunterbrechung behält. Länger als die *Höchstdauer* (Standard 30 min) dauert die Sperre nie. Eine feste Grenze „nur unter
+9 kW“ gibt es nicht: Der Wächter rechnet mit dem Spielraum der Viertelstunde (Ziel minus Netzbezug). Bei Grenze 10 kW und
+Abstand 0,5 kW wirkt eine Anlaufleistung von 0,5 kW wie „aus, solange mehr als etwa 9 kW fließen“; danach kann die Heizung die
+Viertelstunde über das Ziel heben, dann greift die normale Regelung. Zuerst mit *Nur beobachten* testen. Mehr in der
 [Anleitung](ANLEITUNG.md#steckdose-vorsorglich-aus-lassen-z-b-waschmaschine-ab-0162-entwurf-standard-aus).
 
 **Warum komme ich trotz Wächter über die Grenze?**

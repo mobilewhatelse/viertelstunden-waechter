@@ -199,7 +199,8 @@ Solange das Gerät nicht läuft und der Spielraum bis zur Grenze kleiner ist als
 | Anlaufleistung | 2 kW | 0 = aus (wie bisher). Was das Gerät bald nach dem Start braucht, bei einer Waschmaschine die Heizung |
 | Leistungssensor | `sensor.waschmaschine_leistung` | die Leistung der Steckdose selbst, kein zweiter Sensor nötig; Pflicht, wenn keine Läuft-Entität gesetzt ist |
 | Läuft ab | 5 W | knapp über dem Standby: darüber läuft das Gerät und wird **nie** vorsorglich ausgeschaltet |
-| Läuft-Entität (optional) | Programmstatus der Maschine | hat Vorrang vor dem Leistungssensor (an = läuft) |
+| Läuft-Entität (optional) | Programmstatus der Maschine | zusätzlich zur Leistung: das Gerät läuft, wenn die Entität an ist **oder** die Leistung über *Läuft ab* liegt |
+| Ruhezeit nach dem Lauf | 30 min | 5 bis 120 min: gesperrt wird frühestens so lange nach dem letzten Lauf |
 | Höchstdauer | 30 min | länger bleibt die Steckdose nie vorsorglich aus |
 | Mindestabstand | 3 min | zwischen Aus und An |
 | Tagesgrenze | 4 h | höchstens so lange je Tag vorsorglich aus (0 = keine) |
@@ -209,21 +210,36 @@ Solange das Gerät nicht läuft und der Spielraum bis zur Grenze kleiner ist als
 - **Programm am Gerät vorwählen.** Solange die Steckdose aus ist, kannst du die Waschmaschine nicht starten. Wähle das
   Programm vor (Startzeit- oder Fernstart-Funktion der Maschine), dann startet sie, sobald die Steckdose wieder an ist. Das
   klappt nur, wenn deine Maschine die Vorwahl nach einer Stromunterbrechung behält oder das Programm fortsetzt (steht in ihrer
-  Anleitung); sonst startest du sie, wenn die Steckdose wieder an ist (Protokoll: „wieder eingeschaltet“). Die Sperre dauert
-  nie länger als die Höchstdauer.
-- **Nie mitten im Waschgang.** Liegt die Leistung über *Läuft ab*, schaltet die vorsorgliche Sperre nie ab. Zusätzlich wartet
-  sie nach dem letzten Lauf 5 Minuten (Pausen im Programm, Einweichen). Die normale Regelung kann ein laufendes Gerät bei einer
-  Spitze weiter abschalten wie bisher; gib der Waschmaschine Priorität 10, dann ist sie der letzte Hebel.
+  Anleitung); sonst startest du sie, wenn die Steckdose wieder an ist (Protokoll: „wieder eingeschaltet“; diese Zeile steht erst,
+  wenn der Wächter wirklich eingeschaltet hat). Die Sperre dauert nie länger als die Höchstdauer.
+- **Pausen im Programm.** Liegt die Leistung über *Läuft ab* (oder ist die Läuft-Entität an), schaltet die vorsorgliche Sperre
+  nie ab. Zusätzlich wartet sie nach dem letzten Lauf die **Ruhezeit nach dem Lauf** (Standard 30 min): Pausen im Programm bis
+  zu dieser Länge (Einweichen, Abpumpen) sind geschützt. Hat dein Programm längere Pausen, in denen die Leistung unter *Läuft ab*
+  fällt, kann der Wächter die Maschine in so einer Pause ausschalten; nimm dann eine Läuft-Entität (Programmstatus) oder eine
+  längere Ruhezeit, und prüf es zuerst mit *Nur beobachten*. Nach einem Neustart zählt die Ruhezeit ab dem Start.
+- **Die normale Regelung bleibt.** Die vorsorgliche Sperre schaltet ein laufendes Gerät nie ab, die **normale Regelung** kann es
+  bei einer Spitze aber weiter abschalten wie bisher; gib der Waschmaschine Priorität 10, dann ist sie der letzte Hebel.
 - **Was aus war, bleibt aus.** Eine Steckdose, die aus ist, fasst der Wächter nicht an und schaltet sie nie ein. Wieder
   eingeschaltet wird nur, was er selbst ausgeschaltet hat, nur wenn es noch aus ist und *Nur wieder einschalten, solange* es
-  erlaubt.
-- **Selbst eingeschaltet:** Schaltest du die Steckdose während der Sperre ein und startest das Gerät, bleibt sie an. Startest du
-  es nicht und reicht der Spielraum weiter nicht, schaltet der Wächter sie nach dem Mindestabstand wieder aus.
+  erlaubt. Solange *Nur wieder einschalten, solange* aus ist, sperrt er gar nicht. Ist es beim Ende der Sperre noch unbekannt
+  (kurz nach einem Neustart), wartet er bis zu 10 Minuten darauf; danach bleibt die Steckdose aus.
+- **Ein Aus während der Sperre sieht der Wächter nicht.** Während der Sperre ist die Steckdose schon aus. Schaltest du sie in
+  dieser Zeit aus (oder eine Automation, z. B. ein Zeitplan „nachts aus“), ändert sich nichts, was der Wächter sehen kann: Bei
+  der Freigabe schaltet er sie trotzdem ein. War die Steckdose bei der Freigabe nicht erreichbar, holt er das Einschalten nach,
+  sobald sie wieder da ist und noch aus ist, aber nur innerhalb der Höchstdauer der Sperre; danach fragt ein Hinweis unter
+  *Reparaturen*. Schaltest du sie in dieser Zeit selbst ein, ist das Nachholen erledigt. Für Zeitpläne setz *Nur wieder
+  einschalten, solange*.
+- **Selbst eingeschaltet:** Schaltest du die Steckdose während der Sperre ein, gilt dieselbe Ruhezeit nach dem Lauf: So lange
+  schaltet der Wächter sie nicht wieder aus, du hast Zeit, die Maschine zu laden und zu starten. Startest du sie in dieser Zeit,
+  bleibt sie an. Startet sie nicht und reicht der Spielraum danach weiter nicht, schaltet der Wächter sie wieder aus.
 - **Wie „nur unter 9 kW einschaltbar“ aussieht:** Der Wächter rechnet mit dem Spielraum der Viertelstunde
   (Spielraum = kleiner Wert aus *erlaubt* und Ziel, minus Netzbezug; Ziel = Grenze − Sicherheitsabstand), nicht mit einer festen
   Hausleistung. Bei Grenze 10 kW und Abstand 0,5 kW (Ziel 9,5 kW) und Anlaufleistung 0,5 kW bleibt die Steckdose aus, solange
-  mehr als etwa 9 kW fließen. Mit der echten Heizleistung (z. B. 2 kW) sperrt er schon ab etwa 7,5 kW, dafür passt der ganze
-  Waschgang unter die Grenze.
+  mehr als etwa 9 kW fließen. Danach kann die Heizung (z. B. 2 kW) die Viertelstunde über das Ziel heben, dann greift die normale
+  Regelung. Mit der echten Heizleistung als Anlaufleistung sperrt er schon ab etwa 7,5 kW; das ist unwahrscheinlicher, aber nicht
+  ausgeschlossen, denn die Sperre prüft nur den Start, nicht den ganzen Waschgang.
+- **Zurück auf 0.16.1:** Setz vorher die Anlaufleistung der Steckdose auf 0 (dann gibt 0.16.2 sie selbst frei). Eine Steckdose,
+  die beim Rückschritt gerade gesperrt ist, schaltet 0.16.1 nicht wieder ein.
 
 Zuerst beobachten (*Nur beobachten* am Gerät): Im Protokoll steht dann „hätte vorsorglich ausgeschaltet …“. Details:
 [Entwurf: Vorsorgliche Sperre](ENTWURF_VORSORGLICHE_SPERRE.md).

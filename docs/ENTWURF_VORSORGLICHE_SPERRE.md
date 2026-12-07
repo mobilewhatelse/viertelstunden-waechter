@@ -86,7 +86,8 @@ alle 30 s oder seltener meldet, zählen nicht: er sieht die Spitze nicht). Er wi
   Sperrwert zeigt (höchstens ein Versuch je Minute). Zeigt es inzwischen etwas anderes, bleibt das so. Nach 24 Stunden ohne Erfolg
   kommt ein Hinweis unter *Reparaturen*. Vorher blieb die Wärmepumpe in diesem Fall gesperrt.
 - **Nichts Neues wird gesendet:** Leistungssensor und Läuft-Entität eines Geräts *Einstellung ändern* gehen weder in den
-  Geräte-Check noch in die Einrichtungsübersicht der Statistik.
+  Geräte-Check noch in die Einrichtungsübersicht der Statistik. Die Läuft-Entität einer Steckdose (*Schaltbar*, ab 0.16.2) geht
+  ebenfalls nicht hinein (`setup_overview`, `_check_info`); ihr Leistungssensor ging schon vorher in den Geräte-Check.
 
 ## Grenzen und Risiken
 
@@ -120,11 +121,22 @@ nicht mitten im Lauf abschalten will, etwa eine Waschmaschine.
 - **Sperren = Steckdose aus.** Der Wächter schaltet die Steckdose aus, solange das Gerät nicht läuft und der Spielraum kleiner als
   die Anlaufleistung ist. Das Gerät lässt sich dann **nicht starten**. **Freigeben = Steckdose wieder an**, sobald der Spielraum
   120 s lang mindestens Anlaufleistung + 0,2 kW beträgt (wie oben). Protokoll: „Vorsorgliche Sperre: Waschmaschine ausgeschaltet
-  (Spielraum 1,0 kW, Anlauf 2,0 kW), das Gerät lief nicht“ und „… wieder eingeschaltet (Spielraum 2,5 kW)“.
-- **Läuft es?** Der Leistungssensor der Steckdose (kein zweiter Sensor) gegen *Läuft ab*, oder die Läuft-Entität (Vorrang).
-  *Läuft ab* knapp über den Standby setzen (z. B. 5 W). Über *Läuft ab* schaltet die vorsorgliche Sperre **nie** ab. Zusätzlich
-  sperrt sie erst, wenn das Gerät **5 Minuten** lang nicht gelaufen ist (`PC_IDLE_S`): Pausen im Waschprogramm (Einweichen,
-  Abpumpen) beenden so keinen Waschgang. Nach einem Neustart zählen die 5 Minuten ab dem Start.
+  (Spielraum 1,0 kW, Anlauf 2,0 kW), das Gerät lief nicht“ und „… wieder eingeschaltet (Spielraum 2,5 kW)“. Die zweite Zeile
+  schreibt der Koordinator erst nach seiner Entscheidung (Review 2, B2-2): eingeschaltet, „bleibt aus“, „ist schon an“ oder
+  „wird nachgeholt“; nie „wieder eingeschaltet“ für eine Steckdose, die aus bleibt.
+- **Läuft es?** Der Leistungssensor der Steckdose (kein zweiter Sensor) gegen *Läuft ab* **oder** die Läuft-Entität: Das Gerät
+  läuft, wenn eine der beiden es sagt (Review 2, A1: eine Entität, die nachhinkt oder „Programm aktiv“ bedeutet, darf eine Maschine
+  mit 2 kW nie abschalten). Ein Leistungssensor ohne Wert zählt als „lief“. *Läuft ab* knapp über den Standby setzen (z. B. 5 W,
+  Schrittweite 5 W). Über *Läuft ab* schaltet die vorsorgliche Sperre **nie** ab.
+- **Ruhezeit nach dem Lauf** (Feld, Standard **30 min**, 5 bis 120 min; Review 2, A4/B2-1, ersetzt die festen 5 Minuten): Die
+  Sperre greift frühestens so lange nach dem letzten Lauf. Pausen im Waschprogramm bis zu dieser Länge (Einweichen, Abpumpen)
+  beenden so keinen Waschgang. **Längere Pausen** unter *Läuft ab* sind nur mit einer Läuft-Entität geschützt; vorher mit *Nur
+  beobachten* prüfen. „Lief zuletzt“ wird in jedem Zyklus nachgeführt, auch wenn der Netzwert fehlt oder der Wächter „nicht nötig“
+  ist (Review 2, A2), und in echter Zeit gezählt (UTC, die Zeitumstellung zählt nicht als Stunde Ruhe, N1). Nach einem Neustart
+  oder Wechsel der Betriebsart zählt die Ruhezeit ab dem Start.
+- **Nicht sperren, solange *Nur wieder einschalten, solange* aus ist** (Review 2, A3): Dann ließe sich die Steckdose nicht wieder
+  einschalten. Ist diese Entität beim Ende der Sperre noch unbekannt (Neustart, Vorlage noch nicht geladen), wartet der
+  Koordinator bis zu 10 min darauf (`RESTORE_ASK_MAX`); „an“: einschalten, „aus“ oder weiter unbekannt: bleibt aus.
 - **Schattenwert: Was aus war, bleibt aus.** Gesperrt wird nur eine Steckdose, die **an** ist (sonst gibt es nichts aus zu
   halten). Beim Ausschalten merkt sich der Koordinator ihren Zustand von vorher (`battery_orig`, gespeichert wie bei
   *Einstellung ändern*). Beim Freigeben schaltet er sie nur ein, wenn sie vorher **an** war, **jetzt noch aus** ist und *Nur wieder
@@ -132,13 +144,20 @@ nicht mitten im Lauf abschalten will, etwa eine Waschmaschine.
   ändern* dem Zurückstellen „nur, was noch den Sperrwert hat“: Den Sperrwert hat hier die Steckdose „aus“, den Wert von vorher
   „an“. Eine Steckdose, die von Anfang an aus war, fasst der Wächter nie an und schaltet sie nie ein.
 - **Von jemand anderem eingeschaltet:** Wird die Steckdose während der Sperre eingeschaltet (Taste, App, Automation) und das
-  Gerät läuft nicht an, endet die Sperre ohne Befehl (Zeile „wurde eingeschaltet (nicht vom Wächter) …“). Reicht der Spielraum
-  weiter nicht, schaltet der Wächter sie **nach dem Mindestabstand** wieder aus (nie, wenn die Leistung über *Läuft ab* liegt).
-  Läuft das Gerät an, bleibt sie an. Ging die Steckdose nach dem Ausschalten nie aus (Befehl kam nicht an), gilt wie oben „Sperre
+  Gerät läuft nicht an, endet die Sperre ohne Befehl (Zeile „wurde eingeschaltet (nicht vom Wächter) …“). Danach gilt dieselbe
+  **Ruhezeit nach dem Lauf** wie nach einem Lauf (Review 2, A4; vorher nur der Mindestabstand von 3 min): So lange schaltet der
+  Wächter sie nicht wieder aus. Läuft das Gerät darin an, bleibt sie an; sonst gilt danach wieder die Sperre (nie, wenn die
+  Leistung über *Läuft ab* liegt). Ging die Steckdose nach dem Ausschalten nie aus (Befehl kam nicht an), gilt wie oben „Sperre
   nicht übernommen“ (10 min Ruhe).
+- **Ein Aus während der Sperre ist unsichtbar** (Review 2, A5): Die Steckdose ist dann schon aus. Schaltet der Nutzer oder eine
+  Automation sie in dieser Zeit aus, ändert sich kein Zustand; bei der Freigabe schaltet der Wächter sie trotzdem ein. Ein An-Aus
+  zwischen zwei Zyklen (20 s) sieht er ebenfalls nicht. Für Zeitpläne *Nur wieder einschalten, solange* setzen.
 - **Zurückstellen wird nachgeholt:** Ist die Steckdose beim Freigeben nicht erreichbar oder schlägt der Befehl fehl, schaltet der
-  Wächter sie ein, sobald sie wieder erreichbar ist und **noch aus** ist (wie oben, höchstens ein Versuch je Minute, nach 24 h ein
-  Hinweis unter *Reparaturen*). Ist sie dann an, bleibt alles, wie es ist.
+  Wächter sie ein, sobald sie wieder erreichbar ist und **noch aus** ist (höchstens ein Versuch je Minute). Bei einer Steckdose
+  nur innerhalb der **Höchstdauer** der Sperre (Standard 30 min, Review 2, A5; vorher 24 h): Eine Maschine startet so nie Stunden
+  später, wenn niemand mehr damit rechnet. Danach ein Hinweis unter *Reparaturen*. Ist sie inzwischen an (von Hand), ist das
+  Nachholen erledigt, auch wenn sie danach wieder aus geht. „Aus“ ist dabei der Sperrwert und lässt sich nicht von einem fremden
+  „aus“ unterscheiden (etwa eine Steckdose, die nach einem Stromausfall „aus“ startet).
 - **Programm vorwählen:** Damit die Waschmaschine nach der Freigabe startet, das Programm vorher wählen (Startzeit, Fernstart).
   Das klappt nur, wenn die Maschine die Vorwahl über eine Stromunterbrechung behält oder das Programm fortsetzt; sonst nach der
   Freigabe von Hand starten. Länger als die Höchstdauer bleibt die Steckdose nie aus.
@@ -148,9 +167,14 @@ nicht mitten im Lauf abschalten will, etwa eine Waschmaschine.
 - **„Nur unter 9 kW einschaltbar“:** Eine feste Hausleistungs-Schwelle gibt es bewusst nicht. Gesperrt wird, wenn
   Spielraum = min(erlaubt, Ziel) − Netzbezug kleiner als die Anlaufleistung ist. Bei Grenze 10 kW, Abstand 0,5 kW (Ziel 9,5 kW)
   und Anlaufleistung 0,5 kW heißt das: aus, solange mehr als etwa 9 kW fließen, wieder an unter etwa 8,8 kW (+0,2 kW
-  Abstand). Spät in einer schon vollen Viertelstunde ist *erlaubt* kleiner als das Ziel, dann sperrt er früher.
+  Abstand). Spät in einer schon vollen Viertelstunde ist *erlaubt* kleiner als das Ziel, dann sperrt er früher. Nach der Freigabe
+  heizt die Maschine (etwa 2 kW): Das Haus kommt dann auf etwa 10,8 kW, und die normale Regelung greift. Mit der echten
+  Heizleistung als Anlaufleistung ist das unwahrscheinlicher, aber nicht ausgeschlossen, denn die Sperre prüft nur den Start.
 - **Normale Regelung unverändert:** Bei einer Spitze kann die normale Regelung eine laufende Waschmaschine weiter abschalten
   (wie bisher bei jedem schaltbaren Gerät). Wer das nicht will: Priorität 10 (letzter Hebel).
+- **Rückschritt auf 0.16.1** (Review 2, B2-4): 0.16.1 gibt eine gesperrte Steckdose beim Start nicht zurück (für sie gibt es dort
+  keine Einstellung zum Zurückstellen), sie bliebe aus. Vorher die Anlaufleistung der Steckdose auf 0 setzen, dann gibt 0.16.2 sie
+  selbst frei (`pc_off`).
 
 ## So testen
 
