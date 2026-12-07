@@ -298,6 +298,55 @@ class OffScriptTests(unittest.TestCase):
         step(w, T0 + timedelta(minutes=5))
         self.assertEqual((started(w, BACK), w._restore_due), ([], {}))
 
+    def test_dropped_when_the_field_is_removed_says_so(self):
+        # review 3 N2: an owed script that is dropped leaves a line (the battery stays as the script at release left it)
+        w = make()
+        release(w)
+        w.states[BACK] = "unavailable"
+        restore(w, T0)
+        w.raw_devices["bat"] = {k: v for k, v in w.raw_devices["bat"].items() if k != "release_script"}
+        n = len(w.lines)
+        step(w, T0 + timedelta(minutes=5))
+        self.assertEqual(w._restore_due, {})
+        self.assertEqual(len(w.lines), n + 1)
+        self.assertIn("nicht mehr nachgeholt", w.lines[-1])
+        self.assertIn(BACK, w.lines[-1])
+        self.assertIn("Marstek", w.lines[-1])
+        self.assertIn("von Hand", w.lines[-1])
+
+    def test_dropped_when_the_device_is_deleted_says_so(self):
+        w = make()
+        release(w)
+        w.states[BACK] = "unavailable"
+        restore(w, T0)
+        fresh = make()   # after a restart: the name of a deleted device comes from the stored entry
+        fresh._restore_due = co.load_restore_due(json.loads(json.dumps(w._restore_due)))
+        fresh.raw_devices = {}
+        step(fresh, T0 + timedelta(minutes=5))
+        self.assertEqual(fresh._restore_due, {})
+        self.assertEqual(len(fresh.lines), 1)
+        self.assertIn("nicht mehr nachgeholt", fresh.lines[-1])
+        self.assertIn("Marstek", fresh.lines[-1])
+
+    def test_a_new_release_takes_it_over_without_that_line(self):
+        w = make()
+        release(w)
+        w.states[BACK] = "unavailable"
+        restore(w, T0)
+        release(w, T0 + timedelta(minutes=5))
+        self.assertFalse(any("nicht mehr nachgeholt" in x for x in w.lines), "taken over, not dropped")
+
+    def test_dropped_settings_still_without_a_line(self):
+        # settings that are dropped (set up anew, review A-N4) stay as before: no line
+        dev = {"kind": "battery", "name": "Akku", "release_entity_1": MODE, "release_value_1": "manual",
+               "restore_original": True}
+        w = make(dev)
+        w._restore_due = {"bat": {MODE: {"value": "auto", "release": "manual", "since": T0.isoformat(),
+                                         "next": T0.isoformat(), "told": T0.isoformat()}}}
+        w.raw_devices["bat"] = {**dev, "release_entity_1": "select.other"}
+        step(w, T0 + timedelta(minutes=5))
+        self.assertEqual((w._restore_due, w.lines), ({}, []))
+
 
 if __name__ == "__main__":
     unittest.main()
