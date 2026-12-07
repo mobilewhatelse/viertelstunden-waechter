@@ -89,11 +89,19 @@ def upgrade_from(OLD: str) -> None:
                               {"name": "Wallbox", "priority": 1, "power_entity": "sensor.wallbox_leistung",
                                "current_entity": "input_number.wb_strom", "min_current": 6, "max_current": 16, "observe_only": True})
     log(bool(res), "old version: wallbox set up (with 'Observe only' where the version knows it)", str(err or ""))
+    # 0.16.2 (review 2, B2-5): a switchable device of the old version, without the fields of the socket lock (start power,
+    # running entity, rest after the run): after the update it must work as before
+    res, err = it.flow_finish("/api/config/config_entries/subentries/flow", {"handler": [eid, "switch"]},
+                              {"name": "Pool", "priority": 2, "switch_entity": "input_boolean.pool_pumpe",
+                               "power_entity": "sensor.pool_leistung", "min_power_w": 100})
+    log(bool(res), "old version: switchable device set up (without the fields of 0.16.2)", str(err or ""))
     time.sleep(10)
     it.svc("select", "select_option", {"entity_id": "select.viertelstunden_wachter_betriebsart", "option": "active"})
     time.sleep(5)
     log((it.state("select.viertelstunden_wachter_betriebsart") or {}).get("state") == "active", "old version: mode 'Active'")
-    had_observe = "beobachten" in it.ws_session()[0]({"type": "config_entries/subentries/list", "entry_id": eid})[0]["result"][0]["title"]
+    subs_before = it.ws_session()[0]({"type": "config_entries/subentries/list", "entry_id": eid})[0]["result"]
+    had_observe = "beobachten" in _sub(subs_before, "Wallbox")["title"]
+    pool_title = (_sub(subs_before, "Pool") or {}).get("title")
     entities_before = sorted(e["entity_id"] for e in it.ws_session()[0]({"type": "config/entity_registry/list"})[0]["result"]
                              if e["platform"] == "viertelstunden_waechter")
 
@@ -114,7 +122,22 @@ def upgrade_from(OLD: str) -> None:
     missing = sorted(set(entities_before) - set(entities_after))
     log(not missing, "no entity lost", ", ".join(missing))
     subs = call({"type": "config_entries/subentries/list", "entry_id": eid})[0]["result"]
-    log(len(subs) == 1 and "Wallbox" in subs[0]["title"], "the wallbox is still there", str([s["title"] for s in subs]))
+    log(len(subs) == 2 and _sub(subs, "Wallbox") is not None, "the wallbox is still there", str([s["title"] for s in subs]))
+
+    # the switchable device of the old version (review 2, B2-5): same title, no socket lock, its dialog opens with the new fields
+    pool = _sub(subs, "Pool") or {}
+    log(pool_title is not None and pool.get("title") == pool_title and "vorsorglich" not in pool_title,
+        "the switchable device is still there, its title unchanged", f"{pool_title} -> {pool.get('title')}")
+    status = it.state("sensor.viertelstunden_wachter_status") or {}
+    log(bool(status) and "precaution" not in (status.get("attributes") or {}),
+        "after the update: no precautionary lock for the switchable device (no attribute 'precaution')")
+    base = "/api/config/config_entries/subentries/flow"
+    s, d = it.api("POST", base, {"handler": [eid, "switch"], "source": "reconfigure", "subentry_id": pool.get("subentry_id")})
+    fields = {f["name"]: (f.get("description") or {}).get("suggested_value", f.get("default")) for f in (d or {}).get("data_schema", [])}
+    log(s == 200 and d.get("type") == "form" and fields.get("start_kw") == 0 and fields.get("start_idle_min") == 30,
+        "'Change device' of the switchable device opens: start power 0, rest after the run 30 min", str(fields)[:200])
+    if isinstance(d, dict) and d.get("flow_id"):
+        it.api("DELETE", f"{base}/{d['flow_id']}")   # closed without saving
 
     # pause (0.16.1) and its coupling with Plugwhen (0.16.1): new after the update, off, the switch on, a pause works
     pause = it.state("select.viertelstunden_wachter_pause") or {}
@@ -147,9 +170,10 @@ def upgrade_from(OLD: str) -> None:
     def issues():
         return [i["issue_id"] for i in call({"type": "repairs/list_issues"})[0]["result"]["issues"] if i["domain"] == "viertelstunden_waechter"]
 
+    wb_title = _sub(subs, "Wallbox")["title"]
     if not had_observe:   # the old version did not know 'Observe only' per device (before 0.14.0): nothing to hint at
-        log("observe_only_active" not in issues() and "beobachten" not in subs[0]["title"],
-            "old version without 'Observe only': no hint, the wallbox acts", f"{subs[0]['title']} {issues()}")
+        log("observe_only_active" not in issues() and "beobachten" not in wb_title,
+            "old version without 'Observe only': no hint, the wallbox acts", f"{wb_title} {issues()}")
         ws.close()
         check_log(OLD)
         return
@@ -158,13 +182,20 @@ def upgrade_from(OLD: str) -> None:
     log(s == 200 and "Wallbox" in str(d.get("description_placeholders")), "the repair dialog names the wallbox", str(d)[:150])
     s, d = it.api("POST", f"/api/repairs/issues/fix/{d.get('flow_id')}", {})
     log(s == 200 and d.get("type") == "create_entry", "confirm", str(d)[:120])
-    ok = it.wait_for(lambda: "observe_only_active" not in issues() and "beobachten" not in
-                     call({"type": "config_entries/subentries/list", "entry_id": eid})[0]["result"][0]["title"], 60)
+    def wb_now() -> str:
+        return _sub(call({"type": "config_entries/subentries/list", "entry_id": eid})[0]["result"], "Wallbox")["title"]
+
+    ok = it.wait_for(lambda: "observe_only_active" not in issues() and "beobachten" not in wb_now(), 60)
     stored = docker("exec", NAME, "cat", "/config/.storage/core.config_entries")
     log(ok and '"observe_only":false' in stored.replace(" ", ""), "after the repair the wallbox is no longer on 'Observe only'",
-        call({"type": "config_entries/subentries/list", "entry_id": eid})[0]["result"][0]["title"])
+        wb_now())
     ws.close()
     check_log(OLD)
+
+
+def _sub(subs: list[dict], name: str) -> dict | None:
+    """The device (subentry) whose title contains its name (the title begins with the priority)."""
+    return next((s for s in subs if name in str(s.get("title"))), None)
 
 
 def check_log(old: str) -> None:
