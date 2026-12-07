@@ -29,6 +29,7 @@ from .const import CONF_EVCC_BACKUP, CONF_EVCC_PASSWORD, CONF_EVCC_URL, D_EVCC_L
 from .const import D_ART, D_BATTERY_POWER, D_MAX_CURRENT
 from .const import D_RUNNING, D_START_KW, D_START_MAX, PRECAUTION_ENTITIES
 from .const import D_MAY_PAUSE, D_WB_PAUSE, D_WB_PAUSE_VALUE, D_WB_RESUME, D_WB_RESUME_VALUE
+from .const import D_RELEASE_SCRIPT
 from . import autoakku as ak
 from . import plugwhen_original as po
 from . import berater
@@ -55,7 +56,7 @@ from .report import week_label, week_report
 from .engine import (
     KIND_BATTERY, KIND_SCRIPT, KIND_SETTING, KIND_VEHICLE, KIND_SWITCH, KIND_THROTTLE, KIND_WALLBOX, STRATEGY_COMFORT, Action,
     DeviceConfig, Guard, Reading, KIND_EVCC, WALLBOX_KINDS, amps_of, largest_load, percent_of, pick_option, smoothed_forecast, step_down,
-    POWER_GAP_KEEP, POWER_GAP_MIN_KW, power_gap,
+    POWER_GAP_KEEP, POWER_GAP_MIN_KW, power_gap, MISS_REST_MIN,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -219,6 +220,9 @@ class Waechter:
         self._ratchet: dict[str, dict[str, Any]] = {}  # minimum SOC following the charge back up: entity, target, last
         self._restore_due: dict[str, dict[str, dict[str, Any]]] = {}  # 0.16.2: restores that failed, done later (stored)
         self._restore_shown: set[tuple[str, str]] = set()             # repairs of given-up restores shown since the start
+        # 0.16.2, battery with *Script at release*: device -> start of the release whose script was started (once per release;
+        # only in memory: a restart gives every release back first)
+        self._rel_script: dict[str, str | None] = {}
         # charge plan for the car
         self.plan_enabled = True         # compute the plan (needs a vehicle entry)
         self.plan_execute = False        # also carry it out (always off after a restart)
@@ -1070,9 +1074,7 @@ class Waechter:
                 r.soc = self._float(d.get(D_COMFORT))
             elif kind in (KIND_BATTERY, KIND_SETTING):
                 r.soc = self._float(d.get(D_SOC) or d.get(D_COMFORT))
-                pairs = self._battery_pairs(d)
-                r.available = any(self._state(e) is not None for e, _ in pairs)
-                r.releasable = any(self._state(e) is not None and not _same_value(self._state(e).state, v) for e, v in pairs)
+                r.available, r.releasable = self._release_state(d, self._battery_pairs(d))
                 if kind == KIND_SETTING and d.get(D_RUNNING):   # precautionary lock (draft): "running" entity, if set
                     st = self._state(d.get(D_RUNNING))
                     r.running = None if st is None else st.state in ("on", "true", "running", "1")
@@ -2834,6 +2836,8 @@ class Waechter:
         elif a.kind == "set_value":
             await self._set_entity(d[D_VALUE], str(a.value))
         elif a.kind == "battery_release":
+            if self._has_release_script(d) and not await self._release_script(a, d):
+                return   # 0.16.2: the script did not start, the release did not happen (nothing else is changed)
             orig: dict[str, str] = {}
             stepping = self._ratchet.pop(a.device_id, None)   # released again while following the charge back up
             await self._recharge_back(a.device_id, stepping)   # a slow charging setting back first
@@ -2879,6 +2883,106 @@ class Waechter:
     @staticmethod
     def _battery_pairs(d: dict[str, Any]) -> list[tuple[str, str]]:
         return [(d[e], str(d[v])) for e, v in ((D_REL1, D_REL1_VALUE), (D_REL2, D_REL2_VALUE)) if d.get(e) and d.get(v) not in (None, "")]
+
+    @staticmethod
+    def _has_release_script(d: dict[str, Any]) -> bool:
+        """0.16.2: a battery with *Script at release*. Without it every path is the one of 0.16.1."""
+        return d.get(D_KIND) == KIND_BATTERY and bool(d.get(D_RELEASE_SCRIPT))
+
+    def _release_state(self, d: dict[str, Any], pairs: list[tuple[str, str]]) -> tuple[bool, bool]:
+        """(available, releasable) of a battery or setting device. With settings: as in 0.16.1 (a setting is there; one differs
+        from its release value). 0.16.2, a battery with *Script at release* and no setting: available while the script is
+        there, and always releasable - the engine takes it only when it does not hold it already (nothing to compare)."""
+        if not pairs and self._has_release_script(d):
+            st = self._state(d[D_RELEASE_SCRIPT])
+            return st is not None and st.state not in _BAD, True
+        return (any(self._state(e) is not None for e, _ in pairs),
+                any(self._state(e) is not None and not _same_value(self._state(e).state, v) for e, v in pairs))
+
+    async def _release_script(self, a: Action, d: dict[str, Any]) -> bool:
+        """0.16.2: start *Script at release* (only `script.turn_on`, no variables) once per release - a repetition of the same
+        release (the check after 60 s) does not start it again. Not reachable or the service fails: the release did not
+        happen; the engine forgets it and leaves the battery alone for MISS_REST_MIN (no loop), the line says so, and no
+        setting is changed. A slow start counts as started (it goes on in the background, a later error is logged)."""
+        dev_id, ent, name = a.device_id, d[D_RELEASE_SCRIPT], d.get(D_NAME, a.device_id)
+        since = (self.guard.interventions.get(dev_id) or {}).get("since")
+        if since is not None and self._rel_script.get(dev_id) == since:
+            return True
+        st = self._state(ent)
+        err = None
+        if st is None or st.state in _BAD:
+            err = self.t("err_unreachable")
+        else:
+            try:
+                await self._call("script", "turn_on", {"entity_id": ent})
+            except SlowCall:
+                pass
+            except Exception as e:  # noqa: BLE001 - the release did not happen, said in the log
+                _LOGGER.warning("Script at release %s for %s failed: %s", ent, dev_id, e)
+                err = self._err(e)
+        if err is not None:
+            self._rel_script.pop(dev_id, None)
+            self.guard.release_failed(dev_id, dt_util.now())
+            a.text = self.t("rel_script_fail", name=name, entity=ent, err=err, min=MISS_REST_MIN)
+            a.intervention = False
+            self._log(Action(dev_id, "log", None, a.text, False), False)
+            return False
+        self._rel_script[dev_id] = since
+        self._log(Action(dev_id, "log", None, self.t("rel_script_on", name=name, entity=ent), False), False, switched=True)
+        return True
+
+    async def _off_script(self, dev_id: str, d: dict[str, Any], now: datetime) -> None:
+        """*Script after taking back*. Without *Script at release* exactly as in 0.16.1 (a failure is an error of the action).
+        0.16.2, with it: the script may be the only way back, so it is never forgotten - not reachable or failed, it is noted
+        in `_restore_due` (stored) and started by `_restore_step` as soon as it can be."""
+        ent = d[D_OFF_SCRIPT]
+        if not self._has_release_script(d):
+            await self._call("script", "turn_on", {"entity_id": ent})
+            return
+        st = self._state(ent)
+        err = None
+        if st is None or st.state in _BAD:
+            err, wait = self.t("err_unreachable"), timedelta(0)
+        else:
+            try:
+                await self._call("script", "turn_on", {"entity_id": ent})
+            except SlowCall:
+                pass
+            except Exception as e:  # noqa: BLE001 - done later
+                _LOGGER.warning("Script after taking back %s for %s failed: %s", ent, dev_id, e)
+                err, wait = self._err(e), RESTORE_RETRY
+        if err is None:
+            return
+        self._restore_due.setdefault(dev_id, {})[ent] = {
+            "value": "script", "release": "script", "script": True, "since": now.isoformat(),
+            "next": (now + wait).isoformat(), "told": now.isoformat()}
+        self._log(Action(dev_id, "log", None, self.t("off_script_owed", name=d.get(D_NAME, dev_id), entity=ent, err=err), False),
+                  False)
+
+    async def _off_script_step(self, dev_id: str, d: dict[str, Any], ent: str, due: dict[str, Any], now: datetime) -> bool:
+        """One owed *Script after taking back* (0.16.2): started once it is there, at most once a minute, a failure told at most
+        every 10 minutes; after 24 hours a line asks to set the battery back by hand. True: done or given up (no longer owed)."""
+        name = d.get(D_NAME, dev_id)
+        if now - _parse_dt(due.get("since"), now) >= RESTORE_GIVE_UP:
+            self._log(Action(dev_id, "log", None, self.t("off_script_give_up", name=name, entity=ent,
+                                                         h=self._hours(RESTORE_GIVE_UP)), False), False)
+            return True
+        st = self._state(ent)
+        if st is None or st.state in _BAD or now < _parse_dt(due.get("next"), now):
+            return False
+        due["next"] = (now + RESTORE_RETRY).isoformat()
+        try:
+            await self._call("script", "turn_on", {"entity_id": ent})
+        except SlowCall:
+            pass
+        except Exception as err:  # noqa: BLE001 - tried again later
+            if now - _parse_dt(due.get("told"), now - RESTORE_TELL) >= RESTORE_TELL:
+                due["told"] = now.isoformat()
+                self._log(Action(dev_id, "log", None, self.t("off_script_retry_fail", name=name, entity=ent, err=self._err(err)),
+                                 False), False)
+            return False
+        self._log(Action(dev_id, "log", None, self.t("off_script_done", name=name, entity=ent), False), False, switched=True)
+        return True
 
     @classmethod
     def _lock_pairs(cls, d: dict[str, Any]) -> list[tuple[str, str]]:
@@ -2967,6 +3071,8 @@ class Waechter:
         noted in `_restore_due` and done later by `_restore_step` (only while it still holds the release value). Without such a
         failure the calls are exactly those of 0.16.1 (tests/install/coord_restore_retry_test.py compares them)."""
         orig = self._battery_orig.pop(dev_id, {})
+        if self._has_release_script(d):
+            self._rel_script.pop(dev_id, None)   # 0.16.2: the next release starts its script again
         now = now or dt_util.now()
         if d.get(D_RESTORE_ORIG, True):
             for ent, val in self._battery_pairs(d):
@@ -2989,7 +3095,7 @@ class Waechter:
                     _LOGGER.warning("Restore of %s for %s failed: %s", ent, dev_id, err)
                     self._restore_owed(dev_id, d, ent, before, val, now, self._err(err))
         if d.get(D_OFF_SCRIPT):
-            await self._call("script", "turn_on", {"entity_id": d[D_OFF_SCRIPT]})
+            await self._off_script(dev_id, d, now)
 
     def _restore_owed(self, dev_id: str, d: dict[str, Any], ent: str, before: str, val: str, now: datetime, why: str,
                       wait: timedelta = RESTORE_RETRY, ask: bool = False) -> str:
@@ -3039,7 +3145,9 @@ class Waechter:
                 continue
             # set up anew meanwhile (another setting, *Restore previous values* off): the old setting is left alone (review A-N4)
             keep = {e for e, _v in self._lock_pairs(d)} if d.get(D_RESTORE_ORIG, True) else set()   # 0.16.2: a socket too
-            gone = {e: v for e, v in self._restore_due[dev_id].items() if e not in keep}
+            script = d.get(D_OFF_SCRIPT) if self._has_release_script(d) else None   # 0.16.2: an owed script after taking back
+            gone = {e: v for e, v in self._restore_due[dev_id].items()
+                    if (e != script if isinstance(v, dict) and v.get("script") else e not in keep)}
             for e in gone:
                 self._restore_due[dev_id].pop(e)
             self._restore_drop(dev_id, gone)
@@ -3072,6 +3180,10 @@ class Waechter:
             give_up = self._give_up_after(d)
             for ent in list(owed):
                 due = owed[ent]
+                if due.get("script"):
+                    if await self._off_script_step(dev_id, d, ent, due, now):
+                        owed.pop(ent)
+                    continue
                 st = self._state(ent)
                 if st is None or st.state in _BAD:
                     pass                                # still not reachable: wait (the 24 hours below still count)

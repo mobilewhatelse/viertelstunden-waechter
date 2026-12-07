@@ -34,6 +34,7 @@ from .const import (
 from .const import D_ART, D_BATTERY_POWER
 from .const import D_RUNNING, D_START_DAY, D_START_GAP, D_START_IDLE, D_START_KW, D_START_MAX
 from .const import D_MAY_PAUSE, D_WB_PAUSE, D_WB_PAUSE_VALUE, D_WB_RESUME, D_WB_RESUME_VALUE
+from .const import D_RELEASE_SCRIPT
 from .engine import KIND_BATTERY, KIND_EVCC, KIND_SCRIPT, KIND_SETTING, KIND_SWITCH, KIND_THROTTLE, KIND_VEHICLE, KIND_WALLBOX
 from .geraete_check import ARTS
 from .const import CONF_EVCC_BACKUP, CONF_EVCC_PASSWORD, CONF_EVCC_URL, D_EVCC_LOADPOINT, D_EVCC_ONE_PHASE, D_EVCC_PASSWORD, D_EVCC_URL
@@ -338,10 +339,12 @@ def _device_schema(kind: str, d: dict[str, Any]) -> vol.Schema:
     elif kind == KIND_BATTERY:
         s[vol.Required(D_SOC, default=d.get(D_SOC, vol.UNDEFINED))] = _ent("sensor")
         s[vol.Required(D_MIN_SOC, default=d.get(D_MIN_SOC, 30))] = _num(0, 100, 1, "%")
-        s[vol.Required(D_REL1, default=d.get(D_REL1, vol.UNDEFINED))] = _ent(RELEASE_DOMAINS)
-        s[vol.Required(D_REL1_VALUE, default=d.get(D_REL1_VALUE, vol.UNDEFINED))] = TextSelector()
+        # 0.16.2: the first setting is optional - a battery may be released by *Script at release* alone (_battery_release_errors)
+        s[_opt(D_REL1, d)] = _ent(RELEASE_DOMAINS)
+        s[_opt(D_REL1_VALUE, d)] = TextSelector()
         s[_opt(D_REL2, d)] = _ent(RELEASE_DOMAINS)
         s[_opt(D_REL2_VALUE, d)] = TextSelector()
+        s[_opt(D_RELEASE_SCRIPT, d)] = _ent("script")
         s[vol.Required(D_POWER_W, default=d.get(D_POWER_W, 800))] = _num(10, 20000, 10, "W")
         s[vol.Required(D_MAX_OFF, default=d.get(D_MAX_OFF, 0))] = _num(0, 1440, 1, "min")
         s[vol.Required(D_RESTORE_ORIG, default=d.get(D_RESTORE_ORIG, True))] = BooleanSelector()
@@ -446,6 +449,8 @@ def device_title(d: dict[str, Any], kind: str | None = None) -> str:
         what = f"{d.get(D_MAX_VALUE, 100):g}→{d.get(D_MIN_VALUE, 0):g}, Schritt {d.get(D_STEP, 5):g}"
     elif kind == KIND_BATTERY:
         what = f"Batterie ab {int(d.get(D_MIN_SOC, 30))} %, ≈ {int(d.get(D_POWER_W, 0))} W"
+        if d.get(D_RELEASE_SCRIPT):   # 0.16.2
+            what += ", mit Skript"
     else:
         what = f"Skript ≈ {int(d.get(D_POWER_W, 0))} W"
     if kind in (KIND_WALLBOX, KIND_EVCC) and d.get(D_MAY_PAUSE):
@@ -787,7 +792,18 @@ class BatteryFlow(_DeviceFlow):
     kind = KIND_BATTERY
 
     def _validate(self, u: dict[str, Any]) -> dict[str, str]:
-        return _validate_pairs(self.hass, u)
+        return _validate_pairs(self.hass, u) or _battery_release_errors(u)
+
+
+def _battery_release_errors(u: dict[str, Any]) -> dict[str, str]:
+    """0.16.2: a battery needs a way to be released - a setting, or *Script at release*. The script alone needs *Script after
+    taking back*, else a release would have no end (nothing to put back)."""
+    setting = any(u.get(k) for k in (D_REL1, D_REL2))
+    if not setting and not u.get(D_RELEASE_SCRIPT):
+        return {D_REL1: "release_needed"}
+    if not setting and not u.get(D_OFF_SCRIPT):
+        return {D_RELEASE_SCRIPT: "release_script_needs_off"}
+    return {}
 
 
 class SettingFlow(_DeviceFlow):

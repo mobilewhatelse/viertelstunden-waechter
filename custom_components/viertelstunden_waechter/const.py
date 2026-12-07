@@ -88,6 +88,7 @@ D_START_VALUE = "start_value"
 D_STOP = "stop_entity"                  # ... and the one that pauses it
 D_STOP_VALUE = "stop_value"                   # minimum pause after taking back (compressor protection)
 D_OFF_SCRIPT = "off_script"
+D_RELEASE_SCRIPT = "release_script"     # battery (0.16.2): script started at the release, with the settings or alone (no variables)
 D_RESERVE_ENTITY = "reserve_entity"     # battery: setting that keeps the charge (battery reserve before a peak) ...
 D_RESERVE_VALUE = "reserve_value"       # ... and the value that does so
 D_RESERVE_LEAD = "reserve_lead_min"     # battery: start holding this long before a forecast risk window

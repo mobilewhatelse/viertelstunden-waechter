@@ -126,6 +126,8 @@ class DeviceConfig:
     start_idle_min: float = PC_IDLE_MIN  # ... switch: locked only this long after it last ran (and after the user switched it on)
     may_pause: bool = False       # wallbox (0.16.0, BETA): may be paused as the last measure (needs a way to pause and allow again)
     pause_by_mode: bool = False   # ... paused with its mode (evcc): only while the mode is known, else there would be no way back
+    release_script: bool = False  # battery (0.16.2): a script is started at the release (coordinator, once per release)
+    script_only: bool = False     # ... and there is no setting: nothing to compare, the check after the release is skipped
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> DeviceConfig:
@@ -154,7 +156,16 @@ class DeviceConfig:
             start_idle_min=min(PC_IDLE_RANGE[1], max(PC_IDLE_RANGE[0], float(d.get("start_idle_min") or PC_IDLE_MIN))),
             may_pause=bool(d.get("may_pause", False)),
             pause_by_mode=bool(d.get("pause_by_mode", False)),
+            release_script=_release_script(d),
+            script_only=_release_script(d) and not any(
+                d.get(e) and d.get(v) not in (None, "")
+                for e, v in (("release_entity_1", "release_value_1"), ("release_entity_2", "release_value_2"))),
         )
+
+
+def _release_script(d: dict[str, Any]) -> bool:
+    """0.16.2: the field *Script at release*, only at a battery."""
+    return d.get("kind") == KIND_BATTERY and bool(d.get("release_script"))
 
 
 @dataclass
@@ -939,6 +950,8 @@ class Guard:
     def _followed(self, dev: DeviceConfig, pend: dict[str, Any], r: Reading | None, age: float) -> str:
         """'' if the reading shows the intervention, else what is wrong."""
         a: Action = pend["act"]
+        if a.kind == "battery_release" and dev.script_only:
+            return ""   # 0.16.2: a script alone, nothing to compare (the coordinator says whether it started), never sent twice
         if r is None or not r.available:
             return self.t("unreachable")
         if a.kind == "set_current":
@@ -992,6 +1005,16 @@ class Guard:
                 acts.append(Action(dev_id, "unconfirmed", None,
                                    self.t("miss", name=dev.name, problem=problem, min=MISS_REST_MIN), False))
         return acts
+
+    def release_failed(self, dev_id: str, now: datetime) -> None:
+        """0.16.2: the script at the release of a battery could not be started (not reachable, the service failed). The
+        coordinator then changed nothing, so the release counts as not done: no intervention to give back, no check, and the
+        device is left alone for MISS_REST_MIN like a device that did not follow (a new try only after that, never a loop)."""
+        if dev_id not in self.devices:
+            return
+        self.interventions.pop(dev_id, None)
+        self._pending.pop(dev_id, None)
+        self._rest_until[dev_id] = now + timedelta(minutes=MISS_REST_MIN)
 
     def _pause_failed(self, dev_id: str, now: datetime) -> None:
         """A wallbox pause that did not show after its repetition (review 27.11.2026): the wallbox was never paused, so nothing is
