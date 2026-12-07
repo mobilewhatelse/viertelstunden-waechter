@@ -187,8 +187,16 @@ Skript einmal mit *Ausführen*.
    ist, damit eine Freigabe ein Ende hat); *Erwartete Entlastung* etwa die Entladeleistung (hier 2500 W); eine *Höchste Dauer* (z. B. 30 min)
    als Sicherheitsnetz. Zuerst im Beobachten-Modus ausprobieren: Dann sagt das Protokoll nur, was der Wächter tun würde, und startet nichts.
 4. **Was im Protokoll steht:** „Marstek: Batterie freigegeben (...)“ und „Marstek: Skript beim Freigeben gestartet (script....)“. Ist das Skript
-   nicht da oder schlägt es fehl: „... nicht gestartet (...), Freigabe nicht erfolgt, nächster Versuch frühestens in 10 min“, keine Einstellung
-   wurde geändert. Lässt sich Skript 2 beim Zurücknehmen nicht starten, startet der Wächter es, sobald es geht (auch nach einem Neustart).
+   nicht da oder lässt es sich nicht starten: „... nicht gestartet (...), Freigabe nicht erfolgt, nächster Versuch frühestens in 10 min“, keine
+   Einstellung wurde geändert. Der Wächter startet das Skript nur; einen Fehler *in* einem seiner Schritte (z. B. eine Marstek-Entität kurz nicht
+   erreichbar) sieht er nicht, die Freigabe gilt dann als erfolgt: Schau ins Protokoll von Home Assistant und in die Ablaufverfolgung des Skripts
+   (*Skripte*, drei Punkte > *Ablaufverfolgung*). Lässt sich Skript 2 beim Zurücknehmen nicht starten, startet der Wächter es, sobald es geht
+   (auch nach einem Neustart), solange das Gerät so eingerichtet bleibt; löschst du inzwischen das Gerät oder nimmst *Skript beim Freigeben*
+   heraus, bittet eine Protokollzeile, die Batterie von Hand zurückzustellen.
+5. **Schreib beide Skripte so, dass sie jederzeit laufen dürfen.** Ein nachgeholtes Skript 2 kann Stunden nach der Freigabe laufen (bis zu 24
+   Stunden) und überschreibt dann einen Modus, den du inzwischen von Hand eingestellt hast. Skript 1 wird beim Zurücknehmen nicht angehalten:
+   Mit Wartezeiten (`delay`) könnte es nach Skript 2 noch weiterschreiben; halte es also kurz wie im Beispiel, oder lass es selbst den Zustand
+   prüfen.
 
 **Typische Fehler bei der Einrichtung eines Speichers (aus echten Fällen).**
 - **Entität im falschen Feld:** Bei *Einstellung beim Nachladen* gehört der **Ladestrom des Speichers** hin (z. B. beim Victron „Ess maxchargecurrent“),

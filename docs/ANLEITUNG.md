@@ -269,11 +269,32 @@ nachdem er die Batterie zurückgenommen hat. Standard-Priorität ist 10: zuletzt
 **Skript beim Freigeben, was wann passiert** (0.16.2): Im Protokoll steht „Skript beim Freigeben gestartet“. Ist
 das Skript nicht da (nicht verfügbar) oder schlägt sein Start fehl, ist die Freigabe nicht erfolgt: Keine
 Einstellung wird geändert, das Protokoll sagt es, und der Wächter lässt die Batterie 10 Minuten in Ruhe, bevor er
-es wieder versuchen darf. Mit *Skript beim Freigeben* geht ein *Skript nach dem Zurücknehmen*, das sich nicht
-starten lässt, nie verloren: Es wird gestartet, sobald es wieder da ist (auch nach einem Neustart), höchstens
-einmal je Minute; nach 24 Stunden bittet eine Protokollzeile, die Batterie von Hand zurückzustellen. Alle anderen
-Bedingungen (Ladestand, Höchste Dauer, *Eingriff nur, solange*, Priorität, Beobachten) gelten wie ohne Skript.
-Ohne das Feld arbeitet die Batterie genau wie in 0.16.1.
+es wieder versuchen darf. Der Wächter startet das Skript nur: Home Assistant führt es im Hintergrund aus, ein
+Fehler in einem seiner Schritte (z. B. eine Entität des Speichers kurz nicht erreichbar) erreicht den Wächter
+nicht; die Freigabe gilt dann als erfolgt (siehe das Protokoll von Home Assistant und die Ablaufverfolgung des
+Skripts), und das *Skript nach dem Zurücknehmen* läuft später trotzdem. Mit *Skript beim Freigeben* geht ein
+*Skript nach dem Zurücknehmen*, das sich nicht starten lässt, nicht verloren, solange das Gerät so eingerichtet
+bleibt: Es wird gestartet, sobald es wieder da ist (auch nach einem Neustart), höchstens einmal je Minute; nach
+24 Stunden bittet eine Protokollzeile, die Batterie von Hand zurückzustellen. Löschst du inzwischen das Gerät oder
+nimmst *Skript beim Freigeben* heraus, wird es nicht mehr nachgeholt; eine Protokollzeile sagt es, und du stellst
+die Batterie von Hand zurück. Alle anderen Bedingungen (Ladestand, Höchste Dauer, *Eingriff nur, solange*,
+Priorität, Beobachten) gelten wie ohne Skript. Ohne das Feld arbeitet die Batterie genau wie in 0.16.1.
+
+Gut zu wissen zu den Skripten:
+- **Ein nachgeholtes Skript läuft blind.** Der Wächter sieht nicht, ob jemand die Batterie inzwischen anders
+  eingestellt hat. Ein nachgeholtes *Skript nach dem Zurücknehmen* kann bis zu 24 Stunden nach der Freigabe laufen
+  und überschreibt dann eine Einstellung, die du inzwischen von Hand geändert hast. Schreib es so, dass es mehrfach
+  und jederzeit laufen darf.
+- **Das Skript beim Freigeben wird nicht angehalten.** Beim Zurücknehmen startet der Wächter nur das *Skript nach
+  dem Zurücknehmen*; ein *Skript beim Freigeben* mit Wartezeiten (`delay`, `wait_template`), das noch läuft, wird
+  nicht angehalten und kann danach noch weiterschreiben, dann bleibt die Batterie freigegeben, ohne dass der Wächter
+  es weiß. Schreib es so, dass es schnell endet (keine langen Wartezeiten), oder lass es vor jedem weiteren Schritt
+  selbst den Zustand prüfen.
+- **Skript plus Einstellungen ohne Skript nach dem Zurücknehmen:** Der Wächter stellt nur die Einstellungen zurück;
+  was das Skript zusätzlich gesetzt hat (Timer, Leistung), bleibt so, wie das Skript es hinterlassen hat.
+- **Skript allein:** Ohne etwas zum Vergleichen erkennt der Wächter nicht, ob jemand anderes die Batterie schon
+  freigegeben hat; er startet sein Skript dann trotzdem und nimmt die Batterie danach mit dem *Skript nach dem
+  Zurücknehmen* zurück.
 
 ### Wärmepumpen und andere Geräte mit Leistungsbegrenzung
 

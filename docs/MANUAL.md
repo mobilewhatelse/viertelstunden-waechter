@@ -230,11 +230,30 @@ back. It defaults to priority 10: last. Example: `number.battery_max_output_powe
 
 **Script at release, what happens when** (0.16.2): the log says "script at release started". If the script is not
 there (unavailable) or its start fails, the release did not happen: no setting is changed, the log says so, and the
-guard leaves the battery alone for 10 minutes before it may try again. With *Script at release* a *Script after
-taking back* that cannot be started is never forgotten: it is started as soon as it is there again (also after a
-restart), at most once a minute; after 24 hours a log line asks you to set the battery back by hand. All other
-conditions (state of charge, maximum duration, *Only while*, priority, observe mode) are the same as without the
-script. Without the field the battery works exactly as in 0.16.1.
+guard leaves the battery alone for 10 minutes before it may try again. The guard only starts the script: Home
+Assistant runs it in the background, so an error in one of its steps (e.g. an entity of the battery briefly not
+reachable) does not reach the guard; the release then counts as done (see the Home Assistant log and the script's
+trace), and the *Script after taking back* still runs later. With *Script at release* a *Script after taking back*
+that cannot be started is not lost as long as the device stays set up that way: it is started as soon as it is
+there again (also after a restart), at most once a minute; after 24 hours a log line asks you to set the battery
+back by hand. If you delete the device or remove *Script at release* meanwhile, it is no longer done later; a log
+line says so, and you set the battery back by hand. All other conditions (state of charge, maximum duration, *Only
+while*, priority, observe mode) are the same as without the script. Without the field the battery works exactly as
+in 0.16.1.
+
+Good to know about the scripts:
+- **A script done later runs blind.** The guard cannot see whether someone has set the battery differently in the
+  meantime. A *Script after taking back* that is done later may run up to 24 hours after the release and then
+  overwrites a setting you changed by hand. Write it so it may run more than once and at any time.
+- **The script at release is not stopped.** When the guard takes the battery back, it only starts the *Script after
+  taking back*; a *Script at release* with waiting times (`delay`, `wait_template`) that is still running is not
+  stopped and may write after it, so the battery stays released without the guard knowing. Write it so it ends
+  quickly (no long waits), or let it check the state itself before each further step.
+- **Script plus settings without a script after taking back:** the guard only puts the settings back; what the
+  script set in addition (timer, power) stays as the script left it.
+- **Script alone:** with nothing to compare, the guard cannot tell whether the battery was already released by
+  someone else; it then starts its script anyway and takes the battery back with the *Script after taking back*
+  afterwards.
 
 ### Heat pumps and other devices with a power limit
 

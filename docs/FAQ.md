@@ -180,8 +180,15 @@ below are examples and differ by integration (look them up under *Settings > Dev
    chosen, so a release has an end); *Expected relief* about the discharge power (here 2500 W); a *Maximum duration* (e.g. 30 min) as
    a safety net. Try it in observe mode first: the log then only says what the guard would do and starts nothing.
 4. **What the log says:** "Marstek: battery released (...)" and "Marstek: script at release started (script....)". If the script is not
-   there or fails, "... not started (...), battery not released, next try in 10 min at the earliest": no setting was changed. If
-   script 2 cannot be started when the guard takes the battery back, it is started as soon as it can be (also after a restart).
+   there or cannot be started, "... not started (...), battery not released, next try in 10 min at the earliest": no setting was
+   changed. The guard only starts the script; an error *in* one of its steps (e.g. a Marstek entity briefly not reachable) does not
+   reach the guard, the release then counts as done: look at the Home Assistant log and the script's trace (*Scripts*, three dots >
+   *Traces*). If script 2 cannot be started when the guard takes the battery back, it is started as soon as it can be (also after a
+   restart), as long as the device stays set up that way; if you delete the device or remove *Script at release* meanwhile, a log
+   line asks you to set the battery back by hand.
+5. **Write both scripts so they may run at any time.** Script 2 done later may run hours after the release (up to 24 hours) and
+   then overwrites a mode you set by hand meanwhile. Script 1 is not stopped when the guard takes the battery back: with waiting
+   times (`delay`) it could still write after script 2, so keep it short as in the example, or let it check the state itself.
 
 **Typical mistakes when setting up a battery (from real cases).**
 - **Entity in the wrong field:** *Setting while recharging* takes the **charge current of the battery** (e.g. with Victron "Ess maxchargecurrent"),
