@@ -2954,7 +2954,7 @@ class Waechter:
         if err is None:
             return
         self._restore_due.setdefault(dev_id, {})[ent] = {
-            "value": "script", "release": "script", "script": True, "since": now.isoformat(),
+            "value": "script", "release": "script", "script": True, "name": d.get(D_NAME, dev_id), "since": now.isoformat(),
             "next": (now + wait).isoformat(), "told": now.isoformat()}
         self._log(Action(dev_id, "log", None, self.t("off_script_owed", name=d.get(D_NAME, dev_id), entity=ent, err=err), False),
                   False)
@@ -3141,7 +3141,7 @@ class Waechter:
         for dev_id in list(self._restore_due):
             d = self.raw_devices.get(dev_id)
             if d is None:                               # device deleted: leave its settings alone
-                self._restore_drop(dev_id, self._restore_due.pop(dev_id, None) or {})
+                self._restore_drop(dev_id, self._restore_due.pop(dev_id, None) or {}, tell=True)
                 continue
             # set up anew meanwhile (another setting, *Restore previous values* off): the old setting is left alone (review A-N4)
             keep = {e for e, _v in self._lock_pairs(d)} if d.get(D_RESTORE_ORIG, True) else set()   # 0.16.2: a socket too
@@ -3150,7 +3150,7 @@ class Waechter:
                     if (e != script if isinstance(v, dict) and v.get("script") else e not in keep)}
             for e in gone:
                 self._restore_due[dev_id].pop(e)
-            self._restore_drop(dev_id, gone)
+            self._restore_drop(dev_id, gone, tell=True)
             if not self._restore_due[dev_id]:
                 self._restore_due.pop(dev_id, None)
                 continue
@@ -3225,13 +3225,18 @@ class Waechter:
             if not owed:
                 self._restore_due.pop(dev_id, None)
 
-    def _restore_drop(self, dev_id: str, owed: dict[str, Any]) -> None:
+    def _restore_drop(self, dev_id: str, owed: dict[str, Any], tell: bool = False) -> None:
         """Open restores that are dropped without being done (a new release took them over, the device is gone): a repair
-        shown for one of them goes too (review B1, 06.12.2026)."""
+        shown for one of them goes too (review B1, 06.12.2026). `tell` (device deleted or set up anew, review 3 N2): an owed
+        *Script after taking back* leaves a line, the battery stays as the script at release left it. Settings stay silent
+        (review A-N4); taken over by a new release: nothing is lost, no line."""
         for ent, due in owed.items():
             if isinstance(due, dict) and due.get("gave_up"):
                 self._restore_repair(dev_id, ent, due, False)
             self._restore_shown.discard((dev_id, ent))
+            if tell and isinstance(due, dict) and due.get("script"):
+                name = (self.raw_devices.get(dev_id) or {}).get(D_NAME) or due.get("name") or dev_id
+                self._log(Action(dev_id, "log", None, self.t("off_script_dropped", name=name, entity=ent), False), False)
 
     def _restore_repair(self, dev_id: str, ent: str, due: dict[str, Any], on: bool) -> None:
         """The repair after 24 hours of failed restores (0.16.2); removed again once the setting holds another value."""

@@ -144,6 +144,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "off_script_done": "{name}: Skript nach dem Zurücknehmen ({entity}) nachgeholt",
         "off_script_retry_fail": "{name}: Skript nach dem Zurücknehmen ({entity}) noch nicht startbar ({err}), neuer Versuch folgt",
         "off_script_give_up": "{name}: Skript nach dem Zurücknehmen ({entity}) seit {h} nicht startbar, bitte die Batterie von Hand zurückstellen",
+        "off_script_dropped": "{name}: Skript nach dem Zurücknehmen ({entity}) wird nicht mehr nachgeholt (Gerät geändert oder gelöscht), bitte die Batterie von Hand zurückstellen",
         "plan_pause": "Ladeplan: Laden pausiert (außerhalb der geplanten Zeiten)",
         # pause for some hours and devices without a state (0.16.1)
         "pause_start": "Pause bis {until}: Der Wächter gibt alles zurück und greift nicht ein. Danach arbeitet er von selbst wieder wie vorher.",
@@ -286,6 +287,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "off_script_done": "{name}: script after taking back ({entity}) started later",
         "off_script_retry_fail": "{name}: script after taking back ({entity}) cannot be started yet ({err}), will try again",
         "off_script_give_up": "{name}: script after taking back ({entity}) could not be started for {h}, please set the battery back by hand",
+        "off_script_dropped": "{name}: script after taking back ({entity}) will no longer be done later (device changed or deleted), please set the battery back by hand",
         "plan_pause": "Charge plan: charging paused (outside the planned times)",
         "pause_start": "Paused until {until}: the guard gives everything back and does not intervene. Afterwards it works as before by itself.",
         "pause_end": "Pause over: the guard works as before again.",
