@@ -36,6 +36,7 @@ from . import berater
 from . import geraete_check as gc
 from . import nachrichten
 from . import protokoll as pr
+from . import wallbox_dienst as wdn
 from .erreichbar import Reach
 from .pause import Pause, find_partner, follow, until_text
 from .evcc import (SOURCES_DIFFER_AFTER_S, EvccClient, GridDiffer, choose_grid, parse_grid_kw, parse_loadpoint, target_ceiling,
@@ -171,6 +172,11 @@ class Waechter:
         self._evcc_clients: dict[tuple[str, str], EvccClient] = {}
         self._evcc_session: Any = None   # the guard's own client session for evcc (its login cookie stays here)
         self._evcc_down: set[tuple[str, str]] = set()
+        # 0.16.2 (experimental): wallboxes driven by services (wallbox_dienst.py), what was sent to each and what is still to send
+        self._svc: dict[str, wdn.ServiceLink] = {
+            sid: wdn.ServiceLink(wdn.engine_dict(d)["min_current"], wdn.engine_dict(d)["max_current"], wdn.refresh_s(d))
+            for sid, d in self.raw_devices.items() if d[D_KIND] == wdn.KIND}
+        self._svc_unsub = None
         self.guard = Guard(
             [DeviceConfig.from_dict(self._engine_dict(d)) for d in self.raw_devices.values() if d[D_KIND] != KIND_VEHICLE], STRATEGY_COMFORT,
             float(self.cfg.get(CONF_VOLTAGE, 230.0)), hass.config.language,
@@ -354,6 +360,9 @@ class Waechter:
         self._ratchet = data.get("ratchet", {}) if isinstance(data.get("ratchet"), dict) else {}  # continues after a restart
         self._restore_due = load_restore_due(data.get("restore_due"))   # 0.16.2: a failed restore goes on after a restart
         self._evcc_orig = data.get("evcc_orig", {})
+        svc = data.get("wallbox_dienst") if isinstance(data.get("wallbox_dienst"), dict) else {}
+        for dev_id, link in self._svc.items():   # 0.16.2: owed give-backs and an own pause survive a restart
+            link.load(svc.get(dev_id))
         self._plan_paused = bool(data.get("plan_paused"))  # resumed by the first cycle (the plan switch is off)
         self.pause = Pause.from_dict(data.get("pause"))   # a restart in the middle of a pause goes on with the rest of it
         self.reach = Reach.from_dict(data.get("reach"), dt_util.now())   # review 2: the time HA was off does not count
@@ -409,6 +418,8 @@ class Waechter:
         self.guard.load_day(data.get("precaution_day"))   # precautionary lock (draft): the hours locked today go on counting
         self.guard.resume_quarter(data.get("quarter"))   # a reload or restart within a quarter hour continues it instead of guessing
         self._unsub = async_track_time_interval(self.hass, self._tick, UPDATE_INTERVAL)
+        if self._svc:   # 0.16.2: waiting and owed commands, the failsafe repetition (only with a wallbox driven by services)
+            self._svc_unsub = async_track_time_interval(self.hass, self._svc_tick, timedelta(seconds=wdn.TICK_S))
         # the entities were added before the store was loaded: show what is stored now (the pause and its attributes, read by
         # Plugwhen for the coupling), not only after the first cycle
         async_dispatcher_send(self.hass, self.signal)
@@ -418,6 +429,9 @@ class Waechter:
         if self._unsub:
             self._unsub()
             self._unsub = None
+        if self._svc_unsub:   # without the timer every command of the give-back below goes out at once
+            self._svc_unsub()
+            self._svc_unsub = None
         self._partner_forget()   # the listener on the pause of Plugwhen
         async with self._lock:
             self.plan_execute = False
@@ -731,8 +745,10 @@ class Waechter:
             bw = self._power_kw(d.get(D_BATTERY_POWER)) if kind == KIND_BATTERY else None
             max_a = d.get(D_MAX_CURRENT)
             # a setting device had no power sensor before the precautionary lock (draft): the check stays as it was without one
+            # 0.16.2: a wallbox driven by services is a wallbox for the device check (the service knows only wallbox and evcc;
+            # so no new value is sent and the wallbox check applies)
             out[dev_id] = gc.Sample(
-                kind=str(kind), art=d.get(D_ART) or None, power_w=None if kind == KIND_SETTING else r.power_w,
+                kind=KIND_WALLBOX if kind == wdn.KIND else str(kind), art=d.get(D_ART) or None, power_w=None if kind == KIND_SETTING else r.power_w,
                 current_a=r.current_a, phases=r.phases,
                 max_current=float(max_a) if isinstance(max_a, (int, float)) else None, is_on=r.is_on,
                 soc=car_soc if kind in WALLBOX_KINDS else r.soc, battery_w=bw * 1000.0 if bw is not None else None,
@@ -1053,6 +1069,11 @@ class Waechter:
                     r.paused = r.mode == "off" if r.mode is not None else None
                     if d.get(D_EVCC_ONE_PHASE) and lp["phases_switchable"] and lp["phases_configured"] is not None:
                         r.phase_option = str(lp["phases_configured"])
+            elif kind == wdn.KIND:   # 0.16.2 (experimental): the current the guard sent while the box cannot show it yet
+                why = self._svc_problem(d)
+                r.available = why is None
+                r.current_a = self._svc[dev_id].shown(self._svc_sensor(d), dt_util.now().timestamp())
+                r.phases = wdn.phases(d)
             elif kind == KIND_WALLBOX:
                 r.current_a, r.current_steps = self._wallbox_current(d.get(D_CURRENT))
                 r.available = r.current_a is not None
@@ -1144,6 +1165,7 @@ class Waechter:
         async with self._lock:
             now = dt_util.now()
             await self._poll_evcc()
+            await self._svc_step(now)   # 0.16.2: a current someone else set is seen before the engine decides
             readings = self._readings()
             # display only (0.16.2): the largest running load for the forecast card; the control never reads it
             self.largest_load = largest_load(readings, {i: d.get(D_NAME, i) for i, d in self.raw_devices.items()})
@@ -2014,7 +2036,7 @@ class Waechter:
         names: list[str] = [self.hass.config.location_name or "", self.entry.title or ""]
         names += [str(d.get(D_NAME) or "") for d in self.raw_devices.values()]
         names += [str(lp.get("title") or "") for lp in self._evcc_lp.values() if isinstance(lp, dict)]   # evcc loadpoints ("Carport")
-        keep: list[str] = ["wallbox", "evcc", "switch", "script", "battery", "setting", "vehicle", "throttle", "Viertelstunden-Wächter"]
+        keep: list[str] = ["wallbox", "evcc", "wallbox_service", "switch", "script", "battery", "setting", "vehicle", "throttle", "Viertelstunden-Wächter"]
 
         def num(x: Any) -> Any:
             return round(x, 3) if isinstance(x, float) else x
@@ -2790,6 +2812,8 @@ class Waechter:
     @staticmethod
     def _engine_dict(d: dict[str, Any]) -> dict[str, Any]:
         """What the engine gets of a device: an evcc loadpoint is a wallbox for it (one-phase option is the number of phases)."""
+        if d.get(D_KIND) == wdn.KIND:
+            return wdn.engine_dict(d)
         if d.get(D_KIND) != KIND_EVCC:
             if d.get(D_KIND) == KIND_WALLBOX and d.get(D_MAY_PAUSE) and not (d.get(D_WB_PAUSE) and d.get(D_WB_RESUME)):
                 return {**d, D_MAY_PAUSE: False}   # pause (0.16.0, Beta) only with a way to pause and to allow again
@@ -2862,10 +2886,110 @@ class Waechter:
         if restored:
             self._evcc_orig.pop(a.device_id, None)
 
+    # ---------- wallbox driven by services (0.16.2, experimental, wallbox_dienst.py) ----------
+
+    def _svc_problem(self, d: dict[str, Any]) -> str | None:
+        """Why the box cannot take a command now ('offline', 'unavailable'), or None."""
+        def raw(eid: str | None) -> str | None:
+            st = self.hass.states.get(eid) if eid else None
+            return None if st is None else st.state
+
+        return wdn.problem(raw(d.get(wdn.D_ONLINE)), raw(d.get(D_POWER)), raw(d.get(D_CURRENT)), bool(d.get(wdn.D_ONLINE)),
+                           bool(d.get(D_CURRENT)))
+
+    def _svc_sensor(self, d: dict[str, Any]) -> float | None:
+        """The current the box shows (optional sensor *set current*); None without one."""
+        return self._float(d.get(D_CURRENT)) if d.get(D_CURRENT) else None
+
+    def _svc_line(self, dev_id: str, key: str, **values: Any) -> None:
+        d = self.raw_devices.get(dev_id, {})
+        self._log(Action(dev_id, "log", None, self.t(key, name=d.get(D_NAME, dev_id), **values), False), False)
+
+    async def _svc_send(self, dev_id: str, d: dict[str, Any], cmd: str, value: Any, hold: bool) -> None:
+        """One service call; afterwards the link knows what went out. A slow call counts as sent (it goes on in the background);
+        a failure makes a give-back owed and is raised to the caller (the log line)."""
+        link = self._svc[dev_id]
+        call = wdn.service(d, cmd, value)
+        if call is None:
+            self._svc_line(dev_id, "svc_no_service", what=self.t("svc_what_" + cmd))
+            return
+        try:
+            await self._call(*call)
+        except SlowCall:
+            link.sent(cmd, value, hold, dt_util.now().timestamp(), self._svc_sensor(d))
+            raise
+        except Exception:
+            wdn.failed(link, cmd, value, hold, dt_util.now().timestamp())
+            raise
+        link.sent(cmd, value, hold, dt_util.now().timestamp(), self._svc_sensor(d))
+
+    def _svc_foreign(self, dev_id: str, d: dict[str, Any]) -> None:
+        """Someone else changed the current the guard held: it lets go, nothing is set back (as with the battery settings)."""
+        self.guard.let_go(dev_id)
+        cur = self._svc_sensor(d)
+        self._svc_line(dev_id, "svc_foreign", a=cur if cur is not None else 0.0)
+
+    async def _svc_exec(self, a: Action, d: dict[str, Any]) -> None:
+        dev_id = a.device_id
+        link = self._svc.get(dev_id)
+        if link is None:
+            return
+        hold = dev_id in self.guard.interventions
+        why = self._svc_problem(d)
+        out = wdn.decide(link, a.kind, a.value, hold, dt_util.now().timestamp(), why, self._svc_sensor(d),
+                         immediate=self._svc_unsub is None)   # no timer (start, unload): no waiting
+        if out[0] == "send":
+            await self._svc_send(dev_id, d, out[1], out[2], hold)
+        elif out[0] == "down" and out[2]:
+            self._svc_line(dev_id, "svc_down", why=self.t("svc_why_" + out[1]))
+        elif out[0] == "foreign":
+            self._svc_foreign(dev_id, d)
+
+    async def _svc_tick(self, _now: datetime | None = None) -> None:
+        """The short timer (every 5 s): waiting and owed commands, the repetition for the failsafe. Skipped while a cycle runs."""
+        if self._lock.locked():
+            return
+        async with self._lock:
+            await self._svc_step(dt_util.now())
+
+    async def _svc_step(self, now: datetime) -> None:
+        for dev_id, link in self._svc.items():
+            d = self.raw_devices.get(dev_id) or {}
+            iv = self.guard.interventions.get(dev_id)
+            holding = self.executing and iv is not None and not d.get(D_OBSERVE)
+            why, sensor = self._svc_problem(d), self._svc_sensor(d)
+            for ev in wdn.tick(link, now.timestamp(), holding, why, sensor, bool(isinstance(iv, dict) and iv.get("paused"))):
+                if ev[0] == "down":
+                    self._svc_line(dev_id, "svc_down", why=self.t("svc_why_" + ev[1]))
+                elif ev[0] == "back":
+                    self._svc_line(dev_id, "svc_back")
+                elif ev[0] == "foreign":
+                    self._svc_foreign(dev_id, d)
+                    holding = False
+                elif ev[0] == "give_up":
+                    self._svc_line(dev_id, "svc_give_up", h=self._hours(timedelta(seconds=wdn.GIVE_UP_S)))
+                elif ev[0] == "send":
+                    _, cmd, value, kind = ev
+                    try:
+                        await self._svc_send(dev_id, d, cmd, value, holding and kind != "owed")
+                    except SlowCall:
+                        pass
+                    except Exception as err:  # noqa: BLE001 - said once, tried again later (owed) or with the next repetition
+                        _LOGGER.warning("Service command %s for %s failed: %s", cmd, dev_id, err)
+                        if not link.fail_noted:
+                            link.fail_noted = True
+                            key = "svc_repeat_fail" if kind == "repeat" else "svc_retry_fail"
+                            self._svc_line(dev_id, key, err=self._err(err))
+                        continue
+                    if kind == "owed":
+                        self._svc_line(dev_id, "svc_owed_done", what=self.t("svc_what_" + cmd))
+
     async def _exec(self, a: Action) -> None:
         d = self.raw_devices.get(a.device_id, {})
         if d.get(D_KIND) == KIND_EVCC and a.kind in ("set_current", "set_phase", "wb_pause", "wb_resume"):
             await self._evcc_exec(a, d)
+        elif d.get(D_KIND) == wdn.KIND and a.kind in wdn.ACTION_CMD:
+            await self._svc_exec(a, d)
         elif a.kind == "wb_pause":   # another wallbox (0.16.0, Beta): its pause command, as the charge plan pauses
             await self._set_entity(d[D_WB_PAUSE], str(d.get(D_WB_PAUSE_VALUE) or ""))
         elif a.kind == "wb_resume":
@@ -3340,6 +3464,7 @@ class Waechter:
             "ratchet": self._ratchet,
             **({"restore_due": self._restore_due} if self._restore_due else {}),   # 0.16.2: only while one is owed
             "evcc_orig": self._evcc_orig,
+            "wallbox_dienst": {k: v.to_dict() for k, v in getattr(self, "_svc", {}).items()},
             "plan_paused": self._plan_paused,
             "day_peaks": self.day_peaks,
             "weekly": self.weekly,

@@ -30,7 +30,8 @@ V3 = 3 * 230.0
 
 KIND_WALLBOX = "wallbox"
 KIND_EVCC = "evcc"          # a wallbox behind evcc: the guard sets evcc's ceiling of the loadpoint, otherwise a wallbox
-WALLBOX_KINDS = (KIND_WALLBOX, KIND_EVCC)
+KIND_WB_SERVICE = "wallbox_service"  # 0.16.2 (experimental): a wallbox driven by services (wallbox_dienst.py), otherwise a wallbox
+WALLBOX_KINDS = (KIND_WALLBOX, KIND_EVCC, KIND_WB_SERVICE)
 KIND_SWITCH = "switch"
 KIND_SCRIPT = "script"
 KIND_BATTERY = "battery"
@@ -1015,6 +1016,15 @@ class Guard:
         self.interventions.pop(dev_id, None)
         self._pending.pop(dev_id, None)
         self._rest_until[dev_id] = now + timedelta(minutes=MISS_REST_MIN)
+
+    def let_go(self, dev_id: str) -> None:
+        """0.16.2: someone else took the device over (a wallbox driven by services whose held current was changed meanwhile):
+        the intervention ends without a command, nothing is given back. A pause marker stays (the caller never lets go of it)."""
+        iv = self.interventions.get(dev_id)
+        if isinstance(iv, dict) and iv.get("paused"):
+            return
+        self.interventions.pop(dev_id, None)
+        self._pending.pop(dev_id, None)
 
     def _pause_failed(self, dev_id: str, now: datetime) -> None:
         """A wallbox pause that did not show after its repetition (review 27.11.2026): the wallbox was never paused, so nothing is

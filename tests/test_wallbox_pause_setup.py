@@ -12,6 +12,7 @@ from pathlib import Path
 import sim  # noqa: F401  (puts the integration folder on sys.path)
 from dashboard import ENTITY_KEYS, build_views
 import messages
+import wallbox_dienst
 
 PKG = Path(__file__).resolve().parents[1] / "custom_components" / "viertelstunden_waechter"
 FILES = ("strings.json", "translations/de.json", "translations/en.json")
@@ -44,7 +45,7 @@ def _fn(module: str, name: str, ns: dict):
 
 CONST = {"D_MAY_PAUSE": "may_pause", "D_WB_PAUSE": "pause_entity", "D_WB_PAUSE_VALUE": "pause_value",
          "D_WB_RESUME": "resume_entity", "D_WB_RESUME_VALUE": "resume_value", "D_KIND": "kind", "KIND_WALLBOX": "wallbox",
-         "KIND_EVCC": "evcc", "D_EVCC_ONE_PHASE": "evcc_one_phase", "Any": object}
+         "KIND_EVCC": "evcc", "D_EVCC_ONE_PHASE": "evcc_one_phase", "Any": object, "wdn": wallbox_dienst}
 
 
 class TextTests(unittest.TestCase):
