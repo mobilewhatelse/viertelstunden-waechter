@@ -469,7 +469,7 @@ nicht lesen, deshalb wählst du es einmal. Für die Grafik der Quellen das Dashb
 **Was ist die Karte „Vom Beobachten zum Eingreifen“ auf *Heute*?** (ab 0.16.2) Nur in der Betriebsart *Nur beobachten*: Mit einem
 eingerichteten Gerät sagt sie, in wie vielen Viertelstunden der letzten 7 Tage der Wächter eingegriffen hätte und wie hoch die
 Prognose die Grenze höchstens überschritten hat (ab 3 Tagen Beobachtung und mindestens einer solchen Viertelstunde); ohne Gerät
-zeigt sie, wie du eines anlegst. Der Wächter stellt nie selbst auf *Aktiv* um. *Hinweis ausblenden* auf der Karte blendet sie aus
+oder wenn alle Geräte auf *Nur beobachten* stehen, zeigt sie, was zu tun ist. Der Wächter stellt nie selbst auf *Aktiv* um. *Hinweis ausblenden* auf der Karte blendet sie aus
 (zurück über die Geräteseite, *Konfiguration*). Die Zahlen bleiben in deinem Home Assistant; mit *Anonyme Daten teilen* gehen nur
 grobe Klassen mit der Wochenstatistik mit (siehe Anleitung, *Anonyme Nutzungsstatistik*). Keine Karte nach dem Update? Das
 Dashboard neu erstellen.

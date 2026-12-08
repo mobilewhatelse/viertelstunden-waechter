@@ -952,20 +952,26 @@ hat. Er braucht dann oft weniger zu tun – wichtig sind Abweichungen in Reihenf
 ### Umstiegshinweis auf dem Dashboard (ab 0.16.2)
 
 Nur in der Betriebsart **„Nur beobachten“** zählt der Wächter in deinem Home Assistant mit, in wie vielen Viertelstunden er
-eingegriffen hätte (Status „Würde jetzt eingreifen“, jede Viertelstunde einmal) und um wie viel die Prognose die Grenze dabei
-höchstens überschritten hat. Gemerkt werden je Tag nur diese zwei Zahlen, 30 Tage lang; gesendet wird davon nichts. Daraus zeigt
+eingegriffen hätte (Status „Würde jetzt eingreifen“ wegen eines Geräts, das nicht auf *Nur beobachten* steht, jede Viertelstunde
+einmal) und um wie viel die Prognose die Grenze dabei höchstens überschritten hat (je Tag diese zwei Zahlen, 30 Tage lang). Für die
+Klassen von *Anonyme Daten teilen* merkt er außerdem lokal je Tag, in wie vielen Viertelstunden er im Modus *Aktiv* wirklich
+eingegriffen hat und in wie vielen der Bezug über der wirksamen Grenze lag, wie sie zu Beginn der Viertelstunde galt (beides 7 Tage
+lang, „über der Grenze“ auch beim Beobachten), ob er schon einmal auf *Aktiv* lief und ob die Karte schon gezeigt wurde. Gesendet
+wird davon nur die Liste der groben Klassen und nur mit *Anonyme Daten teilen* (siehe *Anonyme Nutzungsstatistik*). Daraus zeigt
 der Reiter *Heute* direkt unter *Was jetzt los ist* eine Karte:
 
 - **Mindestens ein Gerät eingerichtet:** „Der Wächter hätte in den letzten 7 Tagen in N Viertelstunden eingegriffen (größte
   Überschreitung X kW). Zum Eingreifen die Betriebsart auf *Aktiv* stellen.“ Erst ab 3 Tagen Beobachtung und mindestens einer
   solchen Viertelstunde, sonst keine Karte.
 - **Kein Gerät eingerichtet:** „Noch kein Gerät angelegt: Der Wächter kann so nichts steuern.“ mit dem Weg zur Integrationsseite
-  (*Wallbox hinzufügen*, *Schaltbares Gerät hinzufügen* …). Ein Auto für den Ladeplan zählt nicht als Gerät.
+  (*Wallbox hinzufügen*, *Schaltbares Gerät hinzufügen* …). Ein Auto für den Ladeplan zählt nicht als Gerät. Stehen alle Geräte
+  auf *Nur beobachten*, sagt die Karte das und bittet, bei einem Gerät *Nur beobachten* auszuschalten. Ist ein Auto-Planer (z. B.
+  Plugwhen) gewählt, kommt der Satz dazu, zuerst die Geräteliste zu prüfen, weil die Wallbox vielleicht schon eingerichtet ist.
 
 Der Wächter stellt **nie selbst** auf *Aktiv* um, es gibt keine Benachrichtigung und keine Reparatur-Meldung. Mit dem Schalter
 **„Hinweis ausblenden“** auf der Karte verschwindet sie; zurückholen über *Einstellungen → Geräte & Dienste → Viertelstunden-Wächter →
-Gerät → Konfiguration → Umstiegshinweis ausblenden*. Im Modus *Aktiv* oder *Aus* gibt es keine Karte und es wird nicht mitgezählt
-(ein einzelnes Gerät mit *Nur beobachten* im Modus *Aktiv* zählt also nicht). Die Karte gibt es erst nach dem Neuerstellen des
+Gerät → Konfiguration → Umstiegshinweis ausblenden*. Im Modus *Aktiv* oder *Aus* gibt es keine Karte, und die Viertelstunden
+„hätte eingegriffen“ werden nicht gezählt. Ein Gerät mit *Nur beobachten* zählt in keinem Modus als Eingriff. Die Karte gibt es erst nach dem Neuerstellen des
 Dashboards; der Sensor *Umstiegshinweis* zeigt den Stand auch ohne (`none`, `suggest_active`, `no_device`).
 
 ---
@@ -1035,7 +1041,7 @@ Schalter *Anonyme Daten teilen* am Gerät der Integration. Solange er an ist, ge
 | Version der Integration und von Home Assistant, Land und Sprache von Home Assistant | genaue Messwerte, Verbrauch, Spitzen, Fahrten |
 | grob, wie lange der Wächter schon läuft (0–1, 1–3, 3–6, mehr als 6 Monate) | |
 | ab 0.15 mit dem neuen Text: die Spitze des letzten Monats mit und ohne Wächter und die Eingriffe der letzten 30 Tage, nur als grobe Klassen (z. B. „8-11“ kW, „6-20“) | |
-| ab 0.16.2, ebenfalls nur mit dem Text ab 0.15, nur als grobe Klassen (`einrichtung.nutzung`): wie viele Tage beobachtet (`0`, `1-3`, `4-14`, `>14`), in wie vielen Viertelstunden der letzten 7 Tage der Wächter eingegriffen hätte, wirklich eingegriffen hat und der Bezug über der Grenze lag (je `0`, `1-5`, `6-20`, `>20`), ob er schon einmal auf *Aktiv* lief (ja/nein) und ob der Umstiegshinweis nie, gezeigt oder ausgeblendet war | Zeiten, Uhrzeiten, Daten, Leistungs- und Verbrauchswerte, die genauen Zahlen |
+| ab 0.16.2, ebenfalls nur mit dem Text ab 0.15, nur als grobe Klassen (`einrichtung.nutzung`): wie viele Tage beobachtet (`0`, `1-3`, `4-14`, `>14`), in wie vielen Viertelstunden der letzten 7 Tage der Wächter eingegriffen hätte, wirklich eingegriffen hat und der Bezug über der wirksamen Grenze zu Beginn der Viertelstunde lag (je `0`, `1-5`, `6-20`, `>20`), ob er schon einmal auf *Aktiv* lief (ja/nein) und ob der Umstiegshinweis nie, gezeigt oder ausgeblendet war | Zeiten, Uhrzeiten, Daten, Leistungs- und Verbrauchswerte, die genauen Zahlen |
 | welche Gerätearten eingerichtet sind und wie viele (z. B. 1 Wallbox, 2 Schalter) | Kennwörter, Token, Adresse von evcc |
 | aus welchen Integrationen ihre Entitäten kommen (z. B. `shelly`, `fronius`) | |
 | welche Funktionen genutzt werden (z. B. evcc, Solarprognose, Betriebsart) | |

@@ -450,7 +450,8 @@ the theme, so you choose once. For the sources graphic create the dashboard agai
 
 **What is the card "From observing to intervening" on Today?** (from 0.16.2) Only in the mode *Observe only*: with a device set up
 it tells in how many quarter hours of the last 7 days the guard would have intervened and the largest overshoot of the forecast
-(from 3 days of observing and at least one such quarter hour); without any device it shows how to add one. The guard never switches
+(from 3 days of observing and at least one such quarter hour); without any device, or with all devices on *Observe only*, it
+shows what to do. The guard never switches
 to *Active* by itself. *Hide this hint* on the card hides it (back via the device page, *Configuration*). The numbers stay in your
 Home Assistant; with *Share anonymous data* only rough classes go out with the weekly statistics (see the manual, *Anonymous
 usage statistics*). No card after the update? Create the dashboard again.
