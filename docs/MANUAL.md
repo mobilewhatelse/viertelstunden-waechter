@@ -363,8 +363,15 @@ otherwise evcc sets the current again in every cycle, and the guard lets go or i
 *evcc loadpoint* and as *Wallbox controlled by services* at the same time; if both charge with nearly the same power, the guard reports
 *wallbox entered twice*.
 
+The dialog first asks **Which wallbox?**: *KEBA (P20/P30)* fills in the services of the `keba` integration, with *Other* you enter
+them yourself. The choice is only for troubleshooting and the statistics and changes nothing in the control. It is sent only with *Share
+anonymous data* and the consent text of 0.15, and only as the class *KEBA* or *Other*, never the names of the services. There is no new
+consent for it. Devices from before the choice count as *KEBA* when their service is one of the `keba` integration, else as *Other*; the
+change dialog lets you adjust it.
+
 | Field | Default | Meaning |
 |---|---|---|
+| Which wallbox? | KEBA | *KEBA (P20/P30)* or *Other*; only for troubleshooting and the statistics |
 | Charging power | | required, sensor with the charging power |
 | Set charging current (sensor) | | optional, recommended: with it the guard checks whether the box took the value and notices when someone else changes the current |
 | Wallbox reachable (online) | | optional: while it is off the guard controls nothing |
@@ -374,8 +381,8 @@ otherwise evcc sets the current again in every cycle, and the guard lets go or i
 | Minimum / maximum current | 6 / 16 A | 6 to 62 A allowed; the guard never sets more than the maximum current |
 | Phases | 3 | how many phases the **car** charges with (a one-phase car: 1); this type cannot switch phases |
 | Repeat the value every | 15 s | while the guard holds a limit (0 = never), see failsafe below |
-| Service: set charging current / field for the current | `keba.set_current` / `current` | |
-| Service: pause / allow charging | `keba.disable` / `keba.enable` | optional, only both together; needed for *May be paused as the last measure* |
+| Service: set charging current / field for the current | `keba.set_current` / `current` (empty with *Other*) | required |
+| Service: pause / allow charging | `keba.disable` / `keba.enable` (empty with *Other*) | optional, only both together; needed for *May be paused as the last measure* |
 
 How the guard behaves:
 
@@ -1057,6 +1064,7 @@ usage statistics* on the integration's device. While it is on, once a week this 
 | roughly how long the guard has been running (0–1, 1–3, 3–6, more than 6 months) | |
 | from 0.15 with the new text: the peak of the last month with and without the guard and the interventions of the last 30 days, only as rough classes (e.g. "8-11" kW, "6-20") | |
 | from 0.16.2, also only with the text of 0.15, only as rough classes (`einrichtung.nutzung`): how many days observed (`0`, `1-3`, `4-14`, `>14`), in how many quarter hours of the last 7 days the guard would have intervened, really intervened and the import was above the effective limit at the start of the quarter hour (each `0`, `1-5`, `6-20`, `>20`), whether it ever ran in *Active* (yes/no) and whether the switch-over hint was never shown, shown or hidden | times, dates, power and consumption values, the exact numbers |
+| from 0.16.2, also only with the text of 0.15 (`einrichtung.wallbox_dienst`): for a *Wallbox controlled by services* only how many are chosen as *KEBA* and how many as *Other* (for troubleshooting and the statistics) | the names of the services and anything you enter there |
 | which kinds of devices are set up and how many (e.g. 1 wallbox, 2 switches) | passwords, tokens, evcc address |
 | which integrations their entities come from (e.g. `shelly`, `fronius`) | |
 | which features are used (e.g. evcc, solar forecast, mode) | |
@@ -1074,7 +1082,9 @@ nothing else is sent.
 along but is not needed). It holds the mode, the limit, the values of the running quarter hour, per device its kind, whether it is
 being reduced, per setting its integration, model, firmware and current value, how fast and reliably the commands arrived, whether
 the sensors deliver values, the last log entries (only as a distance, e.g. "vor 2.0 h") and the last warnings. Names, entity ids,
-addresses and identifiers are removed. Afterwards a notification shows exactly what was sent. Independent of *Share anonymous data*.
+addresses and identifiers are removed. Afterwards a notification shows exactly what was sent. Independent of *Share anonymous data*;
+only the choice *Which wallbox?* (KEBA/Other, from 0.16.2) goes along, as in the weekly statistics, only with *Share anonymous data*
+and the text of 0.15.
 
 ## Support and feedback
 

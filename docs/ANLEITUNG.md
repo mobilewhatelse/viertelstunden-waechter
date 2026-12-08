@@ -177,8 +177,15 @@ in evcc auf *Aus* oder auf festen Strom stellen; sonst setzt evcc den Strom in j
 wird überschrieben. Dieselbe Wallbox nie gleichzeitig als *evcc-Ladepunkt* und als *Wallbox mit Dienst-Steuerung* eintragen; laden beide mit
 fast gleicher Leistung, meldet der Wächter *Wallbox doppelt eingetragen*.
 
+Zuerst fragt der Dialog **Welche Wallbox?**: *KEBA (P20/P30)* füllt die Dienste der Integration `keba` vor, bei *Andere* trägst du sie
+selbst ein. Die Auswahl dient nur der Fehlersuche und der Statistik und ändert nichts an der Steuerung. Gesendet wird sie nur mit *Anonyme
+Daten teilen* und dem Zustimmungstext ab 0.15, und nur als Klasse *KEBA* oder *Andere*, nie die Namen der Dienste. Es gibt dafür keine neue
+Zustimmung. Geräte von vor der Auswahl zählen als *KEBA*, wenn ihr Dienst einer der Integration `keba` ist, sonst als *Andere*; im
+Ändern-Dialog lässt sich das anpassen.
+
 | Feld | Voreinstellung | Bedeutung |
 |---|---|---|
+| Welche Wallbox? | KEBA | *KEBA (P20/P30)* oder *Andere*; nur für Fehlersuche und Statistik |
 | Ladeleistung | | Pflicht, Sensor mit der Ladeleistung |
 | Eingestellter Ladestrom (Sensor) | | optional, empfohlen: damit prüft der Wächter, ob die Box den Wert übernommen hat, und merkt, wenn jemand anderer den Strom ändert |
 | Wallbox erreichbar (Online) | | optional: ist er aus, steuert der Wächter nichts |
@@ -188,8 +195,8 @@ fast gleicher Leistung, meldet der Wächter *Wallbox doppelt eingetragen*.
 | Mindeststrom / Höchststrom | 6 / 16 A | erlaubt sind 6 bis 62 A; mehr als den Höchststrom setzt der Wächter nie |
 | Phasen | 3 | mit wie vielen Phasen das **Auto** lädt (einphasiges Auto: 1); eine Phasenumschaltung gibt es bei diesem Typ nicht |
 | Wert wiederholen alle | 15 s | solange der Wächter begrenzt (0 = nie), siehe Failsafe unten |
-| Dienst: Ladestrom setzen / Feld für den Strom | `keba.set_current` / `current` | |
-| Dienst: Laden pausieren / erlauben | `keba.disable` / `keba.enable` | optional, nur beide zusammen; nötig für *Darf als letzte Maßnahme pausiert werden* |
+| Dienst: Ladestrom setzen / Feld für den Strom | `keba.set_current` / `current` (bei *Andere* leer) | Pflicht |
+| Dienst: Laden pausieren / erlauben | `keba.disable` / `keba.enable` (bei *Andere* leer) | optional, nur beide zusammen; nötig für *Darf als letzte Maßnahme pausiert werden* |
 
 So verhält sich der Wächter:
 
@@ -1116,6 +1123,7 @@ Schalter *Anonyme Daten teilen* am Gerät der Integration. Solange er an ist, ge
 | grob, wie lange der Wächter schon läuft (0–1, 1–3, 3–6, mehr als 6 Monate) | |
 | ab 0.15 mit dem neuen Text: die Spitze des letzten Monats mit und ohne Wächter und die Eingriffe der letzten 30 Tage, nur als grobe Klassen (z. B. „8-11“ kW, „6-20“) | |
 | ab 0.16.2, ebenfalls nur mit dem Text ab 0.15, nur als grobe Klassen (`einrichtung.nutzung`): wie viele Tage beobachtet (`0`, `1-3`, `4-14`, `>14`), in wie vielen Viertelstunden der letzten 7 Tage der Wächter eingegriffen hätte, wirklich eingegriffen hat und der Bezug über der wirksamen Grenze zu Beginn der Viertelstunde lag (je `0`, `1-5`, `6-20`, `>20`), ob er schon einmal auf *Aktiv* lief (ja/nein) und ob der Umstiegshinweis nie, gezeigt oder ausgeblendet war | Zeiten, Uhrzeiten, Daten, Leistungs- und Verbrauchswerte, die genauen Zahlen |
+| ab 0.16.2, ebenfalls nur mit dem Text ab 0.15 (`einrichtung.wallbox_dienst`): bei einer *Wallbox mit Dienst-Steuerung* nur, wie viele als *KEBA* und wie viele als *Andere* ausgewählt sind (für Fehlersuche und Statistik) | die Namen der Dienste und alles, was du dort einträgst |
 | welche Gerätearten eingerichtet sind und wie viele (z. B. 1 Wallbox, 2 Schalter) | Kennwörter, Token, Adresse von evcc |
 | aus welchen Integrationen ihre Entitäten kommen (z. B. `shelly`, `fronius`) | |
 | welche Funktionen genutzt werden (z. B. evcc, Solarprognose, Betriebsart) | |
@@ -1165,7 +1173,8 @@ an den Autor, sonst wird nichts gesendet.
 Art, ob gerade eingegriffen wird, je Einstellung Integration, Modell, Firmware und aktuellen Wert, wie schnell und verlässlich die
 Befehle ankamen, ob die Sensoren Werte liefern, die letzten Einträge des Protokolls (nur als Abstand, z. B. „vor 2.0 h“) und die
 letzten Warnungen. Namen, Entitäts-IDs, Adressen und Kennungen sind entfernt. Danach zeigt eine Benachrichtigung genau, was gesendet
-wurde. Unabhängig von *Anonyme Daten teilen*.
+wurde. Unabhängig von *Anonyme Daten teilen*; nur die Auswahl *Welche Wallbox?* (KEBA/Andere, ab 0.16.2) geht wie in der
+Wochenstatistik nur mit *Anonyme Daten teilen* und dem Text ab 0.15 mit.
 
 ## 8. Häufige Fragen
 

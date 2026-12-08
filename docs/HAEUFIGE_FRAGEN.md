@@ -106,7 +106,9 @@ getestet**. Steuert evcc die Wallbox heute, behalte evcc als Rückfall, aber nie
 zwei Steuerungen gleichzeitig: Probier es zuerst mit *Nur beobachten* aus, und stell für einen kurzen Test im Modus *Aktiv* den Ladepunkt
 in evcc auf *Aus* oder festen Strom. Trag die Wallbox nie doppelt ein. Trag den Sensor *Eingestellter Ladestrom* ein: Lehnt die Box einen Befehl
 ab, meldet der Dienst das nicht als Fehler, der Wächter sieht es nur am Sensor. Einzelheiten und was noch nicht geprüft ist:
-[Anleitung](ANLEITUNG.md#wallbox-mit-dienst-steuerung-seit-0162-experimentell). KEBA ist eine Marke der KEBA AG, keine Verbindung.
+[Anleitung](ANLEITUNG.md#wallbox-mit-dienst-steuerung-seit-0162-experimentell). Die Frage *Welche Wallbox?* (KEBA oder Andere) dient
+nur der Fehlersuche und der Statistik: Mit *Anonyme Daten teilen* und dem Text ab 0.15 geht nur die Klasse mit, nie die Namen der Dienste,
+und niemand wird deshalb neu gefragt. KEBA ist eine Marke der KEBA AG, keine Verbindung.
 
 **Meine Wallbox hat den Ladestrom als Auswahlliste („6 A“, „8 A“ …), z. B. Anker SOLIX V1.**
 Seit 0.14.3 nimmt das Feld *Einstellung Ladestrom* auch eine solche Liste. Der Wächter wählt den passenden Eintrag, nie einen
