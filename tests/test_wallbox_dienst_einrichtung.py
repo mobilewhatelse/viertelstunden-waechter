@@ -50,7 +50,7 @@ def _fn_schema():
 
     vol_ = type("vol", (), {"Required": Key, "Optional": Key, "UNDEFINED": None})
     ns = {**vars(const), "wdn": wd, "Any": object, "vol": vol_, "TextSelector": lambda *a, **k: None,
-          "_ent": lambda *a, **k: None, "_num": lambda *a, **k: None, "_pause_fields": lambda *a, **k: None,
+          "_ent": lambda *a, **k: None, "SelectSelector": lambda *a, **k: None, "SelectSelectorConfig": lambda *a, **k: None, "_num": lambda *a, **k: None, "_pause_fields": lambda *a, **k: None,
           "_opt": lambda key, d: Key(key, description={"suggested_value": d.get(key)})}
     exec(compile(ast.Module(body=[node], type_ignores=[]), "config_flow.py", "exec"), ns)  # noqa: S102
 
@@ -131,9 +131,9 @@ class FlowSourceTests(unittest.TestCase):
         self.assertIn("wdn.REFRESH_DEFAULT_S", body, "15 s suggested")
 
     def test_k3_emptied_services_not_suggested_again(self):
-        """Review 5 (K3): the keba defaults only for a new device (empty dict); when changing, an emptied service stays empty."""
+        """Review 5 (K3): the keba defaults only for a new device (after the choice KEBA); when changing, an emptied service stays empty."""
         fn = _fn_schema()
-        new = fn({})
+        new = fn(wd.prefill("keba"))
         self.assertEqual(new["service_pause"], "keba.disable")
         edit = fn({"kind": "wallbox_service", "name": "Box", "service_current": "keba.set_current"})
         self.assertIsNone(edit["service_pause"])
@@ -156,7 +156,7 @@ class TextTests(unittest.TestCase):
     def test_every_field_and_error_in_every_language(self):
         for f in FILES:
             sub = json.loads((PKG / f).read_text(encoding="utf-8"))["config_subentries"]["wallbox_service"]
-            for step in ("user", "reconfigure"):
+            for step in ("details", "reconfigure"):   # 0.16.2: "user" only asks "Which wallbox?" (test_wallbox_auswahl)
                 st = sub["step"][step]
                 for key in FIELDS:
                     self.assertIn(key, st["data"], (f, step, key))
@@ -171,7 +171,9 @@ class TextTests(unittest.TestCase):
             name = "Wallbox mit Dienst-Steuerung" if lang == "de" else "Wallbox controlled by services"
             self.assertEqual(sub["entry_type"], name, f)
             self.assertEqual(sub["step"]["user"]["title"], name, f)
-            desc = sub["step"]["user"]["description"]
+            self.assertIn("EXPERIMENTELL" if lang == "de" else "EXPERIMENTAL", sub["step"]["user"]["description"], f)
+            self.assertEqual(sub["step"]["details"]["title"], name, f)
+            desc = sub["step"]["details"]["description"]
             self.assertIn("EXPERIMENTELL" if lang == "de" else "EXPERIMENTAL", desc, f)
             self.assertIn("evcc", desc, "keep evcc running until tested")
             self.assertIn("KEBA P20/P30", desc, "the only box known so far, named as compatibility")
@@ -179,7 +181,7 @@ class TextTests(unittest.TestCase):
             # review 5 (K8): the trademark note in the user interface too; (M3) no "keep evcc running" next to it
             self.assertIn("Marke der KEBA AG" if lang == "de" else "trademark of KEBA AG", desc, f)
             self.assertNotIn("weiterlaufen" if lang == "de" else "Keep an existing control", desc, f)
-            dd = sub["step"]["user"]["data_description"]
+            dd = sub["step"]["details"]["data_description"]
             self.assertNotIn("Dieser Wert wird bei der Freigabe gesetzt", dd["max_current"], "review 5 K1")
             self.assertIn("Auto" if lang == "de" else "car", dd["box_phases"], "review 5 M4: the phases of the car")
 

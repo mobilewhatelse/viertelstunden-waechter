@@ -280,6 +280,12 @@
         "dunkel": "Dunkles Thema (helle Schrift)",
         "hell": "Helles Thema (dunkle Schrift)"
       }
+    },
+    "box_model": {
+      "options": {
+        "keba": "KEBA (P20/P30)",
+        "andere": "Andere (Dienste selbst eintragen)"
+      }
     }
   },
   "entity": {
@@ -1368,8 +1374,19 @@
       "step": {
         "user": {
           "title": "Wallbox mit Dienst-Steuerung",
+          "description": "EXPERIMENTELL, nicht an Hardware getestet. Welche Wallbox ist es? KEBA füllt die Dienste der Integration keba vor, bei Andere trägst du sie selbst ein. Die Auswahl dient nur der Fehlersuche und der Statistik: Mit „Anonyme Daten teilen“ wird nur die Klasse (KEBA oder Andere) gesendet, nie die Namen der Dienste.",
+          "data": {
+            "box_model": "Welche Wallbox?"
+          },
+          "data_description": {
+            "box_model": "Nur für Fehlersuche und Statistik (nur mit „Anonyme Daten teilen“: KEBA oder Andere, nie die Namen der Dienste). Ändert nichts an der Steuerung."
+          }
+        },
+        "details": {
+          "title": "Wallbox mit Dienst-Steuerung",
           "description": "EXPERIMENTELL, nicht an Hardware getestet. Für eine Wallbox, deren Ladestrom über Dienste von Home Assistant gesetzt wird. Voreingestellt sind die Dienste der Integration keba (KEBA P20/P30; KEBA ist eine Marke der KEBA AG, keine Verbindung). Steuert heute evcc diese Wallbox: zuerst mit „Nur beobachten“ ausprobieren und für einen kurzen Test im Modus „Aktiv“ den Ladepunkt in evcc ausschalten (oder auf festen Strom stellen) - nie zwei Steuerungen gleichzeitig an einer Wallbox.",
           "data": {
+            "box_model": "Welche Wallbox?",
             "name": "Name",
             "priority": "Priorität",
             "power_entity": "Ladeleistung",
@@ -1395,6 +1412,7 @@
             "observe_only": "Nur beobachten"
           },
           "data_description": {
+            "box_model": "Nur für Fehlersuche und Statistik (nur mit „Anonyme Daten teilen“: KEBA oder Andere, nie die Namen der Dienste). Ändert nichts an der Steuerung.",
             "priority": "1 = wird zuerst eingeschränkt, 10 = nur wenn sonst nichts hilft.",
             "power_entity": "Pflicht. Sensor mit der Ladeleistung der Wallbox.",
             "power_invert": "An = der Leistungssensor zählt den Verbrauch negativ.",
@@ -1423,6 +1441,7 @@
           "title": "Wallbox mit Dienst-Steuerung",
           "description": "EXPERIMENTELL, nicht an Hardware getestet. Für eine Wallbox, deren Ladestrom über Dienste von Home Assistant gesetzt wird. Voreingestellt sind die Dienste der Integration keba (KEBA P20/P30; KEBA ist eine Marke der KEBA AG, keine Verbindung). Steuert heute evcc diese Wallbox: zuerst mit „Nur beobachten“ ausprobieren und für einen kurzen Test im Modus „Aktiv“ den Ladepunkt in evcc ausschalten (oder auf festen Strom stellen) - nie zwei Steuerungen gleichzeitig an einer Wallbox.",
           "data": {
+            "box_model": "Welche Wallbox?",
             "name": "Name",
             "priority": "Priorität",
             "power_entity": "Ladeleistung",
@@ -1448,6 +1467,7 @@
             "observe_only": "Nur beobachten"
           },
           "data_description": {
+            "box_model": "Nur für Fehlersuche und Statistik (nur mit „Anonyme Daten teilen“: KEBA oder Andere, nie die Namen der Dienste). Ändert nichts an der Steuerung.",
             "priority": "1 = wird zuerst eingeschränkt, 10 = nur wenn sonst nichts hilft.",
             "power_entity": "Pflicht. Sensor mit der Ladeleistung der Wallbox.",
             "power_invert": "An = der Leistungssensor zählt den Verbrauch negativ.",

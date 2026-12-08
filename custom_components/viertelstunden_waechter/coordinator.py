@@ -1842,6 +1842,10 @@ class Waechter:
             einrichtung = self.setup_overview()
             if self.check_consent():   # 0.16.2: rough classes of the effect counts, with the same consent as `zusatz`
                 einrichtung["nutzung"] = wi.nutzung(self._usage, now, self.hint_hidden)
+                # 0.16.2 "Which wallbox?": only the fixed classes keba/andere (counts), never a service name
+                wb = wdn.klassen(self.raw_devices.values())
+                if wb:
+                    einrichtung["wallbox_dienst"] = wb
             daten = rm.statistik(DOMAIN, v, ha, rm.kennung_fuer(self._usage, now), self.hass.config.country,
                                  self.hass.config.language, einrichtung, rm.laeuft_seit(self._usage.get("seit"), now),
                                  self.usage_classes(now) if self.check_consent() else None)
@@ -2123,6 +2127,10 @@ class Waechter:
         v, ha = self._version()
         overview = self.setup_overview()
         keep += [str(x) for x in overview.get("herkunft") or []]
+        # 0.16.2 "Which wallbox?": the same field as in the weekly statistics, under the same consent (switch and text of 0.15)
+        wb = wdn.klassen(self.raw_devices.values()) if self.share_usage and self.check_consent() else None
+        if wb:
+            overview["wallbox_dienst"] = wb
         return fb.bericht(v, ha, overview, zustand, geraete, verlauf, list(self._diag_lines.lines), fehler, names, keep)
 
     def _plan_entities(self) -> list[str]:

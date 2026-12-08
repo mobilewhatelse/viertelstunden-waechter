@@ -397,6 +397,9 @@ def _pause_fields(s: dict[Any, Any], d: dict[str, Any], commands: bool) -> None:
 def _service_fields(s: dict[Any, Any], d: dict[str, Any]) -> None:
     """Wallbox controlled by services (0.16.2, experimental): the power sensor, optional sensors, the limits of the box and the
     services with the defaults of the keba integration (the only box known so far)."""
+    # "Which wallbox?" (0.16.2): only for troubleshooting and the statistics; a device from before the choice shows the derived one
+    s[vol.Required(wdn.D_MODEL, default=wdn.model(d) if d else wdn.MODEL_KEBA)] = SelectSelector(
+        SelectSelectorConfig(options=list(wdn.MODELS), translation_key=wdn.D_MODEL))
     s[vol.Required(D_POWER, default=d.get(D_POWER, vol.UNDEFINED))] = _ent("sensor")
     s[_opt(D_CURRENT, d)] = _ent("sensor")
     s[_opt(wdn.D_ONLINE, d)] = _ent("binary_sensor")
@@ -408,11 +411,13 @@ def _service_fields(s: dict[Any, Any], d: dict[str, Any]) -> None:
     s[vol.Required(D_MAX_CURRENT, default=d.get(D_MAX_CURRENT, wdn.DEFAULT_MAX_A))] = _num(*wdn.CURRENT_RANGE, 1, "A")
     s[vol.Required(wdn.D_PHASES_N, default=d.get(wdn.D_PHASES_N, wdn.DEFAULT_PHASES))] = _num(1, 3, 1)
     s[vol.Required(wdn.D_REFRESH, default=d.get(wdn.D_REFRESH, wdn.REFRESH_DEFAULT_S))] = _num(*wdn.REFRESH_RANGE, 1, "s")
+    # required; filled in only by the choice KEBA (wdn.prefill), empty for Other
     for key in (wdn.D_SVC_CURRENT, wdn.D_SVC_PARAM):
-        s[vol.Required(key, default=d.get(key, wdn.DEFAULTS[key]))] = TextSelector()
+        s[vol.Required(key, default=d.get(key, vol.UNDEFINED))] = TextSelector()
     for key in (wdn.D_SVC_PAUSE, wdn.D_SVC_RESUME):   # optional: without them the box is never paused
-        # review 5 (K3): the keba defaults only for a new device; a service emptied on purpose is not suggested again
-        s[vol.Optional(key, description={"suggested_value": d.get(key, wdn.DEFAULTS[key] if not d else None)})] = TextSelector()
+        # review 5 (K3): suggested only what is in the form (the keba defaults after the choice KEBA); a service emptied on purpose
+        # is not suggested again when changing
+        s[vol.Optional(key, description={"suggested_value": d.get(key)})] = TextSelector()
     _pause_fields(s, d, commands=False)
 
 
@@ -694,7 +699,7 @@ class _DeviceFlow(ConfigSubentryFlow):
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         return await self._form(user_input, dict(self._get_reconfigure_subentry().data))
 
-    async def _form(self, user_input: dict[str, Any] | None, current: dict[str, Any]) -> SubentryFlowResult:
+    async def _form(self, user_input: dict[str, Any] | None, current: dict[str, Any], step: str | None = None) -> SubentryFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
             errors = unit_errors(self.hass.states.get, user_input, (D_POWER,)) or self._validate(user_input)
@@ -718,7 +723,7 @@ class _DeviceFlow(ConfigSubentryFlow):
                     self._get_entry(), self._get_reconfigure_subentry(), title=title, data=data
                 )
             current = user_input
-        step = "user" if self.source == "user" else "reconfigure"
+        step = step or ("user" if self.source == "user" else "reconfigure")
         return self.async_show_form(step_id=step, data_schema=_device_schema(self.kind, current), errors=errors)
 
     def _validate(self, u: dict[str, Any]) -> dict[str, str]:
@@ -813,6 +818,18 @@ class ServiceWallboxFlow(_DeviceFlow):
     """Wallbox controlled by services (0.16.2, experimental), e.g. KEBA P20/P30 through the keba integration."""
 
     kind = KIND_WB_SERVICE
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """First "Which wallbox?" (only for troubleshooting and the statistics): KEBA fills in the services, Other leaves them empty."""
+        if user_input is None:
+            return self.async_show_form(step_id="user", data_schema=vol.Schema({
+                vol.Required(wdn.D_MODEL, default=wdn.MODEL_KEBA): SelectSelector(
+                    SelectSelectorConfig(options=list(wdn.MODELS), translation_key=wdn.D_MODEL))}))
+        self._model = user_input.get(wdn.D_MODEL)
+        return await self.async_step_details()
+
+    async def async_step_details(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        return await self._form(user_input, wdn.prefill(getattr(self, "_model", None)), "details")
 
     def _validate(self, u: dict[str, Any]) -> dict[str, str]:
         return _service_errors(u, self.hass.services.has_service)

@@ -62,6 +62,40 @@ D_FAILSAFE = "failsafe_entity"            # binary sensor *Failsafe mode* (optio
 D_FALLBACK = "fallback_current"           # the fallback current of the box in A (optional, 0 = unknown, review 5 M2)
 DEFAULTS = {D_SVC_CURRENT: "keba.set_current", D_SVC_PARAM: "current", D_SVC_PAUSE: "keba.disable", D_SVC_RESUME: "keba.enable"}
 
+# "Which wallbox?" (0.16.2): only for troubleshooting and the statistics, never for the control. KEBA fills in the services above,
+# Other leaves them empty. Sent only as these fixed classes (counts), never a service name (those may be free text of the user),
+# only with *Share anonymous data* and the consent of 0.15 (coordinator: _usage_step, build_report).
+D_MODEL = "box_model"
+MODEL_KEBA, MODEL_OTHER = "keba", "andere"
+MODELS = (MODEL_KEBA, MODEL_OTHER)
+ERLAUBT = frozenset(MODELS)   # the only keys of `einrichtung.wallbox_dienst` (a test keeps them)
+
+
+def model(d: dict[str, Any]) -> str:
+    """The class of a device: its choice; a device from before the choice (or with an unreadable one) counts as KEBA when its
+    service for the current is one of the keba integration or not set (the default then), else as Other. Nothing is rewritten."""
+    m = d.get(D_MODEL)
+    if m in MODELS:
+        return str(m)
+    svc = str(d.get(D_SVC_CURRENT) or DEFAULTS[D_SVC_CURRENT]).strip()
+    return MODEL_KEBA if svc.split(".", 1)[0] == "keba" else MODEL_OTHER
+
+
+def prefill(m: Any) -> dict[str, Any]:
+    """What the set-up dialog shows after the choice: KEBA with the services of the keba integration, Other without services."""
+    m = m if m in MODELS else MODEL_KEBA
+    return {D_MODEL: m, **DEFAULTS} if m == MODEL_KEBA else {D_MODEL: m}
+
+
+def klassen(devices: Any) -> dict[str, int] | None:
+    """`einrichtung.wallbox_dienst`: how many wallboxes driven by services are KEBA and how many Other - exactly the keys of
+    ERLAUBT, only counts, never a service name. None without such a wallbox (nothing is sent then)."""
+    out = dict.fromkeys(sorted(ERLAUBT), 0)
+    for d in devices:
+        if isinstance(d, dict) and d.get("kind") == KIND:
+            out[model(d)] += 1
+    return out if any(out.values()) else None
+
 _BAD = (None, "unavailable", "unknown", "")
 _SERVICE = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
 _FIELD = re.compile(r"[a-z0-9_]{1,40}")

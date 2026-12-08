@@ -280,6 +280,12 @@
         "dunkel": "Dark theme (light text)",
         "hell": "Light theme (dark text)"
       }
+    },
+    "box_model": {
+      "options": {
+        "keba": "KEBA (P20/P30)",
+        "andere": "Other (enter the services yourself)"
+      }
     }
   },
   "entity": {
@@ -1368,8 +1374,19 @@
       "step": {
         "user": {
           "title": "Wallbox controlled by services",
+          "description": "EXPERIMENTAL, not tested on hardware. Which wallbox is it? KEBA fills in the services of the keba integration, Other leaves them empty for you to enter. The choice is only for troubleshooting and the statistics: with “Share anonymous data” only the class (KEBA or Other) is sent, never the names of the services.",
+          "data": {
+            "box_model": "Which wallbox?"
+          },
+          "data_description": {
+            "box_model": "Only for troubleshooting and the statistics (only with “Share anonymous data”: KEBA or Other, never the names of the services). Does not change the control."
+          }
+        },
+        "details": {
+          "title": "Wallbox controlled by services",
           "description": "EXPERIMENTAL, not tested on hardware. For a wallbox whose charging current is set through services of Home Assistant. The defaults are the services of the keba integration (KEBA P20/P30; KEBA is a trademark of KEBA AG, no affiliation). If evcc controls this wallbox today: try this with “Observe only” first, and for a short test in mode “Active” switch the loadpoint in evcc off (or to a fixed current) - never two controls on one wallbox at the same time.",
           "data": {
+            "box_model": "Which wallbox?",
             "name": "Name",
             "priority": "Priority",
             "power_entity": "Charging power",
@@ -1395,6 +1412,7 @@
             "observe_only": "Observe only"
           },
           "data_description": {
+            "box_model": "Only for troubleshooting and the statistics (only with “Share anonymous data”: KEBA or Other, never the names of the services). Does not change the control.",
             "priority": "1 = limited first, 10 = only if nothing else helps.",
             "power_entity": "Required. Sensor with the charging power of the wallbox.",
             "power_invert": "On = the power sensor counts consumption as negative.",
@@ -1423,6 +1441,7 @@
           "title": "Wallbox controlled by services",
           "description": "EXPERIMENTAL, not tested on hardware. For a wallbox whose charging current is set through services of Home Assistant. The defaults are the services of the keba integration (KEBA P20/P30; KEBA is a trademark of KEBA AG, no affiliation). If evcc controls this wallbox today: try this with “Observe only” first, and for a short test in mode “Active” switch the loadpoint in evcc off (or to a fixed current) - never two controls on one wallbox at the same time.",
           "data": {
+            "box_model": "Which wallbox?",
             "name": "Name",
             "priority": "Priority",
             "power_entity": "Charging power",
@@ -1448,6 +1467,7 @@
             "observe_only": "Observe only"
           },
           "data_description": {
+            "box_model": "Only for troubleshooting and the statistics (only with “Share anonymous data”: KEBA or Other, never the names of the services). Does not change the control.",
             "priority": "1 = limited first, 10 = only if nothing else helps.",
             "power_entity": "Required. Sensor with the charging power of the wallbox.",
             "power_invert": "On = the power sensor counts consumption as negative.",
