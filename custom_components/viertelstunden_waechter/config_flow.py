@@ -402,8 +402,8 @@ def _service_fields(s: dict[Any, Any], d: dict[str, Any]) -> None:
     s[_opt(wdn.D_ONLINE, d)] = _ent("binary_sensor")
     s[_opt(wdn.D_PLUG, d)] = _ent("binary_sensor")
     s[_opt(wdn.D_CHARGING, d)] = _ent("binary_sensor")
-    s[vol.Required(D_MIN_CURRENT, default=d.get(D_MIN_CURRENT, wdn.DEFAULT_MIN_A))] = _num(1, 32, 1, "A")
-    s[vol.Required(D_MAX_CURRENT, default=d.get(D_MAX_CURRENT, wdn.DEFAULT_MAX_A))] = _num(1, 63, 1, "A")
+    s[vol.Required(D_MIN_CURRENT, default=d.get(D_MIN_CURRENT, wdn.DEFAULT_MIN_A))] = _num(*wdn.CURRENT_RANGE, 1, "A")
+    s[vol.Required(D_MAX_CURRENT, default=d.get(D_MAX_CURRENT, wdn.DEFAULT_MAX_A))] = _num(*wdn.CURRENT_RANGE, 1, "A")
     s[vol.Required(wdn.D_PHASES_N, default=d.get(wdn.D_PHASES_N, wdn.DEFAULT_PHASES))] = _num(1, 3, 1)
     s[vol.Required(wdn.D_REFRESH, default=d.get(wdn.D_REFRESH, wdn.REFRESH_DEFAULT_S))] = _num(*wdn.REFRESH_RANGE, 1, "s")
     for key in (wdn.D_SVC_CURRENT, wdn.D_SVC_PARAM):

@@ -59,7 +59,8 @@ class ServiceTest(unittest.TestCase):
                            **wd.DEFAULTS})
         self.assertEqual((d["kind"], d["one_phase_option"], d["may_pause"], d["pause_by_mode"]), ("wallbox", None, True, False))
         d = wd.engine_dict({"id": "k", "kind": "wallbox_service", "name": "Box", "min_current": 0, "max_current": 80})
-        self.assertEqual((d["min_current"], d["max_current"], d["may_pause"]), (1, 63, False), "never 0 A, never above 63 A")
+        self.assertEqual((d["min_current"], d["max_current"], d["may_pause"]), (6, 62, False),
+                         "never 0 A; keba.set_current accepts only 6 <= x < 63 (schema of the HA integration)")
 
     def test_clamp_never_below_minimum_never_above_maximum_never_zero(self):
         k = link(min_a=6, max_a=16)
@@ -205,6 +206,16 @@ class OfflineTest(unittest.TestCase):
         k = link()
         wd.failed(k, "current", 8, True, T)
         self.assertEqual(k.owed, [])
+
+    def test_failed_repetition_waits_for_the_next_interval(self):
+        """A failing repetition is not tried every 5 s (no warning loop): the next one after the repetition interval."""
+        k = link()
+        k.sent("current", 8, True, T, 16.0)
+        self.assertEqual(k.next(T + 15, True, True), ("current", 8, "repeat"))
+        wd.failed(k, "current", 8, True, T + 15)
+        self.assertIsNone(k.next(T + 20, True, True))
+        self.assertIsNone(k.next(T + 25, True, True))
+        self.assertEqual(k.next(T + 30, True, True), ("current", 8, "repeat"))
 
 
 class ForeignTest(unittest.TestCase):

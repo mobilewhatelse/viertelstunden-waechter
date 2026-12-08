@@ -2955,7 +2955,7 @@ class Waechter:
             await self._svc_step(dt_util.now())
 
     async def _svc_step(self, now: datetime) -> None:
-        for dev_id, link in self._svc.items():
+        for dev_id, link in getattr(self, "_svc", {}).items():
             d = self.raw_devices.get(dev_id) or {}
             iv = self.guard.interventions.get(dev_id)
             holding = self.executing and iv is not None and not d.get(D_OBSERVE)

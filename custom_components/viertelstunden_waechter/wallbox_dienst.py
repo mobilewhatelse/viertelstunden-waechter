@@ -34,7 +34,8 @@ REFRESH_RANGE = (0, 300)  # 0 = no repetition (no failsafe at the box)
 REFRESH_MIN_S = 5       # a repetition never more often than this
 RETRY_S = 60.0          # an owed command is tried again at most this often
 GIVE_UP_S = 3600.0      # ... and given up after this long (a line asks to check the box)
-CURRENT_RANGE = (1, 63)  # amps the guard ever sends (never 0: that stops charging at some boxes)
+CURRENT_RANGE = (6, 62)  # amps the guard ever sends: never 0 (a pause goes through the pause service); keba.set_current
+#                          accepts only 0 or 6 <= x < 63 (schema of the Home Assistant integration, read from its source)
 DEFAULT_MIN_A, DEFAULT_MAX_A, DEFAULT_PHASES = 6, 16, 3
 
 CURRENT, ENABLE, DISABLE = "current", "enable", "disable"
@@ -345,9 +346,12 @@ def decide(link: ServiceLink, kind: str, value: Any, hold: bool, now: float, why
 
 
 def failed(link: ServiceLink, cmd: str, value: Any, hold: bool, now: float) -> None:
-    """The service call failed: a give-back is owed (tried again after RETRY_S); a reduction is not (the engine checks it)."""
+    """The service call failed: a give-back is owed (tried again after RETRY_S); a reduction is not (the engine checks it).
+    A failed repetition waits for the next interval like a sent one (no attempt and warning every 5 s)."""
     if cmd == ENABLE or (cmd == CURRENT and not hold):
         link.owe(cmd, value, now, RETRY_S)
+    elif cmd == CURRENT and value == link.last:
+        link.sent_at = now
 
 
 def tick(link: ServiceLink, now: float, holding: bool, why: str | None, sensor: float | None, paused: bool) -> list[tuple[Any, ...]]:
