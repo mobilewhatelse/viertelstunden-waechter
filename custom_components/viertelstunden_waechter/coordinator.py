@@ -1452,6 +1452,9 @@ class Waechter:
     def _quarter_done(self, kw: float, unguarded_kw: float | None, now: datetime) -> None:
         self.last_quarter_kw = kw
         start = now.replace(minute=(now.minute // 15) * 15, second=0, microsecond=0) - timedelta(minutes=15)
+        # 0.16.2 (review 4, fund 1): the effective limit as it was at the start of this quarter hour, before it raises the month
+        # peak below (with *Use the peak already reached* the limit would otherwise always be at least kw)
+        limit_before = self.effective_limit(start)
         month = start.strftime("%Y-%m")
         m = self.months.setdefault(month, {"kw": 0.0, "ug": 0.0})
         m["kw"] = max(float(m.get("kw") or 0.0), kw)
@@ -1482,7 +1485,7 @@ class Waechter:
             self.day_peaks[day] = {"kw": kw, "at": start.strftime("%H:%M")}
         for k in sorted(self.day_peaks)[:-DAYS_KEEP]:
             del self.day_peaks[k]
-        self._wirkung_quarter(start, kw)   # 0.16.2: a finished quarter hour above the limit (count only)
+        self._wirkung_quarter(start, kw, limit_before)   # 0.16.2: a finished quarter hour above the limit (count only)
 
     # ---------- load forecast ----------
 
@@ -1855,11 +1858,11 @@ class Waechter:
                 self._wirkung_failed = True
                 _LOGGER.exception("Switch-over hint: counting failed")
 
-    def _wirkung_quarter(self, start: datetime, kw: float) -> None:
-        """A finished quarter hour above the effective limit (in *Observe* and *Active*, not while off)."""
+    def _wirkung_quarter(self, start: datetime, kw: float, limit_kw: float) -> None:
+        """A finished quarter hour above the effective limit as it was at its start (in *Observe* and *Active*, not while off)."""
         try:
             if self.mode != MODE_OFF:
-                wi.ueber_grenze(self._usage, start, kw, self.effective_limit(start))
+                wi.ueber_grenze(self._usage, start, kw, limit_kw)
         except Exception:  # noqa: BLE001 - only counted: never stops the guard
             if not getattr(self, "_wirkung_failed", False):
                 self._wirkung_failed = True

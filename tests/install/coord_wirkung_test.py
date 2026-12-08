@@ -12,7 +12,6 @@ docker run --rm -v "$PWD:/w" -w /w --entrypoint python ghcr.io/home-assistant/ho
 
 from __future__ import annotations
 
-import ast
 import inspect
 import sys
 import textwrap
@@ -113,18 +112,61 @@ class ObserveCountTests(unittest.TestCase):
     def test_quarter_over_the_limit(self):
         w = waechter(mode="active", status="ready")
         start = T0.replace(minute=0, second=0)
-        w._wirkung_quarter(start, 10.6)
-        w._wirkung_quarter(start, 10.6)
-        w._wirkung_quarter(start + timedelta(minutes=15), 9.0)
+        w._wirkung_quarter(start, 10.6, 10.0)
+        w._wirkung_quarter(start, 10.6, 10.0)
+        w._wirkung_quarter(start + timedelta(minutes=15), 9.0, 10.0)
         self.assertEqual(w._usage["wirkung"]["2026-12-10"]["ueber"], 1)
         w = waechter(mode="off", status="off")
-        w._wirkung_quarter(start, 12.0)
+        w._wirkung_quarter(start, 12.0, 10.0)
         self.assertNotIn("wirkung", w._usage)
 
-    def test_quarter_done_counts_it(self):
-        src = textwrap.dedent(inspect.getsource(co.Waechter._quarter_done))
-        calls = {ast.unparse(n.func) for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Call)}
-        self.assertIn("self._wirkung_quarter", calls)
+
+def quarter_waechter(month_kw=None, paid_peak=True, limit=10.0):
+    """For _quarter_done with the real effective_limit (review 4, fund 1): no forecast, no wallbox."""
+    w = waechter(mode="active", status="ready")
+    del w.effective_limit                        # the real method of the class
+    w.limit_kw, w.paid_peak = limit, paid_peak
+    w.months = {"2026-12": {"kw": month_kw, "ug": month_kw}} if month_kw else {}
+    w.forecast_enabled = w.weather_enabled = False
+    w._wb_last = None
+    w.quarters = []
+    w._quarters_store = SimpleNamespace(async_delay_save=lambda *a: None)
+    w.month_peak, w.day_peaks, w.last_quarter_kw = {}, {}, None
+    return w
+
+
+class QuarterDoneTests(unittest.TestCase):
+    """Review 4, fund 1: over the limit is judged against the effective limit at the START of the quarter hour, before the
+    finished quarter hour raised the month peak (with *Use the peak already reached*, on by default, it was never counted)."""
+
+    END = datetime(2026, 12, 10, 18, 15, 5, tzinfo=TZ)   # the quarter hour 18:00-18:15 is done
+
+    def ueber(self, w):
+        return w._usage.get("wirkung", {}).get("2026-12-10", {}).get("ueber", 0)
+
+    def test_new_peak_above_the_limit_counts_with_paid_peak(self):
+        w = quarter_waechter()
+        w._quarter_done(12.4, None, self.END)
+        self.assertEqual(self.ueber(w), 1)
+        self.assertEqual(w.months["2026-12"]["kw"], 12.4)          # the month peak is still kept as before
+
+    def test_below_a_peak_already_paid_does_not_count(self):
+        w = quarter_waechter(month_kw=13.0)
+        w._quarter_done(12.4, None, self.END)
+        self.assertEqual(self.ueber(w), 0)
+
+    def test_above_the_effective_limit_counts(self):
+        w = quarter_waechter(month_kw=11.0)
+        w._quarter_done(12.4, None, self.END)
+        self.assertEqual(self.ueber(w), 1)
+
+    def test_without_paid_peak_the_set_limit(self):
+        w = quarter_waechter(month_kw=13.0, paid_peak=False)
+        w._quarter_done(12.4, None, self.END)
+        self.assertEqual(self.ueber(w), 1)
+        w = quarter_waechter(paid_peak=False)
+        w._quarter_done(9.9, None, self.END)
+        self.assertEqual(self.ueber(w), 0)
 
     def test_tick_calls_the_step_after_the_status(self):
         src = textwrap.dedent(inspect.getsource(co.Waechter._tick))
