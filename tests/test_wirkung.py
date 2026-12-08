@@ -82,6 +82,25 @@ class ObservedCountTest(unittest.TestCase):
         wi.beobachten(stored, at(10, 12, 16), True, 1.0)
         self.assertEqual(stored["beobachtet"]["2026-12-10"]["viertel"], 2)
 
+    def test_summer_and_winter_time(self):
+        """The hour 02:00-03:00 twice at the end of October: two real quarter hours (other offsets), both counted, one day."""
+        summer, winter = timezone(timedelta(hours=2)), timezone(timedelta(hours=1))
+        u = {}
+        wi.beobachten(u, datetime(2026, 10, 25, 2, 16, tzinfo=summer), True, 1.0)
+        wi.beobachten(u, datetime(2026, 10, 25, 2, 20, tzinfo=summer), True, 1.0)
+        wi.beobachten(u, datetime(2026, 10, 25, 2, 16, tzinfo=winter), True, 1.0)
+        self.assertEqual(u["beobachtet"], {"2026-10-25": {"viertel": 2, "max_ueber_kw": 1.0}})
+        # spring: 02:00 is skipped, 01:45 (+01:00) and 03:00 (+02:00) are neighbours, each counted once
+        u = {}
+        wi.beobachten(u, datetime(2026, 3, 29, 1, 50, tzinfo=winter), True, 1.0)
+        wi.beobachten(u, datetime(2026, 3, 29, 3, 1, tzinfo=summer), True, 1.0)
+        self.assertEqual(u["beobachtet"]["2026-03-29"]["viertel"], 2)
+        # the 7-day window across the change counts the days, not 24-hour blocks
+        u = {}
+        for d in range(7):
+            wi.beobachten(u, datetime(2026, 10, 22 + d, 12, tzinfo=summer if 22 + d < 25 else winter), True, 1.0)
+        self.assertEqual(wi.karte(u, datetime(2026, 10, 28, 13, tzinfo=winter), True, 1)["viertel"], 7)
+
     def test_broken_store_is_started_again(self):
         for broken in ({"beobachtet": "x"}, {"beobachtet": {"2026-12-10": "x"}}, {"beobachtet": {"2026-12-10": {"viertel": "a"}}},
                        {"gezaehlt": "x"}, {"gezaehlt": {"beobachtet": "kein Datum"}}):
