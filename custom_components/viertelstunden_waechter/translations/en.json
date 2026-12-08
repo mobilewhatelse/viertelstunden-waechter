@@ -1368,7 +1368,7 @@
       "step": {
         "user": {
           "title": "Wallbox controlled by services",
-          "description": "EXPERIMENTAL, not tested on hardware. For a wallbox whose charging current is set through services of Home Assistant. The defaults are the services of the keba integration (KEBA P20/P30). Keep an existing control through evcc running until this has been tried on your wallbox.",
+          "description": "EXPERIMENTAL, not tested on hardware. For a wallbox whose charging current is set through services of Home Assistant. The defaults are the services of the keba integration (KEBA P20/P30; KEBA is a trademark of KEBA AG, no affiliation). If evcc controls this wallbox today: try this with “Observe only” first, and for a short test in mode “Active” switch the loadpoint in evcc off (or to a fixed current) - never two controls on one wallbox at the same time.",
           "data": {
             "name": "Name",
             "priority": "Priority",
@@ -1378,6 +1378,8 @@
             "online_entity": "Wallbox reachable (online)",
             "plug_entity": "Plug",
             "charging_entity": "Charging",
+            "failsafe_entity": "Failsafe mode (binary sensor)",
+            "fallback_current": "Fallback current of the wallbox",
             "min_current": "Minimum current",
             "max_current": "Maximum current",
             "box_phases": "Phases",
@@ -1400,10 +1402,12 @@
             "online_entity": "Optional. While it is off, the guard controls nothing and writes the reason to the log.",
             "plug_entity": "Optional. Only shown in the bug report.",
             "charging_entity": "Optional. Only shown in the bug report.",
+            "failsafe_entity": "Optional. On = the wallbox falls back to its fallback current when no current command arrives in time. A drop to a lower value is then no change by someone else: the guard sends its value again.",
+            "fallback_current": "Optional, 0 = unknown. The current the wallbox falls back to with its failsafe (KEBA: set with keba.set_failsafe, often 6 A). Shows the sensor this value, the guard sends its value again instead of letting go.",
             "min_current": "Never reduced below this. The guard never sends 0 A.",
-            "max_current": "This value is set when the guard releases the wallbox (on restart, unload and with “Observe only”).",
-            "box_phases": "How many phases the wallbox charges with (1 or 3). This device type cannot switch phases.",
-            "repeat_s": "While the guard holds a limit it sends the value again at this interval, so a wallbox with a failsafe does not fall back to its fallback value. 0 = never. Suggested: 15 s.",
+            "max_current": "The guard never sets more. On a release (also on restart, unload and with “Observe only”) it sets the current from before its intervention, at most this value; without a known value this one.",
+            "box_phases": "How many phases the car charges with (a one-phase car: 1). With 3 the guard notices a car charging on one phase from power and current while it charges. This device type cannot switch phases.",
+            "repeat_s": "While the guard holds a limit it sends the value again at this interval, so a wallbox with a failsafe does not fall back to its fallback value. 0 = never. Suggested: 15 s. After a release the guard sends nothing any more: with an active failsafe the wallbox then falls back to its fallback current. Use the failsafe only when something else sends regularly, otherwise switch it off.",
             "service_current": "Name of the service that sets the charging current, e.g. keba.set_current.",
             "service_current_field": "Field of the service for the current in A; for keba.set_current: current.",
             "service_pause": "Optional, e.g. keba.disable. Only together with the service that allows charging.",
@@ -1412,12 +1416,12 @@
             "hold_min": "A pause lasts at least this long (0 = 5 minutes). Only for the pause (Beta).",
             "pause_min": "No new pause for this long after allowing again (0 = 5 minutes). Only for the pause (Beta).",
             "allow_entity": "Optional. Only while this entity is on.",
-            "observe_only": "The guard only writes to the log what it would do with this device and calls no service. Good for trying a new device first."
+            "observe_only": "The guard only writes to the log what it would do with this device and calls no service for a limit or pause. Only a release still pending (allowing charging again, the current from before) is still sent. Good for trying a new device first."
           }
         },
         "reconfigure": {
           "title": "Wallbox controlled by services",
-          "description": "EXPERIMENTAL, not tested on hardware. For a wallbox whose charging current is set through services of Home Assistant. The defaults are the services of the keba integration (KEBA P20/P30). Keep an existing control through evcc running until this has been tried on your wallbox.",
+          "description": "EXPERIMENTAL, not tested on hardware. For a wallbox whose charging current is set through services of Home Assistant. The defaults are the services of the keba integration (KEBA P20/P30; KEBA is a trademark of KEBA AG, no affiliation). If evcc controls this wallbox today: try this with “Observe only” first, and for a short test in mode “Active” switch the loadpoint in evcc off (or to a fixed current) - never two controls on one wallbox at the same time.",
           "data": {
             "name": "Name",
             "priority": "Priority",
@@ -1427,6 +1431,8 @@
             "online_entity": "Wallbox reachable (online)",
             "plug_entity": "Plug",
             "charging_entity": "Charging",
+            "failsafe_entity": "Failsafe mode (binary sensor)",
+            "fallback_current": "Fallback current of the wallbox",
             "min_current": "Minimum current",
             "max_current": "Maximum current",
             "box_phases": "Phases",
@@ -1449,10 +1455,12 @@
             "online_entity": "Optional. While it is off, the guard controls nothing and writes the reason to the log.",
             "plug_entity": "Optional. Only shown in the bug report.",
             "charging_entity": "Optional. Only shown in the bug report.",
+            "failsafe_entity": "Optional. On = the wallbox falls back to its fallback current when no current command arrives in time. A drop to a lower value is then no change by someone else: the guard sends its value again.",
+            "fallback_current": "Optional, 0 = unknown. The current the wallbox falls back to with its failsafe (KEBA: set with keba.set_failsafe, often 6 A). Shows the sensor this value, the guard sends its value again instead of letting go.",
             "min_current": "Never reduced below this. The guard never sends 0 A.",
-            "max_current": "This value is set when the guard releases the wallbox (on restart, unload and with “Observe only”).",
-            "box_phases": "How many phases the wallbox charges with (1 or 3). This device type cannot switch phases.",
-            "repeat_s": "While the guard holds a limit it sends the value again at this interval, so a wallbox with a failsafe does not fall back to its fallback value. 0 = never. Suggested: 15 s.",
+            "max_current": "The guard never sets more. On a release (also on restart, unload and with “Observe only”) it sets the current from before its intervention, at most this value; without a known value this one.",
+            "box_phases": "How many phases the car charges with (a one-phase car: 1). With 3 the guard notices a car charging on one phase from power and current while it charges. This device type cannot switch phases.",
+            "repeat_s": "While the guard holds a limit it sends the value again at this interval, so a wallbox with a failsafe does not fall back to its fallback value. 0 = never. Suggested: 15 s. After a release the guard sends nothing any more: with an active failsafe the wallbox then falls back to its fallback current. Use the failsafe only when something else sends regularly, otherwise switch it off.",
             "service_current": "Name of the service that sets the charging current, e.g. keba.set_current.",
             "service_current_field": "Field of the service for the current in A; for keba.set_current: current.",
             "service_pause": "Optional, e.g. keba.disable. Only together with the service that allows charging.",
@@ -1461,7 +1469,7 @@
             "hold_min": "A pause lasts at least this long (0 = 5 minutes). Only for the pause (Beta).",
             "pause_min": "No new pause for this long after allowing again (0 = 5 minutes). Only for the pause (Beta).",
             "allow_entity": "Optional. Only while this entity is on.",
-            "observe_only": "The guard only writes to the log what it would do with this device and calls no service. Good for trying a new device first."
+            "observe_only": "The guard only writes to the log what it would do with this device and calls no service for a limit or pause. Only a release still pending (allowing charging again, the current from before) is still sent. Good for trying a new device first."
           }
         }
       },
@@ -1473,7 +1481,8 @@
         "service_unknown": "Home Assistant does not know this service. Is the integration set up?",
         "service_field": "Please use only lower-case letters, digits and _, e.g. current.",
         "service_pair": "The services for pausing and allowing belong together.",
-        "pause_needs_services": "Pausing needs a service that pauses and one that allows charging again."
+        "pause_needs_services": "Pausing needs a service that pauses and one that allows charging again.",
+        "fallback_range": "Enter 0 (unknown) or a current from 6 to 62 A."
       }
     }
   },

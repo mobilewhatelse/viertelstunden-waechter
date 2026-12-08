@@ -1368,7 +1368,7 @@
       "step": {
         "user": {
           "title": "Wallbox mit Dienst-Steuerung",
-          "description": "EXPERIMENTELL, nicht an Hardware getestet. Für eine Wallbox, deren Ladestrom über Dienste von Home Assistant gesetzt wird. Voreingestellt sind die Dienste der Integration keba (KEBA P20/P30). Lass eine vorhandene Steuerung über evcc weiterlaufen, bis das an deiner Wallbox ausprobiert ist.",
+          "description": "EXPERIMENTELL, nicht an Hardware getestet. Für eine Wallbox, deren Ladestrom über Dienste von Home Assistant gesetzt wird. Voreingestellt sind die Dienste der Integration keba (KEBA P20/P30; KEBA ist eine Marke der KEBA AG, keine Verbindung). Steuert heute evcc diese Wallbox: zuerst mit „Nur beobachten“ ausprobieren und für einen kurzen Test im Modus „Aktiv“ den Ladepunkt in evcc ausschalten (oder auf festen Strom stellen) - nie zwei Steuerungen gleichzeitig an einer Wallbox.",
           "data": {
             "name": "Name",
             "priority": "Priorität",
@@ -1378,6 +1378,8 @@
             "online_entity": "Wallbox erreichbar (Online)",
             "plug_entity": "Stecker",
             "charging_entity": "Lädt",
+            "failsafe_entity": "Failsafe-Modus (Binärsensor)",
+            "fallback_current": "Ersatzstrom der Wallbox",
             "min_current": "Mindeststrom",
             "max_current": "Höchststrom",
             "box_phases": "Phasen",
@@ -1400,10 +1402,12 @@
             "online_entity": "Optional. Ist er aus, steuert der Wächter nichts und schreibt den Grund ins Protokoll.",
             "plug_entity": "Optional. Nur zur Anzeige im Fehlerbericht.",
             "charging_entity": "Optional. Nur zur Anzeige im Fehlerbericht.",
+            "failsafe_entity": "Optional. An = die Wallbox fällt auf ihren Ersatzstrom zurück, wenn kein Strombefehl rechtzeitig kommt. Ein Abfall auf einen niedrigeren Wert gilt dann nicht als Änderung durch jemand anderen: der Wächter sendet seinen Wert erneut.",
+            "fallback_current": "Optional, 0 = unbekannt. Der Strom, auf den die Wallbox mit ihrem Failsafe zurückfällt (KEBA: mit keba.set_failsafe eingestellt, oft 6 A). Zeigt der Sensor diesen Wert, sendet der Wächter seinen Wert erneut, statt loszulassen.",
             "min_current": "Darunter wird nicht gesenkt. Der Wächter sendet nie 0 A.",
-            "max_current": "Dieser Wert wird bei der Freigabe gesetzt (beim Neustart, Entladen und bei „Nur beobachten“).",
-            "box_phases": "Mit wie vielen Phasen die Wallbox lädt (1 oder 3). Eine Umschaltung gibt es bei diesem Gerätetyp nicht.",
-            "repeat_s": "Solange der Wächter begrenzt, sendet er den Wert in diesem Abstand erneut, damit eine Wallbox mit Failsafe nicht auf ihren Ersatzwert zurückfällt. 0 = nie. Vorschlag 15 s.",
+            "max_current": "Mehr setzt der Wächter nie. Bei einer Freigabe (auch beim Neustart, Entladen und bei „Nur beobachten“) setzt er den Strom von vor seinem Eingriff, höchstens diesen Wert; ist keiner bekannt, diesen.",
+            "box_phases": "Mit wie vielen Phasen das Auto lädt (bei einem einphasigen Auto 1). Bei 3 erkennt der Wächter ein einphasig ladendes Auto beim Laden an Leistung und Strom. Eine Umschaltung gibt es bei diesem Gerätetyp nicht.",
+            "repeat_s": "Solange der Wächter begrenzt, sendet er den Wert in diesem Abstand erneut, damit eine Wallbox mit Failsafe nicht auf ihren Ersatzwert zurückfällt. 0 = nie. Vorschlag 15 s. Nach einer Freigabe sendet der Wächter nichts mehr: mit aktivem Failsafe fällt die Wallbox dann auf ihren Ersatzstrom zurück. Den Failsafe nur nutzen, wenn etwas anderes regelmäßig sendet, sonst ausschalten.",
             "service_current": "Name des Dienstes, der den Ladestrom setzt, z. B. keba.set_current.",
             "service_current_field": "Feld des Dienstes für den Strom in A, bei keba.set_current: current.",
             "service_pause": "Optional, z. B. keba.disable. Nur zusammen mit dem Dienst zum Erlauben.",
@@ -1412,12 +1416,12 @@
             "hold_min": "Eine Pause dauert mindestens so lange (0 = 5 Minuten). Nur für die Pause (Beta).",
             "pause_min": "Nach dem Wiedererlauben so lange keine neue Pause (0 = 5 Minuten). Nur für die Pause (Beta).",
             "allow_entity": "Optional. Nur solange diese Entität an ist.",
-            "observe_only": "Der Wächter schreibt nur ins Protokoll, was er mit diesem Gerät tun würde, und ruft keinen Dienst auf. Gut, um ein neues Gerät zuerst auszuprobieren."
+            "observe_only": "Der Wächter schreibt nur ins Protokoll, was er mit diesem Gerät tun würde, und ruft für eine Begrenzung oder Pause keinen Dienst auf. Nur eine noch ausstehende Freigabe (Laden wieder erlauben, Strom von vorher) geht noch raus. Gut, um ein neues Gerät zuerst auszuprobieren."
           }
         },
         "reconfigure": {
           "title": "Wallbox mit Dienst-Steuerung",
-          "description": "EXPERIMENTELL, nicht an Hardware getestet. Für eine Wallbox, deren Ladestrom über Dienste von Home Assistant gesetzt wird. Voreingestellt sind die Dienste der Integration keba (KEBA P20/P30). Lass eine vorhandene Steuerung über evcc weiterlaufen, bis das an deiner Wallbox ausprobiert ist.",
+          "description": "EXPERIMENTELL, nicht an Hardware getestet. Für eine Wallbox, deren Ladestrom über Dienste von Home Assistant gesetzt wird. Voreingestellt sind die Dienste der Integration keba (KEBA P20/P30; KEBA ist eine Marke der KEBA AG, keine Verbindung). Steuert heute evcc diese Wallbox: zuerst mit „Nur beobachten“ ausprobieren und für einen kurzen Test im Modus „Aktiv“ den Ladepunkt in evcc ausschalten (oder auf festen Strom stellen) - nie zwei Steuerungen gleichzeitig an einer Wallbox.",
           "data": {
             "name": "Name",
             "priority": "Priorität",
@@ -1427,6 +1431,8 @@
             "online_entity": "Wallbox erreichbar (Online)",
             "plug_entity": "Stecker",
             "charging_entity": "Lädt",
+            "failsafe_entity": "Failsafe-Modus (Binärsensor)",
+            "fallback_current": "Ersatzstrom der Wallbox",
             "min_current": "Mindeststrom",
             "max_current": "Höchststrom",
             "box_phases": "Phasen",
@@ -1449,10 +1455,12 @@
             "online_entity": "Optional. Ist er aus, steuert der Wächter nichts und schreibt den Grund ins Protokoll.",
             "plug_entity": "Optional. Nur zur Anzeige im Fehlerbericht.",
             "charging_entity": "Optional. Nur zur Anzeige im Fehlerbericht.",
+            "failsafe_entity": "Optional. An = die Wallbox fällt auf ihren Ersatzstrom zurück, wenn kein Strombefehl rechtzeitig kommt. Ein Abfall auf einen niedrigeren Wert gilt dann nicht als Änderung durch jemand anderen: der Wächter sendet seinen Wert erneut.",
+            "fallback_current": "Optional, 0 = unbekannt. Der Strom, auf den die Wallbox mit ihrem Failsafe zurückfällt (KEBA: mit keba.set_failsafe eingestellt, oft 6 A). Zeigt der Sensor diesen Wert, sendet der Wächter seinen Wert erneut, statt loszulassen.",
             "min_current": "Darunter wird nicht gesenkt. Der Wächter sendet nie 0 A.",
-            "max_current": "Dieser Wert wird bei der Freigabe gesetzt (beim Neustart, Entladen und bei „Nur beobachten“).",
-            "box_phases": "Mit wie vielen Phasen die Wallbox lädt (1 oder 3). Eine Umschaltung gibt es bei diesem Gerätetyp nicht.",
-            "repeat_s": "Solange der Wächter begrenzt, sendet er den Wert in diesem Abstand erneut, damit eine Wallbox mit Failsafe nicht auf ihren Ersatzwert zurückfällt. 0 = nie. Vorschlag 15 s.",
+            "max_current": "Mehr setzt der Wächter nie. Bei einer Freigabe (auch beim Neustart, Entladen und bei „Nur beobachten“) setzt er den Strom von vor seinem Eingriff, höchstens diesen Wert; ist keiner bekannt, diesen.",
+            "box_phases": "Mit wie vielen Phasen das Auto lädt (bei einem einphasigen Auto 1). Bei 3 erkennt der Wächter ein einphasig ladendes Auto beim Laden an Leistung und Strom. Eine Umschaltung gibt es bei diesem Gerätetyp nicht.",
+            "repeat_s": "Solange der Wächter begrenzt, sendet er den Wert in diesem Abstand erneut, damit eine Wallbox mit Failsafe nicht auf ihren Ersatzwert zurückfällt. 0 = nie. Vorschlag 15 s. Nach einer Freigabe sendet der Wächter nichts mehr: mit aktivem Failsafe fällt die Wallbox dann auf ihren Ersatzstrom zurück. Den Failsafe nur nutzen, wenn etwas anderes regelmäßig sendet, sonst ausschalten.",
             "service_current": "Name des Dienstes, der den Ladestrom setzt, z. B. keba.set_current.",
             "service_current_field": "Feld des Dienstes für den Strom in A, bei keba.set_current: current.",
             "service_pause": "Optional, z. B. keba.disable. Nur zusammen mit dem Dienst zum Erlauben.",
@@ -1461,7 +1469,7 @@
             "hold_min": "Eine Pause dauert mindestens so lange (0 = 5 Minuten). Nur für die Pause (Beta).",
             "pause_min": "Nach dem Wiedererlauben so lange keine neue Pause (0 = 5 Minuten). Nur für die Pause (Beta).",
             "allow_entity": "Optional. Nur solange diese Entität an ist.",
-            "observe_only": "Der Wächter schreibt nur ins Protokoll, was er mit diesem Gerät tun würde, und ruft keinen Dienst auf. Gut, um ein neues Gerät zuerst auszuprobieren."
+            "observe_only": "Der Wächter schreibt nur ins Protokoll, was er mit diesem Gerät tun würde, und ruft für eine Begrenzung oder Pause keinen Dienst auf. Nur eine noch ausstehende Freigabe (Laden wieder erlauben, Strom von vorher) geht noch raus. Gut, um ein neues Gerät zuerst auszuprobieren."
           }
         }
       },
@@ -1473,7 +1481,8 @@
         "service_unknown": "Diesen Dienst kennt Home Assistant nicht. Ist die Integration eingerichtet?",
         "service_field": "Bitte nur Kleinbuchstaben, Ziffern und _ eintragen, z. B. current.",
         "service_pair": "Die Dienste zum Pausieren und Erlauben gehören zusammen.",
-        "pause_needs_services": "Zum Pausieren braucht es einen Dienst, der pausiert, und einen, der das Laden wieder erlaubt."
+        "pause_needs_services": "Zum Pausieren braucht es einen Dienst, der pausiert, und einen, der das Laden wieder erlaubt.",
+        "fallback_range": "Bitte 0 (unbekannt) oder einen Strom von 6 bis 62 A eintragen."
       }
     }
   },

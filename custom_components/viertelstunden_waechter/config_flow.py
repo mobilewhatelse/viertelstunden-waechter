@@ -402,6 +402,8 @@ def _service_fields(s: dict[Any, Any], d: dict[str, Any]) -> None:
     s[_opt(wdn.D_ONLINE, d)] = _ent("binary_sensor")
     s[_opt(wdn.D_PLUG, d)] = _ent("binary_sensor")
     s[_opt(wdn.D_CHARGING, d)] = _ent("binary_sensor")
+    s[_opt(wdn.D_FAILSAFE, d)] = _ent("binary_sensor")   # review 5 (M2): a fall-back of the box is no foreign change
+    s[vol.Required(wdn.D_FALLBACK, default=d.get(wdn.D_FALLBACK, 0))] = _num(0, wdn.CURRENT_RANGE[1], 1, "A")
     s[vol.Required(D_MIN_CURRENT, default=d.get(D_MIN_CURRENT, wdn.DEFAULT_MIN_A))] = _num(*wdn.CURRENT_RANGE, 1, "A")
     s[vol.Required(D_MAX_CURRENT, default=d.get(D_MAX_CURRENT, wdn.DEFAULT_MAX_A))] = _num(*wdn.CURRENT_RANGE, 1, "A")
     s[vol.Required(wdn.D_PHASES_N, default=d.get(wdn.D_PHASES_N, wdn.DEFAULT_PHASES))] = _num(1, 3, 1)
@@ -409,7 +411,8 @@ def _service_fields(s: dict[Any, Any], d: dict[str, Any]) -> None:
     for key in (wdn.D_SVC_CURRENT, wdn.D_SVC_PARAM):
         s[vol.Required(key, default=d.get(key, wdn.DEFAULTS[key]))] = TextSelector()
     for key in (wdn.D_SVC_PAUSE, wdn.D_SVC_RESUME):   # optional: without them the box is never paused
-        s[vol.Optional(key, description={"suggested_value": d.get(key, wdn.DEFAULTS[key])})] = TextSelector()
+        # review 5 (K3): the keba defaults only for a new device; a service emptied on purpose is not suggested again
+        s[vol.Optional(key, description={"suggested_value": d.get(key, wdn.DEFAULTS[key] if not d else None)})] = TextSelector()
     _pause_fields(s, d, commands=False)
 
 
@@ -432,6 +435,9 @@ def _service_errors(u: dict[str, Any], has_service: Any) -> dict[str, str]:
         return {wdn.D_SVC_RESUME: "service_pair"}
     if u.get(D_MAY_PAUSE) and not str(u.get(wdn.D_SVC_PAUSE) or "").strip():
         return {D_MAY_PAUSE: "pause_needs_services"}
+    fb = int(u.get(wdn.D_FALLBACK) or 0)
+    if fb and not wdn.CURRENT_RANGE[0] <= fb <= wdn.CURRENT_RANGE[1]:
+        return {wdn.D_FALLBACK: "fallback_range"}
     return {}
 
 
@@ -698,7 +704,7 @@ class _DeviceFlow(ConfigSubentryFlow):
                 errors = await self._validate_async(user_input)
             if not errors:
                 data = {k: v for k, v in user_input.items() if v not in (None, "")}
-                for k in (D_PRIORITY, D_MIN_CURRENT, D_MAX_CURRENT, D_EVCC_LOADPOINT, wdn.D_PHASES_N, wdn.D_REFRESH):
+                for k in (D_PRIORITY, D_MIN_CURRENT, D_MAX_CURRENT, D_EVCC_LOADPOINT, wdn.D_PHASES_N, wdn.D_REFRESH, wdn.D_FALLBACK):
                     if k in data:
                         data[k] = int(data[k])
                 for k in (wdn.D_SVC_CURRENT, wdn.D_SVC_PARAM, wdn.D_SVC_PAUSE, wdn.D_SVC_RESUME):

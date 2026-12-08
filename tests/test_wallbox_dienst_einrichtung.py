@@ -17,10 +17,10 @@ import wallbox_dienst as wd
 PKG = Path(__file__).resolve().parents[1] / "custom_components" / "viertelstunden_waechter"
 FILES = {"strings.json": "en", "translations/en.json": "en", "translations/de.json": "de"}
 FIELDS = ("name", "priority", "power_entity", "power_invert", "current_entity", "online_entity", "plug_entity", "charging_entity",
-          "min_current", "max_current", "box_phases", "repeat_s", "service_current", "service_current_field", "service_pause",
+          "failsafe_entity", "fallback_current", "min_current", "max_current", "box_phases", "repeat_s", "service_current", "service_current_field", "service_pause",
           "service_resume", "may_pause", "hold_min", "pause_min", "allow_entity", "observe_only")
 ERRORS = ("min_above_max", "not_power", "looks_inverted", "service_name", "service_unknown", "service_field", "service_pair",
-          "pause_needs_services")
+          "pause_needs_services", "fallback_range")
 
 
 def _fn(name: str):
@@ -32,6 +32,33 @@ def _fn(name: str):
     ns = {**vars(const), **{k: getattr(engine, k) for k in dir(engine) if k.startswith("KIND_")}, "wdn": wd, "Any": object}
     exec(compile(ast.Module(body=[node], type_ignores=[]), "config_flow.py", "exec"), ns)  # noqa: S102
     return ns[name]
+
+
+def _fn_schema():
+    """_service_fields with stand-ins for voluptuous and the selectors: key -> suggested value (or default)."""
+    tree = ast.parse((PKG / "config_flow.py").read_text(encoding="utf-8"))
+    node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_service_fields")
+    node.returns = None
+    for a in node.args.args:
+        a.annotation = None
+
+    class Key(str):
+        def __new__(cls, key, default=None, description=None):
+            k = super().__new__(cls, key)
+            k.value = (description or {}).get("suggested_value", default)
+            return k
+
+    vol_ = type("vol", (), {"Required": Key, "Optional": Key, "UNDEFINED": None})
+    ns = {**vars(const), "wdn": wd, "Any": object, "vol": vol_, "TextSelector": lambda *a, **k: None,
+          "_ent": lambda *a, **k: None, "_num": lambda *a, **k: None, "_pause_fields": lambda *a, **k: None,
+          "_opt": lambda key, d: Key(key, description={"suggested_value": d.get(key)})}
+    exec(compile(ast.Module(body=[node], type_ignores=[]), "config_flow.py", "exec"), ns)  # noqa: S102
+
+    def run(d):
+        s = {}
+        ns["_service_fields"](s, d)
+        return {str(k): k.value for k in s}
+    return run
 
 
 KNOWN = {("keba", "set_current"), ("keba", "enable"), ("keba", "disable"), ("easee", "set_charger_dynamic_limit")}
@@ -74,6 +101,13 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(self.fn({**GOOD, "service_pause": "", "service_resume": ""}, has), {}, "without pause: fine")
 
 
+    def test_fallback_current(self):
+        """Review 5 (M2): 0 = unknown, else a current the box can have."""
+        self.assertEqual(self.fn({**GOOD, "fallback_current": 0}, has), {})
+        self.assertEqual(self.fn({**GOOD, "fallback_current": 6}, has), {})
+        self.assertEqual(self.fn({**GOOD, "fallback_current": 3}, has), {"fallback_current": "fallback_range"})
+
+
 class FlowSourceTests(unittest.TestCase):
     def setUp(self):
         self.src = (PKG / "config_flow.py").read_text(encoding="utf-8")
@@ -89,12 +123,21 @@ class FlowSourceTests(unittest.TestCase):
         tree = ast.parse(self.src)
         node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_service_fields")
         body = ast.get_source_segment(self.src, node)
-        for name in ("D_POWER", "D_CURRENT", "wdn.D_ONLINE", "wdn.D_PLUG", "wdn.D_CHARGING", "D_MIN_CURRENT", "D_MAX_CURRENT",
+        for name in ("D_POWER", "D_CURRENT", "wdn.D_ONLINE", "wdn.D_PLUG", "wdn.D_CHARGING", "wdn.D_FAILSAFE", "wdn.D_FALLBACK", "D_MIN_CURRENT", "D_MAX_CURRENT",
                      "wdn.D_PHASES_N", "wdn.D_REFRESH", "wdn.D_SVC_CURRENT", "wdn.D_SVC_PARAM", "wdn.D_SVC_PAUSE", "wdn.D_SVC_RESUME",
                      "_pause_fields(s, d, commands=False)"):
             self.assertIn(name, body, name)
         self.assertIn('vol.Required(D_POWER', body, "power sensor is required")
         self.assertIn("wdn.REFRESH_DEFAULT_S", body, "15 s suggested")
+
+    def test_k3_emptied_services_not_suggested_again(self):
+        """Review 5 (K3): the keba defaults only for a new device (empty dict); when changing, an emptied service stays empty."""
+        fn = _fn_schema()
+        new = fn({})
+        self.assertEqual(new["service_pause"], "keba.disable")
+        edit = fn({"kind": "wallbox_service", "name": "Box", "service_current": "keba.set_current"})
+        self.assertIsNone(edit["service_pause"])
+        self.assertIsNone(edit["service_resume"])
 
     def test_defaults(self):
         self.assertEqual(wd.DEFAULTS, {"service_current": "keba.set_current", "service_current_field": "current",
@@ -133,6 +176,12 @@ class TextTests(unittest.TestCase):
             self.assertIn("evcc", desc, "keep evcc running until tested")
             self.assertIn("KEBA P20/P30", desc, "the only box known so far, named as compatibility")
             self.assertNotIn("KEBA", sub["entry_type"], "not named after a brand")
+            # review 5 (K8): the trademark note in the user interface too; (M3) no "keep evcc running" next to it
+            self.assertIn("Marke der KEBA AG" if lang == "de" else "trademark of KEBA AG", desc, f)
+            self.assertNotIn("weiterlaufen" if lang == "de" else "Keep an existing control", desc, f)
+            dd = sub["step"]["user"]["data_description"]
+            self.assertNotIn("Dieser Wert wird bei der Freigabe gesetzt", dd["max_current"], "review 5 K1")
+            self.assertIn("Auto" if lang == "de" else "car", dd["box_phases"], "review 5 M4: the phases of the car")
 
     def test_de_uses_du(self):
         sub = json.loads((PKG / "translations/de.json").read_text(encoding="utf-8"))["config_subentries"]["wallbox_service"]
