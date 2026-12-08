@@ -100,6 +100,13 @@ Einstellen des Ladestroms geplant.
 Ja, über die Integration `wattpilot-HA` (Ladestrom und Phasen). Das ist auf echter Hardware getestet.
 Andere Wallboxen: siehe [Kompatibilität](KOMPATIBILITAET.md).
 
+**Meine Wallbox kennt den Ladestrom nur als Dienst, z. B. KEBA P20/P30 mit `keba.set_current`. Kann der Wächter sie direkt steuern, ohne evcc?** (ab 0.16.2, experimentell)
+Ja, mit dem Gerätetyp *Wallbox mit Dienst-Steuerung*. Die Dienste der Integration `keba` sind voreingestellt. Das ist **nicht an Hardware
+getestet**. Steuert evcc die Wallbox heute, lass evcc weiterlaufen, bis du es an deiner Wallbox mit *Nur beobachten* und dann kurz im Modus
+*Aktiv* ausprobiert hast, und trag die Wallbox nie doppelt ein. Trag den Sensor *Eingestellter Ladestrom* ein: Lehnt die Box einen Befehl
+ab, meldet der Dienst das nicht als Fehler, der Wächter sieht es nur am Sensor. Einzelheiten und was noch nicht geprüft ist:
+[Anleitung](ANLEITUNG.md#wallbox-mit-dienst-steuerung-seit-0162-experimentell). KEBA ist eine Marke der KEBA AG, keine Verbindung.
+
 **Meine Wallbox hat den Ladestrom als Auswahlliste („6 A“, „8 A“ …), z. B. Anker SOLIX V1.**
 Seit 0.14.3 nimmt das Feld *Einstellung Ladestrom* auch eine solche Liste. Der Wächter wählt den passenden Eintrag, nie einen
 höheren, und drosselt stufenweise. Bis 0.14.2: als *Gerät mit Einstellung* eintragen, Wert `6 A` (genau wie in der Liste),

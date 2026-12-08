@@ -349,6 +349,55 @@ device of the type *Script* (emergency action, priority 10) still works (see the
 *Experimental:* tested against a demo evcc (0.319.0, simulated charger) in a fresh Home Assistant (installation test
 `tests/install/itest_evcc.py`), not yet on real hardware. Do not enter the same wallbox a second time with its own integration.
 
+### Wallbox controlled by services (since 0.16.2, experimental)
+
+For a wallbox whose charging current has no number entity and can only be set through **services** of Home Assistant. The guard treats it
+like a wallbox: it lowers the current step by step down to the minimum current, pauses only as the last measure (if allowed) and gives the
+headroom back after 120 s. It never sends 0 A; a pause goes through its own pause service.
+
+**Experimental, not tested on hardware.** The only wallbox known so far for this is the **KEBA P20/P30** with the `keba` integration of
+Home Assistant. This rests on the documentation and source code of that integration and on a user's confirmation. If evcc controls your
+wallbox today: keep evcc running until this has been tried on your own wallbox, and test with *Observe only* first. Never enter the same
+wallbox as *evcc loadpoint* and as *Wallbox controlled by services* at the same time.
+
+| Field | Default | Meaning |
+|---|---|---|
+| Charging power | | required, sensor with the charging power |
+| Set charging current (sensor) | | optional, recommended: with it the guard checks whether the box took the value and notices when someone else changes the current |
+| Wallbox reachable (online) | | optional: while it is off the guard controls nothing |
+| Plug, Charging | | optional, only for the bug report |
+| Minimum / maximum current | 6 / 16 A | 6 to 62 A allowed; the maximum current is set at every release |
+| Phases | 3 | this type cannot switch phases |
+| Repeat the value every | 15 s | while the guard holds a limit (0 = never), see failsafe below |
+| Service: set charging current / field for the current | `keba.set_current` / `current` | |
+| Service: pause / allow charging | `keba.disable` / `keba.enable` | optional, only both together; needed for *May be paused as the last measure* |
+
+How the guard behaves:
+
+- **Minimum gap:** at least 10 s between two changed commands. An earlier command waits and is sent then.
+- **Failsafe:** a wallbox with a failsafe falls back to its fallback current when no current command arrives for a while. So while the guard
+  holds a limit it sends the value again at the set interval. The guard does not set up the failsafe itself.
+- **Release:** at a restart, when the integration is unloaded and when switching to *Observe only* it first sets the maximum current (never 0)
+  and allows a pause it set itself again. What others set is left alone.
+- **Observe only:** no service calls.
+- **Box not reachable** (online off or a sensor without a value): the guard controls nothing, writes the reason to the log once and does not
+  retry in a loop. When the box is back it sends the current value again. A release that did not arrive is sent later (at most once a
+  minute; after an hour it gives up and asks in the log to check the box).
+- **Someone changes the current:** if the sensor shows a different value than the one sent after about 30 s, the guard lets go of the
+  wallbox and sets nothing back.
+- **Refused command:** if the box refuses a command, the service does not report this as an error according to the source code of the library 1.3.0. So the
+  guard checks the effect with the sensor *Set charging current* and the power, as with other devices (*not carried out*). Without that
+  sensor it only sees the power.
+
+**Not checked** (statements according to the source code of the library `keba_kecontact` 1.3.0 that Home Assistant uses, not checked on
+hardware): the library sends without waiting, retry or feedback; the reaction time of the box; how many commands the box accepts in a short
+time; whether `keba.enable` is refused without a prior authorisation; whether the box accepts a current the library sends with a decimal
+(e.g. "16000.0" instead of "16000"). The guard always sends whole amps.
+
+Other wallboxes with services can be entered by changing the service names. That is not checked.
+
+*KEBA is a trademark of KEBA AG, no affiliation.*
+
 **Observe only (every device, since 0.14):** a switch in each device. The guard then only writes to the log what it would do with
 that device (*Observe only: Wallbox would be limited from 16 A to 12 A (−2.0 kW …)*, at most once per quarter hour), sends nothing to it and does not
 count it as a lever, so it does not move on to other devices because of it. Good for trying a new device (for example an evcc

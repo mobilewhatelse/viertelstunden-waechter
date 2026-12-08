@@ -97,6 +97,13 @@ fast the car charges is planned by [Plugwhen](https://github.com/mobilewhatelse/
 Yes, through the integration `wattpilot-HA` (charging current and phases). Tested on real hardware.
 Other wallboxes: see [compatibility](COMPATIBILITY.md).
 
+**My wallbox only knows the charging current as a service, e.g. KEBA P20/P30 with `keba.set_current`. Can the guard control it directly, without evcc?** (from 0.16.2, experimental)
+Yes, with the device type *Wallbox controlled by services*. The services of the `keba` integration are the defaults. This is **not tested on
+hardware**. If evcc controls the wallbox today, keep evcc running until you have tried it on your wallbox with *Observe only* and then briefly
+in mode *Active*, and never enter the wallbox twice. Enter the sensor *Set charging current*: if the box refuses a command, the service does
+not report it as an error; the guard only sees it in the sensor. Details and what is not checked yet:
+[manual](MANUAL.md#wallbox-controlled-by-services-since-0162-experimental). KEBA is a trademark of KEBA AG, no affiliation.
+
 **My wallbox has the charging current as a list ("6 A", "8 A" …), e.g. Anker SOLIX V1.**
 Since 0.14.3 the field *Charging current setting* takes such a list. The guard picks the matching entry, never a higher one, and
 lowers step by step. Up to 0.14.2: add it as *device with settings*, value `6 A` (exactly as in the list), *Put the previous

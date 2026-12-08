@@ -163,6 +163,55 @@ standardmäßig aus): mit *Darf als letzte Maßnahme pausiert werden* stellt der
 *Experimentell:* getestet gegen einen Demo-evcc (0.319.0, simulierte Wallbox) in einem frischen Home Assistant (Installationstest
 `tests/install/itest_evcc.py`), noch nicht an echter Hardware. Dieselbe Wallbox nicht zusätzlich über ihre eigene Integration eintragen.
 
+### Wallbox mit Dienst-Steuerung (seit 0.16.2, experimentell)
+
+Für eine Wallbox, deren Ladestrom keine Zahl-Entität hat, sondern nur über **Dienste** von Home Assistant gesetzt wird. Der Wächter
+behandelt sie wie eine Wallbox: Er senkt den Strom stufenweise bis zum Mindeststrom, pausiert nur als letzte Maßnahme (wenn erlaubt) und gibt
+den Spielraum nach 120 s wieder zurück. Er sendet nie 0 A; eine Pause läuft über den eigenen Dienst zum Pausieren.
+
+**Experimentell, nicht an Hardware getestet.** Die einzige bisher bekannte Wallbox dafür ist die **KEBA P20/P30** mit der Integration `keba`
+von Home Assistant. Das stützt sich auf die Doku und den Quellcode dieser Integration und auf die Bestätigung eines Nutzers. Wer die Wallbox
+heute über evcc steuert: evcc weiterlaufen lassen, bis das an der eigenen Wallbox ausprobiert ist, und zuerst mit *Nur beobachten* testen.
+Dieselbe Wallbox nie gleichzeitig als *evcc-Ladepunkt* und als *Wallbox mit Dienst-Steuerung* eintragen.
+
+| Feld | Voreinstellung | Bedeutung |
+|---|---|---|
+| Ladeleistung | | Pflicht, Sensor mit der Ladeleistung |
+| Eingestellter Ladestrom (Sensor) | | optional, empfohlen: damit prüft der Wächter, ob die Box den Wert übernommen hat, und merkt, wenn jemand anderer den Strom ändert |
+| Wallbox erreichbar (Online) | | optional: ist er aus, steuert der Wächter nichts |
+| Stecker, Lädt | | optional, nur für den Fehlerbericht |
+| Mindeststrom / Höchststrom | 6 / 16 A | erlaubt sind 6 bis 62 A; der Höchststrom wird bei jeder Freigabe gesetzt |
+| Phasen | 3 | eine Phasenumschaltung gibt es bei diesem Typ nicht |
+| Wert wiederholen alle | 15 s | solange der Wächter begrenzt (0 = nie), siehe Failsafe unten |
+| Dienst: Ladestrom setzen / Feld für den Strom | `keba.set_current` / `current` | |
+| Dienst: Laden pausieren / erlauben | `keba.disable` / `keba.enable` | optional, nur beide zusammen; nötig für *Darf als letzte Maßnahme pausiert werden* |
+
+So verhält sich der Wächter:
+
+- **Mindestabstand:** Zwischen zwei geänderten Befehlen liegen mindestens 10 s. Ein früherer Befehl wartet und wird dann gesendet.
+- **Failsafe:** Eine Wallbox mit Failsafe fällt auf ihren Ersatzstrom zurück, wenn eine Zeit lang kein Strombefehl kommt. Solange der Wächter
+  begrenzt, sendet er den Wert deshalb im eingestellten Abstand erneut. Den Failsafe selbst stellt der Wächter nicht ein.
+- **Freigabe:** Beim Neustart, beim Entladen der Integration und beim Wechsel auf *Nur beobachten* setzt er zuerst den Höchststrom (nie 0)
+  und erlaubt eine Pause, die er selbst gesetzt hat, wieder. Was andere gesetzt haben, bleibt unberührt.
+- **Nur beobachten:** keine Dienstaufrufe.
+- **Box nicht erreichbar** (Online aus oder Sensor ohne Wert): Der Wächter steuert nichts, schreibt den Grund einmal ins Protokoll und
+  versucht es nicht in einer Schleife. Ist die Box wieder da, sendet er den aktuellen Wert neu. Eine Freigabe, die nicht ankam, holt er nach
+  (höchstens einmal pro Minute, nach einer Stunde gibt er auf und bittet ins Protokoll, die Box zu prüfen).
+- **Jemand ändert den Strom:** Zeigt der Sensor nach etwa 30 s einen anderen Wert als den gesendeten, lässt der Wächter die Wallbox los und
+  setzt nichts zurück.
+- **Abgelehnter Befehl:** Lehnt die Box einen Befehl ab, meldet der Dienst das laut Quellcode der Bibliothek 1.3.0 nicht als Fehler. Der Wächter prüft die
+  Wirkung deshalb am Sensor *Eingestellter Ladestrom* und an der Leistung, wie bei anderen Geräten (*nicht umgesetzt*). Ohne diesen Sensor
+  sieht er nur die Leistung.
+
+**Nicht geprüft** (Angaben laut Quellcode der von Home Assistant verwendeten Bibliothek `keba_kecontact` 1.3.0, nicht an Hardware geprüft):
+die Bibliothek sendet ohne Wartezeit, Wiederholung oder Rückmeldung; die Reaktionszeit der Box; wie viele Befehle die Box in kurzer Zeit
+verträgt; ob `keba.enable` ohne vorherige Autorisierung abgelehnt wird; ob die Box einen Strom annimmt, den die Bibliothek mit
+Nachkommastelle schickt (z. B. „16000.0“ statt „16000“). Der Wächter sendet immer ganze Ampere.
+
+Andere Wallboxen mit Diensten lassen sich eintragen, indem man die Dienstnamen ändert. Das ist nicht geprüft.
+
+*KEBA ist eine Marke der KEBA AG, keine Verbindung.*
+
 **Nur beobachten (jedes Gerät, seit 0.14):** ein Schalter in jedem Gerät. Der Wächter schreibt dann nur ins Protokoll, was er mit diesem Gerät
 tun würde (*Nur beobachten: Wallbox würde von 16 A auf 12 A begrenzt (−2,0 kW …)*, bei schaltbaren Geräten *würde um 0,8 kW gesenkt*, höchstens einmal je Viertelstunde), sendet nichts und zählt das Gerät nicht als
 Hebel, weicht also deshalb auch nicht auf andere Geräte aus. Gut, um ein neues Gerät (zum Beispiel einen evcc-Ladepunkt) neben dem laufenden
@@ -397,7 +446,7 @@ Entitätsnamen ändern sich zwischen Versionen – bitte in der eigenen Installa
 | Zaptec (Community) | ja, „charger_max_current“ | ja (W) | **ja** |
 | OCPP (Community, `lbbrhzn/ocpp`) | ja, „Maximum Current“ | ja | **ja** (setzt ein Ladeprofil; Verhalten der Wallbox prüfen) |
 | Alfen (Community) | ja, mehrere „max current“-Zahlen | ja | **mit Vorsicht**: Geräteeinstellungen, häufiges Schreiben nicht geprüft |
-| KEBA (Home Assistant) | nein, nur Dienst `keba.set_current` | ja | **über Hilfsgröße** (unten) |
+| KEBA P20/P30 (Home Assistant) | nein, nur Dienst `keba.set_current` | ja | **experimentell** als *Wallbox mit Dienst-Steuerung* (seit 0.16.2, nicht an Hardware getestet), sonst über Hilfsgröße (unten) |
 | Easee (Community) | nein, nur Dienste (z. B. Dynamic Limit) | ja | **über Hilfsgröße** (unten) |
 | Ohme (Home Assistant) | nein (Zahlen sind Ziel-Prozent u. ä.) | ja | nein |
 | Blue Current (Home Assistant) | nein (nur Start/Stopp) | ja | nein |
