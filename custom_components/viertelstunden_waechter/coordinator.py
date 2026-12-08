@@ -1826,13 +1826,22 @@ class Waechter:
 
     # ---------- switch-over hint and effect counts (0.16.2, wirkung.py): counted only, the control never reads them ----------
 
-    def device_count(self) -> int:
-        """Devices the guard can act on (a car of the charge plan is none)."""
-        return sum(1 for d in self.raw_devices.values() if d.get(D_KIND) != KIND_VEHICLE)
+    def device_count(self, controllable: bool = True) -> int:
+        """Devices set up (a car of the charge plan is none); `controllable`: only those not on *Observe only* (review 4, fund 2)."""
+        return sum(1 for d in self.raw_devices.values()
+                   if d.get(D_KIND) != KIND_VEHICLE and not (controllable and d.get("observe_only")))
+
+    def _acts_really(self) -> bool:
+        """A device the guard holds that is not on *Observe only* (the same rule in Observe and Active)."""
+        return any(not (self.raw_devices.get(i) or {}).get("observe_only") for i in self.guard.interventions)
 
     def switch_hint(self, now: datetime) -> dict[str, Any] | None:
-        """What the card *Switch-over hint* shows, only in the mode *Observe* (the guard never switches to *Active* itself)."""
-        return wi.karte(self._usage, now, self.mode == MODE_OBSERVE, self.device_count())
+        """What the card *Switch-over hint* shows, only in the mode *Observe* (the guard never switches to *Active* itself). Case 2
+        also says when all devices are on *Observe only*, and (review 4, fund 5) when a car planner such as Plugwhen is chosen."""
+        k = wi.karte(self._usage, now, self.mode == MODE_OBSERVE, self.device_count(), self.device_count(False))
+        if k is not None and k.get("fall") == "kein_geraet" and (self.cfg.get(CONF_PLANNER) or self.cfg.get(CONF_CHARGE_PLAN)):
+            k["planer"] = True
+        return k
 
     def _wirkung_step(self, now: datetime) -> None:
         """Once per cycle, after the status: in *Observe* the quarter hours the guard would have intervened in (status
@@ -1841,7 +1850,7 @@ class Waechter:
         try:
             u = self._usage
             if self.mode == MODE_OBSERVE:
-                would = self.status == "would_intervene"
+                would = self.status == "would_intervene" and self._acts_really()   # review 4, fund 2
                 over = None
                 if would:
                     fc = self.guard.values.get("forecast_kw")
@@ -1849,8 +1858,7 @@ class Waechter:
                 wi.beobachten(u, now, would, over)
             elif self.mode == MODE_ACTIVE and self.executing:
                 wi.aktiv_merken(u)
-                real = self.status == "intervening" and any(
-                    not (self.raw_devices.get(i) or {}).get("observe_only") for i in self.guard.interventions)
+                real = self.status == "intervening" and self._acts_really()
                 wi.eingriff(u, now, real)
             wi.hinweis_merken(u, self.switch_hint(now), self.hint_hidden)
         except Exception:  # noqa: BLE001 - only counted: never stops the guard

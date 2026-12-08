@@ -109,6 +109,15 @@ class ObserveCountTests(unittest.TestCase):
         w._usage = None   # broken: the step must swallow it
         w._wirkung_step(T0)
 
+    def test_observe_only_device_does_not_count_in_observe(self):
+        """Review 4, fund 2: the same rule as in Active - only a device without *Observe only* counts."""
+        w = waechter(interventions={"wp": {}})
+        w._wirkung_step(T0)
+        self.assertEqual(w._usage["beobachtet"]["2026-12-10"], {"viertel": 0, "max_ueber_kw": 0.0})
+        w = waechter(interventions={"wp": {}, "wb": {}})
+        w._wirkung_step(T0)
+        self.assertEqual(w._usage["beobachtet"]["2026-12-10"]["viertel"], 1)
+
     def test_quarter_over_the_limit(self):
         w = waechter(mode="active", status="ready")
         start = T0.replace(minute=0, second=0)
@@ -186,6 +195,20 @@ class CardTests(unittest.TestCase):
         self.assertEqual(w.switch_hint(T0)["fall"], "aktiv_vorschlag")
         self.assertEqual(w.mode, "observe")          # never switched by itself
 
+    def test_case_2_all_devices_observe_only(self):
+        """Review 4, fund 2: devices there, all on *Observe only*: case 2 with its own sentence, never 'set Active'."""
+        w = waechter(devices={"wp": {"kind": "switch", "name": "Pumpe", "observe_only": True},
+                              "auto": {"kind": "vehicle", "name": "Auto"}}, interventions={"wp": {}})
+        for d in range(4):
+            w._wirkung_step(T0 - timedelta(days=3 - d))
+        self.assertEqual(w.switch_hint(T0), {"fall": "kein_geraet", "nur_beobachten": True})
+
+    def test_case_2_with_a_planner(self):
+        """Review 4, fund 5: a car planner (Plugwhen) is chosen - the card says to look at the device list first."""
+        w = waechter(devices={}, interventions={})
+        w.cfg = {co.CONF_PLANNER: "plugwhen_entry"}
+        self.assertEqual(w.switch_hint(T0), {"fall": "kein_geraet", "planer": True})
+
     def test_case_2_a_car_is_no_device(self):
         w = waechter(devices={"auto": {"kind": "vehicle", "name": "Auto"}}, interventions={})
         self.assertEqual(w.switch_hint(T0), {"fall": "kein_geraet"})
@@ -229,6 +252,10 @@ class EntityTests(unittest.TestCase):
             self.assertEqual(s.extra_state_attributes, {"quarters": 4, "max_over_kw": 1.3, "days": 4})
             self.assertEqual(self.sensor(waechter(devices={})).native_value, "no_device")
             self.assertEqual(self.sensor(waechter(devices={})).extra_state_attributes, {})
+            w2 = waechter(devices={"wp": {"kind": "switch", "observe_only": True}}, interventions={})
+            w2.cfg = {co.CONF_CHARGE_PLAN: ["sensor.plan"]}
+            self.assertEqual(self.sensor(w2).native_value, "no_device")
+            self.assertEqual(self.sensor(w2).extra_state_attributes, {"all_observe_only": True, "planner": True})
             self.assertEqual(self.sensor(waechter(mode="active")).native_value, "none")
         self.assertEqual(set(s.options), {"none", "suggest_active", "no_device"})
 

@@ -224,6 +224,8 @@ class SwitchHintSensor(WaechterEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         h = self._hint() or {}
+        if h.get("fall") == "kein_geraet":   # review 4: all devices on *Observe only*, a car planner (Plugwhen) chosen
+            return {**({"all_observe_only": True} if h.get("nur_beobachten") else {}), **({"planner": True} if h.get("planer") else {})}
         if h.get("fall") != "aktiv_vorschlag":
             return {}
         return {"quarters": h.get("viertel"), "max_over_kw": h.get("max_ueber_kw"), "days": h.get("tage")}

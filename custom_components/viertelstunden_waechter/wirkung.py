@@ -158,13 +158,15 @@ def tage_beobachtet(usage: dict[str, Any], now: datetime) -> int:
     return sum(1 for k, v in d.items() if isinstance(v, dict) and erste <= str(k) <= _tag(now)) if isinstance(d, dict) else 0
 
 
-def karte(usage: dict[str, Any], now: datetime, beobachtet: bool, geraete: int) -> dict[str, Any] | None:
-    """What the dashboard card shows, or None. Only in the mode *Observe*. Case 2 ("kein_geraet"): no device set up. Case 1
-    ("aktiv_vorschlag"): from MIN_TAGE days observed and MIN_VIERTEL quarter hours in the last 7 days."""
+def karte(usage: dict[str, Any], now: datetime, beobachtet: bool, geraete: int, angelegt: int = 0) -> dict[str, Any] | None:
+    """What the dashboard card shows, or None. Only in the mode *Observe*. `geraete`: devices the guard can act on (not on
+    *Observe only*), `angelegt`: all devices set up (review 4, fund 2). Case 2 ("kein_geraet"): none to act on; with devices that
+    are all on *Observe only* it carries `nur_beobachten`. Case 1 ("aktiv_vorschlag"): from MIN_TAGE days observed and MIN_VIERTEL
+    quarter hours in the last 7 days."""
     if not beobachtet:
         return None
     if geraete <= 0:
-        return {"fall": "kein_geraet"}
+        return {"fall": "kein_geraet", "nur_beobachten": True} if angelegt > 0 else {"fall": "kein_geraet"}
     n, tage = _summe(usage, "beobachtet", "viertel", now), tage_beobachtet(usage, now)
     if tage < MIN_TAGE or n < MIN_VIERTEL:
         return None

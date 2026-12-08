@@ -170,6 +170,14 @@ class CardTest(unittest.TestCase):
 
     def test_case_2_no_device(self):
         self.assertEqual(wi.karte({}, at(10), True, 0), {"fall": "kein_geraet"})
+        self.assertEqual(wi.karte({}, at(10), True, 0, 0), {"fall": "kein_geraet"})
+
+    def test_case_2_all_devices_observe_only(self):
+        """Review 4, fund 2: devices set up, but all on *Observe only*: case 2 with its own sentence, never 'set Active'."""
+        u = {}
+        observed(u, 5)
+        self.assertEqual(wi.karte(u, at(10), True, 0, 2), {"fall": "kein_geraet", "nur_beobachten": True})
+        self.assertEqual(wi.karte(u, at(10), True, 1, 2)["fall"], "aktiv_vorschlag")
 
     def test_never_outside_observe(self):
         u = {}

@@ -272,6 +272,11 @@ TEXTS["de"].update({
                       "[Einstellungen → Geräte & Dienste → Viertelstunden-Wächter](" + INTEGRATION_PAGE + "), dort z. B. "
                       "*Wallbox hinzufügen* oder *Schaltbares Gerät hinzufügen*.",
     "hint_hide": "Hinweis ausblenden",
+    "hint_all_observe": "**Alle deine Geräte stehen auf *Nur beobachten*,** der Wächter kann so nichts steuern. Schalte bei einem "
+                        "Gerät *Nur beobachten* aus: [Einstellungen → Geräte & Dienste → Viertelstunden-Wächter](" + INTEGRATION_PAGE + "), "
+                        "Gerät ändern.",
+    # without the word Plugwhen: once it is installed the dashboard names it nowhere (test_dashboard, card 'Goes well with')
+    "hint_planner": "Wenn dein Auto-Planer die Wallbox schon steuert, ist sie vielleicht schon eingerichtet, prüfe zuerst die Geräteliste.",
 })
 TEXTS["en"].update({
     "hint_title": "From observing to intervening",
@@ -282,6 +287,10 @@ TEXTS["en"].update({
                       "[Settings → Devices & services → Viertelstunden-Wächter](" + INTEGRATION_PAGE + "), there e.g. "
                       "*Add wallbox* or *Add switchable device*.",
     "hint_hide": "Hide this hint",
+    "hint_all_observe": "**All your devices are on *Observe only*,** this way the guard cannot control anything. Switch off "
+                        "*Observe only* at one device: [Settings → Devices & services → Viertelstunden-Wächter](" + INTEGRATION_PAGE + "), "
+                        "reconfigure the device.",
+    "hint_planner": "If your car planner already controls the wallbox, it may already be set up, check the device list first.",
 })
 
 PRIVACY_URL = "https://www.aiwhatelse.eu/datenschutz/?lang={lang}#daten-teilen"   # as rueckmeldung.privacy_url
@@ -698,7 +707,9 @@ def _switch_hint_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
         "### " + x["hint_title"] + "\n\n" + x["hint_would"] + " **{{ n }} {{ '" + x["hint_q1"] + "' if n == 1 else '"
         + x["hint_qn"] + "' }}** " + x["hint_did"] + "{% if m > 0 %} (" + x["hint_over"] + " " + _num(x, "m") + " kW){% endif %}.\n\n"
         + x["hint_how"] +
-        "{% elif st == 'no_device' %}### " + x["hint_title"] + "\n\n" + x["hint_no_device"] + "{% endif %}"
+        "{% elif st == 'no_device' %}### " + x["hint_title"] + "\n\n"
+        "{% if state_attr(s, 'all_observe_only') %}" + x["hint_all_observe"] + "{% else %}" + x["hint_no_device"] + "{% endif %}"
+        "{% if state_attr(s, 'planner') %}\n\n" + x["hint_planner"] + "{% endif %}{% endif %}"
     )
 
 

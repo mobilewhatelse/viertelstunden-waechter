@@ -102,6 +102,18 @@ class TextTests(unittest.TestCase):
             for w in words:
                 self.assertIn(w, out, lang)
 
+    def test_case_2_all_devices_observe_only(self):
+        for lang, want, wrong in (("de", "Alle deine Geräte stehen auf *Nur beobachten*", "Noch kein Gerät angelegt"),
+                                  ("en", "All your devices are on *Observe only*", "No device set up yet")):
+            out = _render(markdown(lang), "no_device", {"all_observe_only": True})
+            self.assertIn(want, out, lang)
+            self.assertNotIn(wrong, out, lang)
+
+    def test_case_2_with_a_planner(self):
+        for lang, want in (("de", "Wenn dein Auto-Planer die Wallbox schon steuert"), ("en", "If your car planner already controls the wallbox")):
+            self.assertIn(want, _render(markdown(lang), "no_device", {"planner": True}), lang)
+            self.assertNotIn(want, _render(markdown(lang), "no_device", {}), lang)
+
     def test_nothing_without_a_hint(self):
         for lang in ("de", "en"):
             for st in ("none", "unavailable", "unknown"):
