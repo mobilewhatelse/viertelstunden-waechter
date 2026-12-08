@@ -171,8 +171,11 @@ den Spielraum nach 120 s wieder zurück. Er sendet nie 0 A; eine Pause läuft ü
 
 **Experimentell, nicht an Hardware getestet.** Die einzige bisher bekannte Wallbox dafür ist die **KEBA P20/P30** mit der Integration `keba`
 von Home Assistant. Das stützt sich auf die Doku und den Quellcode dieser Integration und auf die Bestätigung eines Nutzers. Wer die Wallbox
-heute über evcc steuert: evcc weiterlaufen lassen, bis das an der eigenen Wallbox ausprobiert ist, und zuerst mit *Nur beobachten* testen.
-Dieselbe Wallbox nie gleichzeitig als *evcc-Ladepunkt* und als *Wallbox mit Dienst-Steuerung* eintragen.
+heute über evcc steuert: evcc als Rückfall behalten, aber **nie zwei Steuerungen gleichzeitig an einer Wallbox**. Zuerst mit *Nur beobachten*
+ausprobieren (evcc darf dabei weiterlaufen, der Wächter sendet dann keine Begrenzung). Für einen kurzen Test im Modus *Aktiv* den Ladepunkt
+in evcc auf *Aus* oder auf festen Strom stellen; sonst setzt evcc den Strom in jedem Zyklus neu, und der Wächter lässt los oder seine Absenkung
+wird überschrieben. Dieselbe Wallbox nie gleichzeitig als *evcc-Ladepunkt* und als *Wallbox mit Dienst-Steuerung* eintragen; laden beide mit
+fast gleicher Leistung, meldet der Wächter *Wallbox doppelt eingetragen*.
 
 | Feld | Voreinstellung | Bedeutung |
 |---|---|---|
@@ -180,25 +183,46 @@ Dieselbe Wallbox nie gleichzeitig als *evcc-Ladepunkt* und als *Wallbox mit Dien
 | Eingestellter Ladestrom (Sensor) | | optional, empfohlen: damit prüft der Wächter, ob die Box den Wert übernommen hat, und merkt, wenn jemand anderer den Strom ändert |
 | Wallbox erreichbar (Online) | | optional: ist er aus, steuert der Wächter nichts |
 | Stecker, Lädt | | optional, nur für den Fehlerbericht |
-| Mindeststrom / Höchststrom | 6 / 16 A | erlaubt sind 6 bis 62 A; der Höchststrom wird bei jeder Freigabe gesetzt |
-| Phasen | 3 | eine Phasenumschaltung gibt es bei diesem Typ nicht |
+| Failsafe-Modus (Binärsensor) | | optional: ist er an, gilt ein Abfall auf einen niedrigeren Wert als Rückfall der Box, nicht als fremde Änderung |
+| Ersatzstrom der Wallbox | 0 (unbekannt) | optional: der Strom, auf den die Box mit ihrem Failsafe zurückfällt (KEBA: `keba.set_failsafe`) |
+| Mindeststrom / Höchststrom | 6 / 16 A | erlaubt sind 6 bis 62 A; mehr als den Höchststrom setzt der Wächter nie |
+| Phasen | 3 | mit wie vielen Phasen das **Auto** lädt (einphasiges Auto: 1); eine Phasenumschaltung gibt es bei diesem Typ nicht |
 | Wert wiederholen alle | 15 s | solange der Wächter begrenzt (0 = nie), siehe Failsafe unten |
 | Dienst: Ladestrom setzen / Feld für den Strom | `keba.set_current` / `current` | |
 | Dienst: Laden pausieren / erlauben | `keba.disable` / `keba.enable` | optional, nur beide zusammen; nötig für *Darf als letzte Maßnahme pausiert werden* |
 
 So verhält sich der Wächter:
 
-- **Mindestabstand:** Zwischen zwei geänderten Befehlen liegen mindestens 10 s. Ein früherer Befehl wartet und wird dann gesendet.
+- **Mindestabstand:** Zwischen zwei geänderten Befehlen liegen mindestens 10 s, auch bei einer Wiederholung, die einen anderen Wert bringt.
+  Ein früherer Befehl wartet und wird dann gesendet.
 - **Failsafe:** Eine Wallbox mit Failsafe fällt auf ihren Ersatzstrom zurück, wenn eine Zeit lang kein Strombefehl kommt. Solange der Wächter
-  begrenzt, sendet er den Wert deshalb im eingestellten Abstand erneut. Den Failsafe selbst stellt der Wächter nicht ein.
-- **Freigabe:** Beim Neustart, beim Entladen der Integration und beim Wechsel auf *Nur beobachten* setzt er zuerst den Höchststrom (nie 0)
-  und erlaubt eine Pause, die er selbst gesetzt hat, wieder. Was andere gesetzt haben, bleibt unberührt.
-- **Nur beobachten:** keine Dienstaufrufe.
+  begrenzt, sendet er den Wert deshalb im eingestellten Abstand erneut. Fällt die Box trotzdem zurück (Ersatzstrom eingetragen und angezeigt,
+  Failsafe-Modus an, oder die Wiederholung schlug fehl bzw. ist überfällig), sendet der Wächter seinen Wert erneut und schreibt eine Zeile; er
+  lässt deshalb nicht los. **Nach einer Freigabe sendet der Wächter nichts mehr:** Mit aktivem Failsafe fällt die Box dann nach dessen Zeit
+  auf ihren Ersatzstrom zurück und bleibt dort. Den Failsafe nur nutzen, wenn etwas anderes regelmäßig sendet, sonst ausschalten. Den Failsafe
+  selbst stellt der Wächter nicht ein.
+- **Freigabe:** Er setzt den Strom von vor seinem Eingriff (Sensor, sonst den zuletzt gesendeten Wert), höchstens den Höchststrom; ist keiner
+  bekannt, den Höchststrom. Nie 0. Beim Neustart, beim Entladen der Integration und beim Wechsel auf *Nur beobachten* gibt er alles so frei und
+  erlaubt eine Pause, die er selbst gesetzt hat, wieder. Was andere gesetzt haben, bleibt unberührt.
+- **Freigabe geprüft:** Etwa 30 s nach der letzten Freigabe prüft er am Sensor *Eingestellter Ladestrom*, ob die Box den Wert zeigt. Zeigt sie
+  noch den alten, sendet er erneut (eine Zeile). Ohne diesen Sensor und für *Laden erlauben* (kein Sensor zeigt es) sendet er die Freigabe
+  einmal erneut; das schadet nicht.
+- **Pause nicht bestätigt:** Hat der Wächter pausiert und hält die Pause nicht mehr (die Regelung konnte sie nicht bestätigen, Neustart,
+  Entladen, *Nur beobachten*), erlaubt er das Laden immer wieder. Die Box bleibt nie durch den Wächter gesperrt.
+- **Nur beobachten:** keine Dienstaufrufe für eine Begrenzung, Pause oder Wiederholung. Nur eine noch ausstehende Freigabe (Laden wieder
+  erlauben, Strom von vorher) geht noch raus.
 - **Box nicht erreichbar** (Online aus oder Sensor ohne Wert): Der Wächter steuert nichts, schreibt den Grund einmal ins Protokoll und
-  versucht es nicht in einer Schleife. Ist die Box wieder da, sendet er den aktuellen Wert neu. Eine Freigabe, die nicht ankam, holt er nach
-  (höchstens einmal pro Minute, nach einer Stunde gibt er auf und bittet ins Protokoll, die Box zu prüfen).
-- **Jemand ändert den Strom:** Zeigt der Sensor nach etwa 30 s einen anderen Wert als den gesendeten, lässt der Wächter die Wallbox los und
-  setzt nichts zurück.
+  versucht es nicht in einer Schleife. Ist die Box wieder da, sendet er den aktuellen Wert neu. Eine Freigabe, die nicht ankam, holt er nach,
+  höchstens einmal pro Minute. Zeit, in der die Box weg oder Home Assistant aus ist, zählt nicht. Erst nach 10 vergeblichen Versuchen bei
+  erreichbarer Box gibt er auf: eine Zeile und eine Benachrichtigung (über die eingetragenen Benachrichtigungsdienste) bitten, die Box zu
+  prüfen und den Ladestrom bzw. das Laden selbst freizugeben. Danach gilt der Zustand als unbekannt.
+- **Jemand ändert den Strom:** Zeigt der Sensor nach etwa 30 s einen anderen Wert als den gesendeten (und keinen Rückfall auf den
+  Ersatzstrom), lässt der Wächter die Wallbox los und setzt nichts zurück.
+- **Einphasig ladendes Auto:** Steht *Phasen* auf 3 und lädt das Auto mit etwa einer Phase mal dem erlaubten Strom, rechnet der Wächter mit
+  einer Phase. Er schätzt das nur beim Laden und nicht in den 30 s nach einem geänderten Strom. Grenze: Nimmt das Auto weniger als den
+  erlaubten Strom (z. B. Box 32 A, Auto einphasig 16 A), erkennt er es nicht; dann *Phasen* auf 1 oder den Höchststrom auf den Wert des Autos
+  stellen. Ein dreiphasiges Auto, das gegen Ende stark drosselt, kann kurz als einphasig gelten; eine Absenkung wirkt dann nicht und wird als
+  *nicht umgesetzt* gemeldet.
 - **Abgelehnter Befehl:** Lehnt die Box einen Befehl ab, meldet der Dienst das laut Quellcode der Bibliothek 1.3.0 nicht als Fehler. Der Wächter prüft die
   Wirkung deshalb am Sensor *Eingestellter Ladestrom* und an der Leistung, wie bei anderen Geräten (*nicht umgesetzt*). Ohne diesen Sensor
   sieht er nur die Leistung.
@@ -206,7 +230,8 @@ So verhält sich der Wächter:
 **Nicht geprüft** (Angaben laut Quellcode der von Home Assistant verwendeten Bibliothek `keba_kecontact` 1.3.0, nicht an Hardware geprüft):
 die Bibliothek sendet ohne Wartezeit, Wiederholung oder Rückmeldung; die Reaktionszeit der Box; wie viele Befehle die Box in kurzer Zeit
 verträgt; ob `keba.enable` ohne vorherige Autorisierung abgelehnt wird; ob die Box einen Strom annimmt, den die Bibliothek mit
-Nachkommastelle schickt (z. B. „16000.0“ statt „16000“). Der Wächter sendet immer ganze Ampere.
+Nachkommastelle schickt (z. B. „16000.0“ statt „16000“); welchen Wert der Sensor *Eingestellter Ladestrom* nach einem Failsafe-Rückfall
+zeigt; ob zwei Steuerungen (evcc und Home Assistant) die Box gleichzeitig ansprechen können. Der Wächter sendet immer ganze Ampere.
 
 Andere Wallboxen mit Diensten lassen sich eintragen, indem man die Dienstnamen ändert. Das ist nicht geprüft.
 

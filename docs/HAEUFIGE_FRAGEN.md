@@ -102,8 +102,9 @@ Andere Wallboxen: siehe [Kompatibilität](KOMPATIBILITAET.md).
 
 **Meine Wallbox kennt den Ladestrom nur als Dienst, z. B. KEBA P20/P30 mit `keba.set_current`. Kann der Wächter sie direkt steuern, ohne evcc?** (ab 0.16.2, experimentell)
 Ja, mit dem Gerätetyp *Wallbox mit Dienst-Steuerung*. Die Dienste der Integration `keba` sind voreingestellt. Das ist **nicht an Hardware
-getestet**. Steuert evcc die Wallbox heute, lass evcc weiterlaufen, bis du es an deiner Wallbox mit *Nur beobachten* und dann kurz im Modus
-*Aktiv* ausprobiert hast, und trag die Wallbox nie doppelt ein. Trag den Sensor *Eingestellter Ladestrom* ein: Lehnt die Box einen Befehl
+getestet**. Steuert evcc die Wallbox heute, behalte evcc als Rückfall, aber nie
+zwei Steuerungen gleichzeitig: Probier es zuerst mit *Nur beobachten* aus, und stell für einen kurzen Test im Modus *Aktiv* den Ladepunkt
+in evcc auf *Aus* oder festen Strom. Trag die Wallbox nie doppelt ein. Trag den Sensor *Eingestellter Ladestrom* ein: Lehnt die Box einen Befehl
 ab, meldet der Dienst das nicht als Fehler, der Wächter sieht es nur am Sensor. Einzelheiten und was noch nicht geprüft ist:
 [Anleitung](ANLEITUNG.md#wallbox-mit-dienst-steuerung-seit-0162-experimentell). KEBA ist eine Marke der KEBA AG, keine Verbindung.
 

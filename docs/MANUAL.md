@@ -357,8 +357,11 @@ headroom back after 120 s. It never sends 0 A; a pause goes through its own paus
 
 **Experimental, not tested on hardware.** The only wallbox known so far for this is the **KEBA P20/P30** with the `keba` integration of
 Home Assistant. This rests on the documentation and source code of that integration and on a user's confirmation. If evcc controls your
-wallbox today: keep evcc running until this has been tried on your own wallbox, and test with *Observe only* first. Never enter the same
-wallbox as *evcc loadpoint* and as *Wallbox controlled by services* at the same time.
+wallbox today: keep evcc as a fall-back, but **never two controls on one wallbox at the same time**. Try it with *Observe only* first (evcc may
+keep running then, the guard sends no limit). For a short test in mode *Active* switch the loadpoint in evcc *Off* or to a fixed current;
+otherwise evcc sets the current again in every cycle, and the guard lets go or its lowering is overwritten. Never enter the same wallbox as
+*evcc loadpoint* and as *Wallbox controlled by services* at the same time; if both charge with nearly the same power, the guard reports
+*wallbox entered twice*.
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -366,25 +369,46 @@ wallbox as *evcc loadpoint* and as *Wallbox controlled by services* at the same 
 | Set charging current (sensor) | | optional, recommended: with it the guard checks whether the box took the value and notices when someone else changes the current |
 | Wallbox reachable (online) | | optional: while it is off the guard controls nothing |
 | Plug, Charging | | optional, only for the bug report |
-| Minimum / maximum current | 6 / 16 A | 6 to 62 A allowed; the maximum current is set at every release |
-| Phases | 3 | this type cannot switch phases |
+| Failsafe mode (binary sensor) | | optional: while it is on, a drop to a lower value counts as a fall-back of the box, not as a change by someone else |
+| Fallback current of the wallbox | 0 (unknown) | optional: the current the box falls back to with its failsafe (KEBA: `keba.set_failsafe`) |
+| Minimum / maximum current | 6 / 16 A | 6 to 62 A allowed; the guard never sets more than the maximum current |
+| Phases | 3 | how many phases the **car** charges with (a one-phase car: 1); this type cannot switch phases |
 | Repeat the value every | 15 s | while the guard holds a limit (0 = never), see failsafe below |
 | Service: set charging current / field for the current | `keba.set_current` / `current` | |
 | Service: pause / allow charging | `keba.disable` / `keba.enable` | optional, only both together; needed for *May be paused as the last measure* |
 
 How the guard behaves:
 
-- **Minimum gap:** at least 10 s between two changed commands. An earlier command waits and is sent then.
+- **Minimum gap:** at least 10 s between two changed commands, also for a repetition that brings another value. An earlier command waits
+  and is sent then.
 - **Failsafe:** a wallbox with a failsafe falls back to its fallback current when no current command arrives for a while. So while the guard
-  holds a limit it sends the value again at the set interval. The guard does not set up the failsafe itself.
-- **Release:** at a restart, when the integration is unloaded and when switching to *Observe only* it first sets the maximum current (never 0)
-  and allows a pause it set itself again. What others set is left alone.
-- **Observe only:** no service calls.
+  holds a limit it sends the value again at the set interval. If the box falls back anyway (fallback current entered and shown, failsafe
+  mode on, or the repetition failed or is overdue), the guard sends its value again and writes a line; it does not let go because of it.
+  **After a release the guard sends nothing any more:** with an active failsafe the box then falls back to its fallback current after the
+  failsafe time and stays there. Use the failsafe only when something else sends regularly, otherwise switch it off. The guard does not set
+  up the failsafe itself.
+- **Release:** it sets the current from before its intervention (sensor, else the value sent last), at most the maximum current; if none is
+  known, the maximum current. Never 0. At a restart, when the integration is unloaded and when switching to *Observe only* it releases
+  everything this way and allows a pause it set itself again. What others set is left alone.
+- **Release checked:** about 30 s after the last release it checks with the sensor *Set charging current* whether the box shows the value.
+  If it still shows the old one, the guard sends again (one line). Without that sensor, and for *allow charging* (no sensor shows it), it
+  sends the release once more; that does no harm.
+- **Pause not confirmed:** if the guard paused the box and no longer holds the pause (the control could not confirm it, restart, unload,
+  *Observe only*), it always allows charging again. The guard never leaves the box disabled.
+- **Observe only:** no service calls for a limit, a pause or a repetition. Only a release still pending (allowing charging again, the current
+  from before) still goes out.
 - **Box not reachable** (online off or a sensor without a value): the guard controls nothing, writes the reason to the log once and does not
-  retry in a loop. When the box is back it sends the current value again. A release that did not arrive is sent later (at most once a
-  minute; after an hour it gives up and asks in the log to check the box).
-- **Someone changes the current:** if the sensor shows a different value than the one sent after about 30 s, the guard lets go of the
-  wallbox and sets nothing back.
+  retry in a loop. When the box is back it sends the current value again. A release that did not arrive is sent later, at most once a minute.
+  Time while the box is gone or Home Assistant is off does not count. Only after 10 failed tries with the box reachable it gives up: a line and
+  a notification (through the notify services entered) ask to check the box and to release the current or charging yourself. Afterwards the
+  state counts as unknown.
+- **Someone changes the current:** if the sensor shows a different value than the one sent after about 30 s (and no fall-back to the
+  fallback current), the guard lets go of the wallbox and sets nothing back.
+- **Car charging on one phase:** if *Phases* is 3 and the car charges with about one phase times the allowed current, the guard counts one
+  phase. It estimates this only while charging and not in the 30 s after a changed current. Limit: if the car takes less than the allowed
+  current (e.g. box 32 A, one-phase car 16 A) it does not see it; then set *Phases* to 1 or the maximum current to the value of the car. A
+  three-phase car that throttles strongly near the end can count as one-phase for a while; a lowering then has no effect and is reported as
+  *not carried out*.
 - **Refused command:** if the box refuses a command, the service does not report this as an error according to the source code of the library 1.3.0. So the
   guard checks the effect with the sensor *Set charging current* and the power, as with other devices (*not carried out*). Without that
   sensor it only sees the power.
@@ -392,7 +416,8 @@ How the guard behaves:
 **Not checked** (statements according to the source code of the library `keba_kecontact` 1.3.0 that Home Assistant uses, not checked on
 hardware): the library sends without waiting, retry or feedback; the reaction time of the box; how many commands the box accepts in a short
 time; whether `keba.enable` is refused without a prior authorisation; whether the box accepts a current the library sends with a decimal
-(e.g. "16000.0" instead of "16000"). The guard always sends whole amps.
+(e.g. "16000.0" instead of "16000"); which value the sensor *Set charging current* shows after a failsafe fall-back; whether two controls
+(evcc and Home Assistant) can talk to the box at the same time. The guard always sends whole amps.
 
 Other wallboxes with services can be entered by changing the service names. That is not checked.
 
