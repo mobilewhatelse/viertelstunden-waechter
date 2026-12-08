@@ -448,6 +448,13 @@ The dashboard then has three tabs: *Today* (for the phone), *Week* and *Settings
 *Dark theme* gives light text, *Light theme* dark text. The default *Mid tones* is the same as before. The images cannot read
 the theme, so you choose once. For the sources graphic create the dashboard again.
 
+**What is the card "From observing to intervening" on Today?** (from 0.16.2) Only in the mode *Observe only*: with a device set up
+it tells in how many quarter hours of the last 7 days the guard would have intervened and the largest overshoot of the forecast
+(from 3 days of observing and at least one such quarter hour); without any device it shows how to add one. The guard never switches
+to *Active* by itself. *Hide this hint* on the card hides it (back via the device page, *Configuration*). The numbers stay in your
+Home Assistant; with *Share anonymous data* only rough classes go out with the weekly statistics (see the manual, *Anonymous
+usage statistics*). No card after the update? Create the dashboard again.
+
 ## evcc
 
 **evcc can limit the grid import too, e.g. to 10 kW. What is the difference?**

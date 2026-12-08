@@ -466,6 +466,14 @@ Danach hat das Dashboard drei Reiter: *Heute* (fürs Handy), *Woche* und *Einste
 *Dunkles Thema* gibt helle Schrift, *Helles Thema* dunkle. Der Standard *Mittel* ist wie bisher. Die Bilder können das Thema
 nicht lesen, deshalb wählst du es einmal. Für die Grafik der Quellen das Dashboard neu erstellen.
 
+**Was ist die Karte „Vom Beobachten zum Eingreifen“ auf *Heute*?** (ab 0.16.2) Nur in der Betriebsart *Nur beobachten*: Mit einem
+eingerichteten Gerät sagt sie, in wie vielen Viertelstunden der letzten 7 Tage der Wächter eingegriffen hätte und wie hoch die
+Prognose die Grenze höchstens überschritten hat (ab 3 Tagen Beobachtung und mindestens einer solchen Viertelstunde); ohne Gerät
+zeigt sie, wie du eines anlegst. Der Wächter stellt nie selbst auf *Aktiv* um. *Hinweis ausblenden* auf der Karte blendet sie aus
+(zurück über die Geräteseite, *Konfiguration*). Die Zahlen bleiben in deinem Home Assistant; mit *Anonyme Daten teilen* gehen nur
+grobe Klassen mit der Wochenstatistik mit (siehe Anleitung, *Anonyme Nutzungsstatistik*). Keine Karte nach dem Update? Das
+Dashboard neu erstellen.
+
 ## evcc
 
 **evcc kann den Netzbezug auch auf z. B. 10 kW begrenzen. Was ist der Unterschied?**

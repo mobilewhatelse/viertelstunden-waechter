@@ -911,6 +911,23 @@ For a few hours without the guard (a party, guests who charge) choose **Pause** 
 back at once and works as before by itself when the time is over. If Plugwhen 0.11 or later is installed, it pauses too and the other way round (switch *Link
 pause with Plugwhen*, on by default); if evcc is set up, the pause also covers the evcc loadpoints. Create the dashboard again after the update.
 
+#### Switch-over hint on the dashboard (from 0.16.2)
+
+Only in the mode **Observe only** the guard counts in your Home Assistant in how many quarter hours it would have intervened
+(status "Would intervene now", each quarter hour once) and by how much the forecast went over the limit at most. Per day only
+these two numbers are kept, for 30 days; none of it is sent. From that the tab *Today* shows a card right below *What is going on*:
+
+- **At least one device set up:** "The guard would have intervened in N quarter hours in the last 7 days (largest overshoot X kW).
+  To let it intervene, set the mode to *Active*." Only from 3 days of observing and at least one such quarter hour, else no card.
+- **No device set up:** "No device set up yet: this way the guard cannot control anything." with the way to the integration page
+  (*Add wallbox*, *Add switchable device* …). A car for the charge plan does not count as a device.
+
+The guard **never** switches to *Active* by itself; there is no notification and no repair. The switch **Hide this hint** on the
+card hides it; to bring it back: *Settings → Devices & services → Viertelstunden-Wächter → device → Configuration → Hide the
+switch-over hint*. In the mode *Active* or *Off* there is no card and nothing is counted (a single device with *Observe only* in the
+mode *Active* does not count). The card comes with a new dashboard; the sensor *Switch-over hint* shows the state without it too
+(`none`, `suggest_active`, `no_device`).
+
 ## Entities
 
 | Entity | Meaning |
@@ -959,6 +976,7 @@ usage statistics* on the integration's device. While it is on, once a week this 
 | version of the integration and of Home Assistant, country and language of Home Assistant | exact measurements, consumption, peaks, trips |
 | roughly how long the guard has been running (0–1, 1–3, 3–6, more than 6 months) | |
 | from 0.15 with the new text: the peak of the last month with and without the guard and the interventions of the last 30 days, only as rough classes (e.g. "8-11" kW, "6-20") | |
+| from 0.16.2, also only with the text of 0.15, only as rough classes (`einrichtung.nutzung`): how many days observed (`0`, `1-3`, `4-14`, `>14`), in how many quarter hours of the last 7 days the guard would have intervened, really intervened and the import was above the limit (each `0`, `1-5`, `6-20`, `>20`), whether it ever ran in *Active* (yes/no) and whether the switch-over hint was never shown, shown or hidden | times, dates, power and consumption values, the exact numbers |
 | which kinds of devices are set up and how many (e.g. 1 wallbox, 2 switches) | passwords, tokens, evcc address |
 | which integrations their entities come from (e.g. `shelly`, `fronius`) | |
 | which features are used (e.g. evcc, solar forecast, mode) | |

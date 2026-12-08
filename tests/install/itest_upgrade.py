@@ -163,6 +163,13 @@ def upgrade_from(OLD: str) -> None:
     log(news is not None and (it.state(news) or {}).get("state") == "on", "after the update: 'News' is there and on", str(news))
     log(budget is not None and (it.state(budget) or {}).get("state") == "off",
         "after the update: 'Use the saved budget of the quarter hour (Beta)' is there and off", str(budget))
+    # 0.16.2 (switch-over hint): the switch *Hide the switch-over hint* is there and off (its default), the sensor is there and
+    # shows no hint in the mode Active; the old store without `beobachtet` starts without an error
+    hidden, hint = by_key("hint_hidden"), by_key("switch_hint")
+    log(hidden is not None and (it.state(hidden) or {}).get("state") == "off",
+        "after the update: 'Hide the switch-over hint' is there and off", str(hidden))
+    log(hint is not None and (it.state(hint) or {}).get("state") == "none",
+        "after the update: 'Switch-over hint' is there and shows none in the mode Active", str((it.state(hint) or {}).get("state")))
     status = it.state("sensor.viertelstunden_wachter_status") or {}
     log(bool(status) and "budget_extra_kw" not in (status.get("attributes") or {}),
         "after the update: the status sensor has no 'budget_extra_kw'", str(sorted(status.get("attributes") or {}))[:160])
