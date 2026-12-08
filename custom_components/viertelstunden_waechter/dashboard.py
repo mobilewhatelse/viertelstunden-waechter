@@ -260,6 +260,30 @@ TEXTS["en"].update({
     "adv_today_1": "piece of advice", "adv_today_n": "pieces of advice", "adv_today": "on the tab *Week*.",
 })
 
+INTEGRATION_PAGE = "/config/integrations/integration/viertelstunden_waechter"   # where devices are added
+
+TEXTS["de"].update({
+    # 0.16.2: switch-over hint (wirkung.py), only in the mode Observe; the guard never switches itself
+    "hint_title": "Vom Beobachten zum Eingreifen",
+    "hint_would": "Der Wächter hätte in den letzten 7 Tagen in", "hint_q1": "Viertelstunde", "hint_qn": "Viertelstunden",
+    "hint_did": "eingegriffen", "hint_over": "größte Überschreitung",
+    "hint_how": "Zum Eingreifen die Betriebsart auf *Aktiv* stellen (oben auf dieser Seite). Der Wächter stellt nie selbst um.",
+    "hint_no_device": "**Noch kein Gerät angelegt:** Der Wächter kann so nichts steuern. Lege eine Wallbox oder ein Gerät an: "
+                      "[Einstellungen → Geräte & Dienste → Viertelstunden-Wächter](" + INTEGRATION_PAGE + "), dort z. B. "
+                      "*Wallbox hinzufügen* oder *Schaltbares Gerät hinzufügen*.",
+    "hint_hide": "Hinweis ausblenden",
+})
+TEXTS["en"].update({
+    "hint_title": "From observing to intervening",
+    "hint_would": "The guard would have intervened in", "hint_q1": "quarter hour", "hint_qn": "quarter hours",
+    "hint_did": "in the last 7 days", "hint_over": "largest overshoot",
+    "hint_how": "To let it intervene, set the mode to *Active* (at the top of this page). The guard never switches by itself.",
+    "hint_no_device": "**No device set up yet:** this way the guard cannot control anything. Add a wallbox or a device: "
+                      "[Settings → Devices & services → Viertelstunden-Wächter](" + INTEGRATION_PAGE + "), there e.g. "
+                      "*Add wallbox* or *Add switchable device*.",
+    "hint_hide": "Hide this hint",
+})
+
 PRIVACY_URL = "https://www.aiwhatelse.eu/datenschutz/?lang={lang}#daten-teilen"   # as rueckmeldung.privacy_url
 
 
@@ -663,6 +687,41 @@ def _check_today(ids: dict[str, str], x: dict[str, str]) -> dict[str, Any]:
     ]}
 
 
+def _switch_hint_markdown(ids: dict[str, str], x: dict[str, str]) -> str:
+    """0.16.2 (wirkung.py): case 1 'suggest_active' (quarter hours the guard would have intervened in the last 7 days, the
+    largest overshoot only when there was one) and case 2 'no_device'; any other state: nothing."""
+    s = ids["switch_hint"]
+    return (
+        "{% set s = '" + s + "' %}{% set st = states(s) %}"
+        "{% if st == 'suggest_active' %}{% set n = state_attr(s, 'quarters') | int(0) %}"
+        "{% set m = state_attr(s, 'max_over_kw') | float(0) %}"
+        "### " + x["hint_title"] + "\n\n" + x["hint_would"] + " **{{ n }} {{ '" + x["hint_q1"] + "' if n == 1 else '"
+        + x["hint_qn"] + "' }}** " + x["hint_did"] + "{% if m > 0 %} (" + x["hint_over"] + " " + _num(x, "m") + " kW){% endif %}.\n\n"
+        + x["hint_how"] +
+        "{% elif st == 'no_device' %}### " + x["hint_title"] + "\n\n" + x["hint_no_device"] + "{% endif %}"
+    )
+
+
+def _switch_hint_cards(ids: dict[str, str], x: dict[str, str]) -> list[dict[str, Any]]:
+    """The switch-over hint and its switch *Hide this hint*, both only while there is a hint and it is not hidden. Without the
+    two entities (ids of before) nothing."""
+    if not ids.get("switch_hint") or not ids.get("hint_hidden"):
+        return []
+    show = [{"condition": "state", "entity": ids["switch_hint"], "state": ["suggest_active", "no_device"]},
+            {"condition": "state", "entity": ids["hint_hidden"], "state": "off"}]
+    return [{"type": "markdown", "show_empty": False, "content": _switch_hint_markdown(ids, x), "visibility": show},
+            # a toggle tile, not the full-width tile of Settings (Today only shows, test_dashboard): half width as the mode
+            {"type": "tile", "entity": ids["hint_hidden"], "name": x["hint_hide"], "grid_options": {"columns": 6},
+             "tap_action": {"action": "toggle"}, "icon_tap_action": {"action": "toggle"}, "visibility": show}]
+
+
+def _notice_section(ids: dict[str, str], x: dict[str, str], lang: str) -> list[dict[str, Any]]:
+    """Right below *What is going on*: the news card (0.16.2, unchanged) and the switch-over hint (0.16.2) in one section, so Today
+    keeps at most seven sections. Both hidden while there is nothing to show."""
+    cards = (news_section(ids["news"], lang)["cards"] if ids.get("news") else []) + _switch_hint_cards(ids, x)
+    return [{"type": "grid", "cards": cards}] if cards else []
+
+
 def _largest_load_line(ids: dict[str, str], x: dict[str, str]) -> str:
     """0.16.2 (feedback 'I had no such use in the last 24 hours'): below the forecast of the quarter hour the device of the guard
     with the highest power now, only while there is one (attributes of the forecast sensor)."""
@@ -713,8 +772,9 @@ def build_views(ids: dict[str, str], lang: str = "en", planners: list[dict[str, 
                  **half},
                 _chart(ids["forecast"], after=_largest_load_line(ids, x) + chr(10) * 2 + "*" + x["now_basis"] + "*"),
             ]},
-            # 0.16.2: the news card right below, hidden while there is none (or the switch *News* is off)
-            *([news_section(ids["news"], lang)] if ids.get("news") else []),
+            # 0.16.2: the news card right below, hidden while there is none (or the switch *News* is off); in the same section
+            # the switch-over hint (only in the mode Observe, hidden with its switch)
+            *_notice_section(ids, x, lang),
             {"type": "grid", "cards": [
                 {"type": "heading", "heading": x["quarters_title"], "icon": "mdi:chart-bar"},
                 _chart(ids["last_quarter"], x["ln_quarters"]),
@@ -834,6 +894,7 @@ ENTITY_KEYS: dict[str, str] = {
     "advisor": "sensor", "advisor_limit": "number", "advisor_day": "select",   # advisor (stage 1)
     "news": "switch",   # news tile (0.16.2): the switch carries the news as attributes
     "saved_budget": "switch",   # 0.16.2 (Beta): use the saved budget of the quarter hour, on the settings card
+    "switch_hint": "sensor", "hint_hidden": "switch",   # 0.16.2: switch-over hint on Today and its switch *Hide this hint*
 }
 
 

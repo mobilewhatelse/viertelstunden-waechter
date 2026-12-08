@@ -49,6 +49,7 @@ from .forecast import (
 )
 from .corrections import correct_quarter as _correct_quarter, remove_quarter as _remove_quarter
 from . import rueckmeldung as rm
+from . import wirkung as wi
 from . import fehlerbericht as fb
 from .plan import charging_allowed, make_plan
 from .pricing import effective_limit as _effective_limit, monthly_cost
@@ -207,6 +208,8 @@ class Waechter:
         self._diag_lines = fb.Lines()    # bug report: the last warnings of the guard (only in memory)
         self._usage: dict[str, Any] = {}  # {"kennung", "gesendet"}: the random id of this installation and the last report
         self._usage_busy = False
+        self.hint_hidden = False         # 0.16.2: switch *Hide the switch-over hint* (default off, restored by the switch)
+        self._wirkung_failed = False     # 0.16.2: a failing count is logged once, never every cycle
         self.weekly: dict[str, Any] = {}  # the last report
         self._prewarn_q: datetime | None = None
         self._session: list[str] = []     # what the guard did since the first intervention (for the summary message)
@@ -1202,6 +1205,7 @@ class Waechter:
             await self._battery_reserve_step(now, execute)
             await self._explain_due(now)
             self.status = self._status(locked, needed, paused)
+            self._wirkung_step(now)   # 0.16.2: switch-over hint and effect counts (only counted, the control never reads them)
             self._store.async_delay_save(self._data, 10)
         async_dispatcher_send(self.hass, self.signal)
 
@@ -1478,6 +1482,7 @@ class Waechter:
             self.day_peaks[day] = {"kw": kw, "at": start.strftime("%H:%M")}
         for k in sorted(self.day_peaks)[:-DAYS_KEEP]:
             del self.day_peaks[k]
+        self._wirkung_quarter(start, kw)   # 0.16.2: a finished quarter hour above the limit (count only)
 
     # ---------- load forecast ----------
 
@@ -1804,14 +1809,61 @@ class Waechter:
             daten = rm.loeschen(DOMAIN, old)
         elif self.share_usage and rm.faellig(self._usage.get("gesendet"), now):
             v, ha = self._version()
+            einrichtung = self.setup_overview()
+            if self.check_consent():   # 0.16.2: rough classes of the effect counts, with the same consent as `zusatz`
+                einrichtung["nutzung"] = wi.nutzung(self._usage, now, self.hint_hidden)
             daten = rm.statistik(DOMAIN, v, ha, rm.kennung_fuer(self._usage, now), self.hass.config.country,
-                                 self.hass.config.language, self.setup_overview(), rm.laeuft_seit(self._usage.get("seit"), now),
+                                 self.hass.config.language, einrichtung, rm.laeuft_seit(self._usage.get("seit"), now),
                                  self.usage_classes(now) if self.check_consent() else None)
             _LOGGER.debug("Viertelstunden-Waechter: usage statistics to send: %s", daten)
         else:
             return
         self._usage_busy = True
         self.entry.async_create_background_task(self.hass, self._usage_send(daten, now), f"{DOMAIN} usage")
+
+    # ---------- switch-over hint and effect counts (0.16.2, wirkung.py): counted only, the control never reads them ----------
+
+    def device_count(self) -> int:
+        """Devices the guard can act on (a car of the charge plan is none)."""
+        return sum(1 for d in self.raw_devices.values() if d.get(D_KIND) != KIND_VEHICLE)
+
+    def switch_hint(self, now: datetime) -> dict[str, Any] | None:
+        """What the card *Switch-over hint* shows, only in the mode *Observe* (the guard never switches to *Active* itself)."""
+        return wi.karte(self._usage, now, self.mode == MODE_OBSERVE, self.device_count())
+
+    def _wirkung_step(self, now: datetime) -> None:
+        """Once per cycle, after the status: in *Observe* the quarter hours the guard would have intervened in (status
+        `would_intervene`) and the largest overshoot of the forecast; in *Active* (really executing) the quarter hours with a real
+        intervention (a device with *Observe only* is none). Stays local; only its classes go out with *Share anonymous data*."""
+        try:
+            u = self._usage
+            if self.mode == MODE_OBSERVE:
+                would = self.status == "would_intervene"
+                over = None
+                if would:
+                    fc = self.guard.values.get("forecast_kw")
+                    over = float(fc) - self.effective_limit(now) if fc is not None else None
+                wi.beobachten(u, now, would, over)
+            elif self.mode == MODE_ACTIVE and self.executing:
+                wi.aktiv_merken(u)
+                real = self.status == "intervening" and any(
+                    not (self.raw_devices.get(i) or {}).get("observe_only") for i in self.guard.interventions)
+                wi.eingriff(u, now, real)
+            wi.hinweis_merken(u, self.switch_hint(now), self.hint_hidden)
+        except Exception:  # noqa: BLE001 - only counted: never stops the guard
+            if not getattr(self, "_wirkung_failed", False):
+                self._wirkung_failed = True
+                _LOGGER.exception("Switch-over hint: counting failed")
+
+    def _wirkung_quarter(self, start: datetime, kw: float) -> None:
+        """A finished quarter hour above the effective limit (in *Observe* and *Active*, not while off)."""
+        try:
+            if self.mode != MODE_OFF:
+                wi.ueber_grenze(self._usage, start, kw, self.effective_limit(start))
+        except Exception:  # noqa: BLE001 - only counted: never stops the guard
+            if not getattr(self, "_wirkung_failed", False):
+                self._wirkung_failed = True
+                _LOGGER.exception("Switch-over hint: counting failed")
 
     async def _usage_send(self, daten: dict[str, Any], now: datetime) -> None:
         from homeassistant.helpers.aiohttp_client import async_get_clientsession

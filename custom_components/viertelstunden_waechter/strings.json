@@ -174,7 +174,7 @@
       },
       "finish": {
         "title": "Share anonymous data, get more back",
-        "description": "Share anonymous data switches on the device check: once a day the guard checks your devices and tells you when something is wrong.\n\n![Preview: device check](/viertelstunden_waechter/vorschau/geraete-check-en.webp)\n\n**Sent** are device and set-up values without date, place or names: weekly an overview with an id that changes every month, daily measured values of the devices; later a few more device figures that the list names with \"from version\".\n**For:** the device check, comparison with the same devices, summaries from at least 10 installations, also for research and partners.\n**Never:** names, addresses, places more precise than the country, times of day, quarter-hour values, passwords.\nVoluntary, switch it off any time; switching off deletes the weekly data, daily values without an id cannot be deleted. Responsible: operator of aiwhatelse.eu.\n\n[What is sent when, and why]({privacy_url})",
+        "description": "Share anonymous data switches on the device check: once a day the guard checks your devices and tells you when something is wrong.\n\n![Preview: device check](/viertelstunden_waechter/vorschau/geraete-check-en.webp)\n\n**Sent** are device and set-up values without date, place or names: weekly an overview with an id that changes every month and rough steps of how often the guard intervened or would have, daily measured values of the devices; later a few more device figures that the list names with \"from version\".\n**For:** the device check, comparison with the same devices, summaries from at least 10 installations, also for research and partners.\n**Never:** names, addresses, places more precise than the country, times of day, quarter-hour values, passwords.\nVoluntary, switch it off any time; switching off deletes the weekly data, daily values without an id cannot be deleted. Responsible: operator of aiwhatelse.eu.\n\n[What is sent when, and why]({privacy_url})",
         "data": {
           "share_usage": "Yes, I agree"
         }
@@ -477,6 +477,14 @@
       },
       "advisor": {
         "name": "Advisor"
+      },
+      "switch_hint": {
+        "name": "Switch-over hint",
+        "state": {
+          "none": "No hint",
+          "suggest_active": "Would have intervened",
+          "no_device": "No device set up"
+        }
       }
     },
     "switch": {
@@ -530,6 +538,9 @@
       },
       "saved_budget": {
         "name": "Use the saved budget of the quarter hour (Beta, more risk of peaks)"
+      },
+      "hint_hidden": {
+        "name": "Hide the switch-over hint"
       }
     },
     "text": {
@@ -1450,7 +1461,7 @@
         "step": {
           "confirm": {
             "title": "Share anonymous data, get more back",
-            "description": "Share anonymous data switches on the device check: once a day the guard checks your devices and tells you when something is wrong.\n\n![Preview: device check](/viertelstunden_waechter/vorschau/geraete-check-en.webp)\n\n**Sent** are device and set-up values without date, place or names: weekly an overview with an id that changes every month, daily measured values of the devices; later a few more device figures that the list names with \"from version\".\n**For:** the device check, comparison with the same devices, summaries from at least 10 installations, also for research and partners.\n**Never:** names, addresses, places more precise than the country, times of day, quarter-hour values, passwords.\nVoluntary, switch it off any time; switching off deletes the weekly data, daily values without an id cannot be deleted. Responsible: operator of aiwhatelse.eu.\n\n[What is sent when, and why]({privacy_url})",
+            "description": "Share anonymous data switches on the device check: once a day the guard checks your devices and tells you when something is wrong.\n\n![Preview: device check](/viertelstunden_waechter/vorschau/geraete-check-en.webp)\n\n**Sent** are device and set-up values without date, place or names: weekly an overview with an id that changes every month and rough steps of how often the guard intervened or would have, daily measured values of the devices; later a few more device figures that the list names with \"from version\".\n**For:** the device check, comparison with the same devices, summaries from at least 10 installations, also for research and partners.\n**Never:** names, addresses, places more precise than the country, times of day, quarter-hour values, passwords.\nVoluntary, switch it off any time; switching off deletes the weekly data, daily values without an id cannot be deleted. Responsible: operator of aiwhatelse.eu.\n\n[What is sent when, and why]({privacy_url})",
             "data": {
               "share_usage": "Yes, I agree"
             }
@@ -1468,7 +1479,7 @@
         "step": {
           "confirm": {
             "title": "Guard: renew your consent to share data",
-            "description": "You already share anonymous data, thank you. New in 0.15: the device check, once a day the guard checks your devices and tells you when something is wrong. Please confirm once. Switch on and confirm: keep sharing, with the device check. Switch off and confirm: sharing is switched off.\n\n**Sent** are device and set-up values without date, place or names: weekly an overview with an id that changes every month, daily measured values of the devices; later a few more device figures that the list names with \"from version\".\n**For:** the device check, comparison with the same devices, summaries from at least 10 installations, also for research and partners.\n**Never:** names, addresses, places more precise than the country, times of day, quarter-hour values, passwords.\nVoluntary, switch it off any time; switching off deletes the weekly data, daily values without an id cannot be deleted. Responsible: operator of aiwhatelse.eu.\n\n[What is sent when, and why]({privacy_url})",
+            "description": "You already share anonymous data, thank you. New in 0.15: the device check, once a day the guard checks your devices and tells you when something is wrong. Please confirm once. Switch on and confirm: keep sharing, with the device check. Switch off and confirm: sharing is switched off.\n\n**Sent** are device and set-up values without date, place or names: weekly an overview with an id that changes every month and rough steps of how often the guard intervened or would have, daily measured values of the devices; later a few more device figures that the list names with \"from version\".\n**For:** the device check, comparison with the same devices, summaries from at least 10 installations, also for research and partners.\n**Never:** names, addresses, places more precise than the country, times of day, quarter-hour values, passwords.\nVoluntary, switch it off any time; switching off deletes the weekly data, daily values without an id cannot be deleted. Responsible: operator of aiwhatelse.eu.\n\n[What is sent when, and why]({privacy_url})",
             "data": {
               "share_usage": "Keep sharing, with the device check"
             }

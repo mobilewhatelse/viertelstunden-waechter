@@ -262,7 +262,8 @@ class FakeClient:
         self.calls.append(("phases", lp, phases))
 
 
-STUBS = ("_quarter_done", "_wb_accumulate", "_watch_wallbox_twice", "_usage_step", "_protokoll_step", "_maybe_bootstrap", "_update_forecast")
+STUBS = ("_quarter_done", "_wb_accumulate", "_watch_wallbox_twice", "_usage_step", "_protokoll_step", "_maybe_bootstrap", "_update_forecast",
+         "_wirkung_step")   # 0.16.2: the switch-over counts have tests of their own (coord_wirkung_test.py)
 ASTUBS = ("_check_step", "_prewarning", "_weekly_due", "_update_plan", "_execute_plan", "_battery_step", "_restore_step", "_battery_reserve_step",
           "_explain_due", "_push_intervention", "_news_step")   # 0.16.2: the news tile has tests of its own
 

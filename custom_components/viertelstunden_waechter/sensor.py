@@ -89,6 +89,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: WaechterEntry, add: AddE
         ExplanationSensor(w),
         DeviceCheckSensor(w),
         AdvisorSensor(w),
+        SwitchHintSensor(w),   # 0.16.2
     ])
 
 
@@ -191,6 +192,41 @@ def _reserve_plan(w, now) -> dict[str, Any]:
         _chart_failed("reserve_plan")
         return {}
     return out if isinstance(out, dict) else {}
+
+
+HINT_STATES = {"aktiv_vorschlag": "suggest_active", "kein_geraet": "no_device"}
+
+
+class SwitchHintSensor(WaechterEntity, SensorEntity):
+    """Switch-over hint (0.16.2, wirkung.py), only in the mode *Observe*: `suggest_active` (a device, from 3 days observed and at
+    least 1 quarter hour in the last 7 days in which the guard would have intervened; attributes `quarters`, `max_over_kw`,
+    `days`), `no_device` (no device set up) or `none`. Local only; the guard never switches to *Active* by itself."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["none", *HINT_STATES.values()]
+    _attr_icon = "mdi:lightbulb-on-outline"
+
+    def __init__(self, w) -> None:
+        super().__init__(w, "switch_hint")
+
+    def _hint(self) -> dict[str, Any] | None:
+        try:
+            return self.waechter.switch_hint(dt_util.now())
+        except Exception:  # noqa: BLE001 - display only
+            _chart_failed("switch_hint")
+            return None
+
+    @property
+    def native_value(self) -> str:
+        h = self._hint()
+        return HINT_STATES.get((h or {}).get("fall"), "none")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        h = self._hint() or {}
+        if h.get("fall") != "aktiv_vorschlag":
+            return {}
+        return {"quarters": h.get("viertel"), "max_over_kw": h.get("max_ueber_kw"), "days": h.get("tage")}
 
 
 class StatusSensor(WaechterEntity, SensorEntity):

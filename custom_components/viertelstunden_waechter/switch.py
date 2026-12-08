@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from homeassistant.components.switch import SwitchEntity
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
@@ -31,6 +32,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: WaechterEntry, add: AddE
         ExecuteSwitch(w, "charge_plan_execute", "plan_execute", "mdi:play-circle-outline"),
         ShareSwitch(w, "share_usage", "share_usage", "mdi:chart-donut"),
         NewsSwitch(w),   # 0.16.2
+        HintHiddenSwitch(w),   # 0.16.2: hide the switch-over hint
     ])
 
 
@@ -124,3 +126,13 @@ class NewsSwitch(WaechterEntity, SwitchEntity, RestoreEntity):
     async def async_turn_off(self, **kwargs) -> None:
         self.waechter.set_news(False)
         self.async_write_ha_state()
+
+
+class HintHiddenSwitch(OffByDefaultSwitch):
+    """*Hide the switch-over hint* (0.16.2, wirkung.py, default off): hides the card on Today. It never changes the mode; the
+    hint itself shows only in the mode *Observe*. A configuration switch (device page), on the card only while there is a hint."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, w) -> None:
+        super().__init__(w, "hint_hidden", "hint_hidden", "mdi:eye-off-outline")
