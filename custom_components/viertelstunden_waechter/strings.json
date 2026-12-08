@@ -1358,6 +1358,123 @@
       "abort": {
         "reconfigure_successful": "Done."
       }
+    },
+    "wallbox_service": {
+      "entry_type": "Wallbox controlled by services",
+      "initiate_flow": {
+        "user": "Add wallbox controlled by services (experimental)",
+        "reconfigure": "Reconfigure wallbox controlled by services"
+      },
+      "step": {
+        "user": {
+          "title": "Wallbox controlled by services",
+          "description": "EXPERIMENTAL, not tested on hardware. For a wallbox whose charging current is set through services of Home Assistant. The defaults are the services of the keba integration (KEBA P20/P30). Keep an existing control through evcc running until this has been tried on your wallbox.",
+          "data": {
+            "name": "Name",
+            "priority": "Priority",
+            "power_entity": "Charging power",
+            "power_invert": "Invert sign (power sensor)",
+            "current_entity": "Set charging current (sensor)",
+            "online_entity": "Wallbox reachable (online)",
+            "plug_entity": "Plug",
+            "charging_entity": "Charging",
+            "min_current": "Minimum current",
+            "max_current": "Maximum current",
+            "box_phases": "Phases",
+            "repeat_s": "Repeat the value every",
+            "service_current": "Service: set charging current",
+            "service_current_field": "Field for the current",
+            "service_pause": "Service: pause charging",
+            "service_resume": "Service: allow charging",
+            "may_pause": "May be paused as the last measure (Beta)",
+            "hold_min": "Minimum duration of a pause",
+            "pause_min": "Pause after taking back",
+            "allow_entity": "Intervene only while",
+            "observe_only": "Observe only"
+          },
+          "data_description": {
+            "priority": "1 = limited first, 10 = only if nothing else helps.",
+            "power_entity": "Required. Sensor with the charging power of the wallbox.",
+            "power_invert": "On = the power sensor counts consumption as negative.",
+            "current_entity": "Optional. Sensor with the current the wallbox allows right now. With it the guard notices when someone else changes the current and then leaves the wallbox alone.",
+            "online_entity": "Optional. While it is off, the guard controls nothing and writes the reason to the log.",
+            "plug_entity": "Optional. Only shown in the bug report.",
+            "charging_entity": "Optional. Only shown in the bug report.",
+            "min_current": "Never reduced below this. The guard never sends 0 A.",
+            "max_current": "This value is set when the guard releases the wallbox (on restart, unload and with “Observe only”).",
+            "box_phases": "How many phases the wallbox charges with (1 or 3). This device type cannot switch phases.",
+            "repeat_s": "While the guard holds a limit it sends the value again at this interval, so a wallbox with a failsafe does not fall back to its fallback value. 0 = never. Suggested: 15 s.",
+            "service_current": "Name of the service that sets the charging current, e.g. keba.set_current.",
+            "service_current_field": "Field of the service for the current in A; for keba.set_current: current.",
+            "service_pause": "Optional, e.g. keba.disable. Only together with the service that allows charging.",
+            "service_resume": "Optional, e.g. keba.enable. Only together with the service that pauses.",
+            "may_pause": "BETA, off by default. Needs both services for pausing and allowing. The guard only allows again what it paused itself. Try it with “Observe only” first.",
+            "hold_min": "A pause lasts at least this long (0 = 5 minutes). Only for the pause (Beta).",
+            "pause_min": "No new pause for this long after allowing again (0 = 5 minutes). Only for the pause (Beta).",
+            "allow_entity": "Optional. Only while this entity is on.",
+            "observe_only": "The guard only writes to the log what it would do with this device and calls no service. Good for trying a new device first."
+          }
+        },
+        "reconfigure": {
+          "title": "Wallbox controlled by services",
+          "description": "EXPERIMENTAL, not tested on hardware. For a wallbox whose charging current is set through services of Home Assistant. The defaults are the services of the keba integration (KEBA P20/P30). Keep an existing control through evcc running until this has been tried on your wallbox.",
+          "data": {
+            "name": "Name",
+            "priority": "Priority",
+            "power_entity": "Charging power",
+            "power_invert": "Invert sign (power sensor)",
+            "current_entity": "Set charging current (sensor)",
+            "online_entity": "Wallbox reachable (online)",
+            "plug_entity": "Plug",
+            "charging_entity": "Charging",
+            "min_current": "Minimum current",
+            "max_current": "Maximum current",
+            "box_phases": "Phases",
+            "repeat_s": "Repeat the value every",
+            "service_current": "Service: set charging current",
+            "service_current_field": "Field for the current",
+            "service_pause": "Service: pause charging",
+            "service_resume": "Service: allow charging",
+            "may_pause": "May be paused as the last measure (Beta)",
+            "hold_min": "Minimum duration of a pause",
+            "pause_min": "Pause after taking back",
+            "allow_entity": "Intervene only while",
+            "observe_only": "Observe only"
+          },
+          "data_description": {
+            "priority": "1 = limited first, 10 = only if nothing else helps.",
+            "power_entity": "Required. Sensor with the charging power of the wallbox.",
+            "power_invert": "On = the power sensor counts consumption as negative.",
+            "current_entity": "Optional. Sensor with the current the wallbox allows right now. With it the guard notices when someone else changes the current and then leaves the wallbox alone.",
+            "online_entity": "Optional. While it is off, the guard controls nothing and writes the reason to the log.",
+            "plug_entity": "Optional. Only shown in the bug report.",
+            "charging_entity": "Optional. Only shown in the bug report.",
+            "min_current": "Never reduced below this. The guard never sends 0 A.",
+            "max_current": "This value is set when the guard releases the wallbox (on restart, unload and with “Observe only”).",
+            "box_phases": "How many phases the wallbox charges with (1 or 3). This device type cannot switch phases.",
+            "repeat_s": "While the guard holds a limit it sends the value again at this interval, so a wallbox with a failsafe does not fall back to its fallback value. 0 = never. Suggested: 15 s.",
+            "service_current": "Name of the service that sets the charging current, e.g. keba.set_current.",
+            "service_current_field": "Field of the service for the current in A; for keba.set_current: current.",
+            "service_pause": "Optional, e.g. keba.disable. Only together with the service that allows charging.",
+            "service_resume": "Optional, e.g. keba.enable. Only together with the service that pauses.",
+            "may_pause": "BETA, off by default. Needs both services for pausing and allowing. The guard only allows again what it paused itself. Try it with “Observe only” first.",
+            "hold_min": "A pause lasts at least this long (0 = 5 minutes). Only for the pause (Beta).",
+            "pause_min": "No new pause for this long after allowing again (0 = 5 minutes). Only for the pause (Beta).",
+            "allow_entity": "Optional. Only while this entity is on.",
+            "observe_only": "The guard only writes to the log what it would do with this device and calls no service. Good for trying a new device first."
+          }
+        }
+      },
+      "error": {
+        "min_above_max": "The minimum current is above the maximum current.",
+        "not_power": "This sensor has no power unit (W, kW or MW). Add unit_of_measurement: W to the template sensor or pick another sensor.",
+        "looks_inverted": "Almost all values of this sensor are negative. A consumer never feeds in: tick “Invert sign”.",
+        "service_name": "Please enter the service as domain.service, e.g. keba.set_current.",
+        "service_unknown": "Home Assistant does not know this service. Is the integration set up?",
+        "service_field": "Please use only lower-case letters, digits and _, e.g. current.",
+        "service_pair": "The services for pausing and allowing belong together.",
+        "pause_needs_services": "Pausing needs a service that pauses and one that allows charging again."
+      }
     }
   },
   "services": {

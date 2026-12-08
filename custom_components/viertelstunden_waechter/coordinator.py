@@ -1256,6 +1256,8 @@ class Waechter:
             for dev_id, r in readings.items():
                 d = self.raw_devices.get(dev_id, {})
                 kind = d.get(D_KIND)
+                if kind == wdn.KIND:   # a wallbox controlled by services counts its charges like any wallbox
+                    kind = "wallbox"
                 if kind not in pr.RUN_KINDS:
                     continue
                 st = self._state(d.get(D_POWER)) if d.get(D_POWER) else None

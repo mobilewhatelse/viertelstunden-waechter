@@ -225,7 +225,7 @@ async def _create_dashboard(hass: HomeAssistant) -> dict[str, Any]:
     precaution = bool(w is not None and any(float(d.get("start_kw") or 0) > 0 for d in getattr(w, "raw_devices", {}).values()))
     # kinds set up in the guard: the card 'Goes well with' fits its list to them (evcc counts before a plain wallbox)
     kinds = {d.get("kind") for d in getattr(w, "raw_devices", {}).values()} if w is not None else set()
-    wallbox = "evcc" if "evcc" in kinds else ("wallbox" if "wallbox" in kinds else None)
+    wallbox = "evcc" if "evcc" in kinds else ("wallbox" if kinds & {"wallbox", "wallbox_service"} else None)
     with ui_bausteine.im_farbschema(cfg.get(CONF_CHART_SCHEME)):   # the sources graphic is drawn into the dashboard itself
         config = {"views": build_views(ids, hass.config.language, _planners(hass, entries[0]), evcc=bool(cfg.get("evcc_site_url")),
                                        plugwhen=is_installed(hass.config_entries.async_entries("plugwhen")), precaution=precaution,

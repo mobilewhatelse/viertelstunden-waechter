@@ -1358,6 +1358,123 @@
       "abort": {
         "reconfigure_successful": "Done."
       }
+    },
+    "wallbox_service": {
+      "entry_type": "Wallbox mit Dienst-Steuerung",
+      "initiate_flow": {
+        "user": "Wallbox mit Dienst-Steuerung hinzufügen (experimentell)",
+        "reconfigure": "Wallbox mit Dienst-Steuerung ändern"
+      },
+      "step": {
+        "user": {
+          "title": "Wallbox mit Dienst-Steuerung",
+          "description": "EXPERIMENTELL, nicht an Hardware getestet. Für eine Wallbox, deren Ladestrom über Dienste von Home Assistant gesetzt wird. Voreingestellt sind die Dienste der Integration keba (KEBA P20/P30). Lass eine vorhandene Steuerung über evcc weiterlaufen, bis das an deiner Wallbox ausprobiert ist.",
+          "data": {
+            "name": "Name",
+            "priority": "Priorität",
+            "power_entity": "Ladeleistung",
+            "power_invert": "Vorzeichen umkehren (Leistungssensor)",
+            "current_entity": "Eingestellter Ladestrom (Sensor)",
+            "online_entity": "Wallbox erreichbar (Online)",
+            "plug_entity": "Stecker",
+            "charging_entity": "Lädt",
+            "min_current": "Mindeststrom",
+            "max_current": "Höchststrom",
+            "box_phases": "Phasen",
+            "repeat_s": "Wert wiederholen alle",
+            "service_current": "Dienst: Ladestrom setzen",
+            "service_current_field": "Feld für den Strom",
+            "service_pause": "Dienst: Laden pausieren",
+            "service_resume": "Dienst: Laden erlauben",
+            "may_pause": "Darf als letzte Maßnahme pausiert werden (Beta)",
+            "hold_min": "Mindestdauer einer Pause",
+            "pause_min": "Pause nach dem Zurücknehmen",
+            "allow_entity": "Eingriff nur, solange",
+            "observe_only": "Nur beobachten"
+          },
+          "data_description": {
+            "priority": "1 = wird zuerst eingeschränkt, 10 = nur wenn sonst nichts hilft.",
+            "power_entity": "Pflicht. Sensor mit der Ladeleistung der Wallbox.",
+            "power_invert": "An = der Leistungssensor zählt den Verbrauch negativ.",
+            "current_entity": "Optional. Sensor mit dem Strom, den die Wallbox gerade erlaubt. Damit merkt der Wächter, wenn jemand anderer den Strom ändert, und lässt die Wallbox dann in Ruhe.",
+            "online_entity": "Optional. Ist er aus, steuert der Wächter nichts und schreibt den Grund ins Protokoll.",
+            "plug_entity": "Optional. Nur zur Anzeige im Fehlerbericht.",
+            "charging_entity": "Optional. Nur zur Anzeige im Fehlerbericht.",
+            "min_current": "Darunter wird nicht gesenkt. Der Wächter sendet nie 0 A.",
+            "max_current": "Dieser Wert wird bei der Freigabe gesetzt (beim Neustart, Entladen und bei „Nur beobachten“).",
+            "box_phases": "Mit wie vielen Phasen die Wallbox lädt (1 oder 3). Eine Umschaltung gibt es bei diesem Gerätetyp nicht.",
+            "repeat_s": "Solange der Wächter begrenzt, sendet er den Wert in diesem Abstand erneut, damit eine Wallbox mit Failsafe nicht auf ihren Ersatzwert zurückfällt. 0 = nie. Vorschlag 15 s.",
+            "service_current": "Name des Dienstes, der den Ladestrom setzt, z. B. keba.set_current.",
+            "service_current_field": "Feld des Dienstes für den Strom in A, bei keba.set_current: current.",
+            "service_pause": "Optional, z. B. keba.disable. Nur zusammen mit dem Dienst zum Erlauben.",
+            "service_resume": "Optional, z. B. keba.enable. Nur zusammen mit dem Dienst zum Pausieren.",
+            "may_pause": "BETA, standardmäßig aus. Braucht die beiden Dienste zum Pausieren und Erlauben. Der Wächter erlaubt nur wieder, was er selbst pausiert hat. Vorher mit „Nur beobachten“ ausprobieren.",
+            "hold_min": "Eine Pause dauert mindestens so lange (0 = 5 Minuten). Nur für die Pause (Beta).",
+            "pause_min": "Nach dem Wiedererlauben so lange keine neue Pause (0 = 5 Minuten). Nur für die Pause (Beta).",
+            "allow_entity": "Optional. Nur solange diese Entität an ist.",
+            "observe_only": "Der Wächter schreibt nur ins Protokoll, was er mit diesem Gerät tun würde, und ruft keinen Dienst auf. Gut, um ein neues Gerät zuerst auszuprobieren."
+          }
+        },
+        "reconfigure": {
+          "title": "Wallbox mit Dienst-Steuerung",
+          "description": "EXPERIMENTELL, nicht an Hardware getestet. Für eine Wallbox, deren Ladestrom über Dienste von Home Assistant gesetzt wird. Voreingestellt sind die Dienste der Integration keba (KEBA P20/P30). Lass eine vorhandene Steuerung über evcc weiterlaufen, bis das an deiner Wallbox ausprobiert ist.",
+          "data": {
+            "name": "Name",
+            "priority": "Priorität",
+            "power_entity": "Ladeleistung",
+            "power_invert": "Vorzeichen umkehren (Leistungssensor)",
+            "current_entity": "Eingestellter Ladestrom (Sensor)",
+            "online_entity": "Wallbox erreichbar (Online)",
+            "plug_entity": "Stecker",
+            "charging_entity": "Lädt",
+            "min_current": "Mindeststrom",
+            "max_current": "Höchststrom",
+            "box_phases": "Phasen",
+            "repeat_s": "Wert wiederholen alle",
+            "service_current": "Dienst: Ladestrom setzen",
+            "service_current_field": "Feld für den Strom",
+            "service_pause": "Dienst: Laden pausieren",
+            "service_resume": "Dienst: Laden erlauben",
+            "may_pause": "Darf als letzte Maßnahme pausiert werden (Beta)",
+            "hold_min": "Mindestdauer einer Pause",
+            "pause_min": "Pause nach dem Zurücknehmen",
+            "allow_entity": "Eingriff nur, solange",
+            "observe_only": "Nur beobachten"
+          },
+          "data_description": {
+            "priority": "1 = wird zuerst eingeschränkt, 10 = nur wenn sonst nichts hilft.",
+            "power_entity": "Pflicht. Sensor mit der Ladeleistung der Wallbox.",
+            "power_invert": "An = der Leistungssensor zählt den Verbrauch negativ.",
+            "current_entity": "Optional. Sensor mit dem Strom, den die Wallbox gerade erlaubt. Damit merkt der Wächter, wenn jemand anderer den Strom ändert, und lässt die Wallbox dann in Ruhe.",
+            "online_entity": "Optional. Ist er aus, steuert der Wächter nichts und schreibt den Grund ins Protokoll.",
+            "plug_entity": "Optional. Nur zur Anzeige im Fehlerbericht.",
+            "charging_entity": "Optional. Nur zur Anzeige im Fehlerbericht.",
+            "min_current": "Darunter wird nicht gesenkt. Der Wächter sendet nie 0 A.",
+            "max_current": "Dieser Wert wird bei der Freigabe gesetzt (beim Neustart, Entladen und bei „Nur beobachten“).",
+            "box_phases": "Mit wie vielen Phasen die Wallbox lädt (1 oder 3). Eine Umschaltung gibt es bei diesem Gerätetyp nicht.",
+            "repeat_s": "Solange der Wächter begrenzt, sendet er den Wert in diesem Abstand erneut, damit eine Wallbox mit Failsafe nicht auf ihren Ersatzwert zurückfällt. 0 = nie. Vorschlag 15 s.",
+            "service_current": "Name des Dienstes, der den Ladestrom setzt, z. B. keba.set_current.",
+            "service_current_field": "Feld des Dienstes für den Strom in A, bei keba.set_current: current.",
+            "service_pause": "Optional, z. B. keba.disable. Nur zusammen mit dem Dienst zum Erlauben.",
+            "service_resume": "Optional, z. B. keba.enable. Nur zusammen mit dem Dienst zum Pausieren.",
+            "may_pause": "BETA, standardmäßig aus. Braucht die beiden Dienste zum Pausieren und Erlauben. Der Wächter erlaubt nur wieder, was er selbst pausiert hat. Vorher mit „Nur beobachten“ ausprobieren.",
+            "hold_min": "Eine Pause dauert mindestens so lange (0 = 5 Minuten). Nur für die Pause (Beta).",
+            "pause_min": "Nach dem Wiedererlauben so lange keine neue Pause (0 = 5 Minuten). Nur für die Pause (Beta).",
+            "allow_entity": "Optional. Nur solange diese Entität an ist.",
+            "observe_only": "Der Wächter schreibt nur ins Protokoll, was er mit diesem Gerät tun würde, und ruft keinen Dienst auf. Gut, um ein neues Gerät zuerst auszuprobieren."
+          }
+        }
+      },
+      "error": {
+        "min_above_max": "Der Mindeststrom liegt über dem Höchststrom.",
+        "not_power": "Dieser Sensor hat keine Leistungseinheit (W, kW oder MW). Ergänze beim Template-Sensor unit_of_measurement: W oder wähle einen anderen Sensor.",
+        "looks_inverted": "Fast alle Werte dieses Sensors sind negativ. Ein Verbraucher speist nie ein: „Vorzeichen umkehren“ ankreuzen.",
+        "service_name": "Bitte den Dienst als domain.dienst eintragen, z. B. keba.set_current.",
+        "service_unknown": "Diesen Dienst kennt Home Assistant nicht. Ist die Integration eingerichtet?",
+        "service_field": "Bitte nur Kleinbuchstaben, Ziffern und _ eintragen, z. B. current.",
+        "service_pair": "Die Dienste zum Pausieren und Erlauben gehören zusammen.",
+        "pause_needs_services": "Zum Pausieren braucht es einen Dienst, der pausiert, und einen, der das Laden wieder erlaubt."
+      }
     }
   },
   "services": {

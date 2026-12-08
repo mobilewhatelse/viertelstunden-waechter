@@ -35,8 +35,9 @@ from .const import D_ART, D_BATTERY_POWER
 from .const import D_RUNNING, D_START_DAY, D_START_GAP, D_START_IDLE, D_START_KW, D_START_MAX
 from .const import D_MAY_PAUSE, D_WB_PAUSE, D_WB_PAUSE_VALUE, D_WB_RESUME, D_WB_RESUME_VALUE
 from .const import D_RELEASE_SCRIPT
-from .engine import KIND_BATTERY, KIND_EVCC, KIND_SCRIPT, KIND_SETTING, KIND_SWITCH, KIND_THROTTLE, KIND_VEHICLE, KIND_WALLBOX
+from .engine import KIND_BATTERY, KIND_EVCC, KIND_SCRIPT, KIND_SETTING, KIND_SWITCH, KIND_THROTTLE, KIND_VEHICLE, KIND_WALLBOX, KIND_WB_SERVICE
 from .geraete_check import ARTS
+from . import wallbox_dienst as wdn
 from .const import CONF_EVCC_BACKUP, CONF_EVCC_PASSWORD, CONF_EVCC_URL, D_EVCC_LOADPOINT, D_EVCC_ONE_PHASE, D_EVCC_PASSWORD, D_EVCC_URL
 from .evcc import EvccAuthError, EvccClient, EvccError, parse_grid_kw, parse_loadpoint
 from .inputs import grid_sign_hint, loadpoint_choices, loadpoint_prefill, looks_inverted, quarter_peak, unit_errors
@@ -221,7 +222,7 @@ async def _evcc_state(hass: Any, url: str | None, password: str | None) -> dict[
 
 async def _device_sign_errors(hass: Any, kind: str, u: dict[str, Any]) -> dict[str, str]:
     """A consumer whose power sensor shows nearly only negative values counts consumption the other way round."""
-    if kind not in (KIND_WALLBOX, KIND_EVCC, KIND_SWITCH, KIND_THROTTLE) or not u.get(D_POWER) or u.get(D_POWER_INVERT):
+    if kind not in (KIND_WALLBOX, KIND_EVCC, KIND_SWITCH, KIND_THROTTLE, KIND_WB_SERVICE) or not u.get(D_POWER) or u.get(D_POWER_INVERT):
         return {}
     values = [v for _, v in await _history_kw(hass, u[D_POWER], 3)]
     return {D_POWER_INVERT: "looks_inverted"} if looks_inverted(values) else {}
@@ -251,7 +252,7 @@ async def _grid_source_errors(hass: Any, u: dict[str, Any]) -> dict[str, str]:
 def _device_schema(kind: str, d: dict[str, Any]) -> vol.Schema:
     s: dict[Any, Any] = {vol.Required(D_NAME, default=d.get(D_NAME, vol.UNDEFINED)): TextSelector()}
     if kind != KIND_VEHICLE:
-        s[vol.Required(D_PRIORITY, default=d.get(D_PRIORITY, 1 if kind in (KIND_WALLBOX, KIND_EVCC) else 5 if kind == KIND_SWITCH else 10))] = _num(1, 10)
+        s[vol.Required(D_PRIORITY, default=d.get(D_PRIORITY, 1 if kind in (KIND_WALLBOX, KIND_EVCC, KIND_WB_SERVICE) else 5 if kind == KIND_SWITCH else 10))] = _num(1, 10)
     if kind == KIND_VEHICLE:
         s[vol.Required(D_SOC, default=d.get(D_SOC, vol.UNDEFINED))] = _ent("sensor")
         s[vol.Required(D_TARGET_SOC, default=d.get(D_TARGET_SOC, 80))] = _num(1, 100, 1, "%")
@@ -286,6 +287,8 @@ def _device_schema(kind: str, d: dict[str, Any]) -> vol.Schema:
         s[_opt(D_ONE_PHASE, d)] = TextSelector()
         s[_opt(D_PHASES, d)] = _ent("sensor")
         _pause_fields(s, d, commands=True)
+    elif kind == KIND_WB_SERVICE:
+        _service_fields(s, d)
     elif kind == KIND_SWITCH:
         s[vol.Required(D_SWITCH, default=d.get(D_SWITCH, vol.UNDEFINED))] = _ent(["switch", "input_boolean", "light", "fan"])
         s[_opt(D_POWER, d)] = _ent("sensor")
@@ -391,6 +394,47 @@ def _pause_fields(s: dict[Any, Any], d: dict[str, Any], commands: bool) -> None:
         s[_opt(D_WB_RESUME_VALUE, d)] = TextSelector()
 
 
+def _service_fields(s: dict[Any, Any], d: dict[str, Any]) -> None:
+    """Wallbox controlled by services (0.16.2, experimental): the power sensor, optional sensors, the limits of the box and the
+    services with the defaults of the keba integration (the only box known so far)."""
+    s[vol.Required(D_POWER, default=d.get(D_POWER, vol.UNDEFINED))] = _ent("sensor")
+    s[_opt(D_CURRENT, d)] = _ent("sensor")
+    s[_opt(wdn.D_ONLINE, d)] = _ent("binary_sensor")
+    s[_opt(wdn.D_PLUG, d)] = _ent("binary_sensor")
+    s[_opt(wdn.D_CHARGING, d)] = _ent("binary_sensor")
+    s[vol.Required(D_MIN_CURRENT, default=d.get(D_MIN_CURRENT, wdn.DEFAULT_MIN_A))] = _num(1, 32, 1, "A")
+    s[vol.Required(D_MAX_CURRENT, default=d.get(D_MAX_CURRENT, wdn.DEFAULT_MAX_A))] = _num(1, 63, 1, "A")
+    s[vol.Required(wdn.D_PHASES_N, default=d.get(wdn.D_PHASES_N, wdn.DEFAULT_PHASES))] = _num(1, 3, 1)
+    s[vol.Required(wdn.D_REFRESH, default=d.get(wdn.D_REFRESH, wdn.REFRESH_DEFAULT_S))] = _num(*wdn.REFRESH_RANGE, 1, "s")
+    for key in (wdn.D_SVC_CURRENT, wdn.D_SVC_PARAM):
+        s[vol.Required(key, default=d.get(key, wdn.DEFAULTS[key]))] = TextSelector()
+    for key in (wdn.D_SVC_PAUSE, wdn.D_SVC_RESUME):   # optional: without them the box is never paused
+        s[vol.Optional(key, description={"suggested_value": d.get(key, wdn.DEFAULTS[key])})] = TextSelector()
+    _pause_fields(s, d, commands=False)
+
+
+def _service_errors(u: dict[str, Any], has_service: Any) -> dict[str, str]:
+    """Settings of a wallbox controlled by services: limits, names of the services (domain.service), each service known to Home
+    Assistant (`has_service(domain, service)`), the pause only with both services."""
+    if int(u.get(D_MIN_CURRENT, wdn.DEFAULT_MIN_A)) > int(u.get(D_MAX_CURRENT, wdn.DEFAULT_MAX_A)):
+        return {D_MIN_CURRENT: "min_above_max"}
+    if not wdn.valid_field(str(u.get(wdn.D_SVC_PARAM) or "")):
+        return {wdn.D_SVC_PARAM: "service_field"}
+    for key in (wdn.D_SVC_CURRENT, wdn.D_SVC_PAUSE, wdn.D_SVC_RESUME):
+        svc = str(u.get(key) or "").strip()
+        if not svc and key != wdn.D_SVC_CURRENT:
+            continue
+        if not wdn.valid_service(svc):
+            return {key: "service_name"}
+        if not has_service(*svc.split(".", 1)):
+            return {key: "service_unknown"}
+    if bool(str(u.get(wdn.D_SVC_PAUSE) or "").strip()) != bool(str(u.get(wdn.D_SVC_RESUME) or "").strip()):
+        return {wdn.D_SVC_RESUME: "service_pair"}
+    if u.get(D_MAY_PAUSE) and not str(u.get(wdn.D_SVC_PAUSE) or "").strip():
+        return {D_MAY_PAUSE: "pause_needs_services"}
+    return {}
+
+
 def _pause_errors(u: dict[str, Any], options_of: Any) -> dict[str, str]:
     """Wallbox pause (0.16.0, Beta): switched on, it needs a command that pauses and one that allows again (else a pause could never be
     taken back); each value must fit its entity (a button needs none). `options_of(entity)` = the options of a selection or None."""
@@ -433,6 +477,8 @@ def device_title(d: dict[str, Any], kind: str | None = None) -> str:
     if kind == KIND_EVCC:
         what = (f"evcc #{int(d.get(D_EVCC_LOADPOINT, 1))} · {int(d.get(D_MAX_CURRENT, 16))}→{int(d.get(D_MIN_CURRENT, 6))} A"
                 + (", 1~" if d.get(D_EVCC_ONE_PHASE) else ""))
+    elif kind == KIND_WB_SERVICE:
+        what = f"Dienste · {int(d.get(D_MAX_CURRENT, 16))}→{int(d.get(D_MIN_CURRENT, 6))} A · experimentell"
     elif kind == KIND_WALLBOX:
         what = f"{int(d.get(D_MAX_CURRENT, 16))}→{int(d.get(D_MIN_CURRENT, 6))} A" + (", 1~" if d.get(D_ONE_PHASE) else "")
     elif kind == KIND_SWITCH:
@@ -453,7 +499,7 @@ def device_title(d: dict[str, Any], kind: str | None = None) -> str:
             what += ", mit Skript"
     else:
         what = f"Skript ≈ {int(d.get(D_POWER_W, 0))} W"
-    if kind in (KIND_WALLBOX, KIND_EVCC) and d.get(D_MAY_PAUSE):
+    if kind in (KIND_WALLBOX, KIND_EVCC, KIND_WB_SERVICE) and d.get(D_MAY_PAUSE):
         what += " · darf pausieren (Beta)"
     if d.get(D_OBSERVE):
         what += " · nur beobachten"
@@ -603,7 +649,7 @@ class WaechterConfigFlow(ConfigFlow, domain=DOMAIN):
     def async_get_supported_subentry_types(cls, config_entry: ConfigEntry) -> dict[str, type[ConfigSubentryFlow]]:
         return {
             KIND_WALLBOX: WallboxFlow, KIND_EVCC: EvccFlow, KIND_SWITCH: SwitchFlow, KIND_SCRIPT: ScriptFlow, KIND_BATTERY: BatteryFlow,
-            KIND_SETTING: SettingFlow, KIND_THROTTLE: ThrottleFlow, KIND_VEHICLE: VehicleFlow,
+            KIND_SETTING: SettingFlow, KIND_THROTTLE: ThrottleFlow, KIND_VEHICLE: VehicleFlow, KIND_WB_SERVICE: ServiceWallboxFlow,
         }
 
 
@@ -652,9 +698,12 @@ class _DeviceFlow(ConfigSubentryFlow):
                 errors = await self._validate_async(user_input)
             if not errors:
                 data = {k: v for k, v in user_input.items() if v not in (None, "")}
-                for k in (D_PRIORITY, D_MIN_CURRENT, D_MAX_CURRENT, D_EVCC_LOADPOINT):
+                for k in (D_PRIORITY, D_MIN_CURRENT, D_MAX_CURRENT, D_EVCC_LOADPOINT, wdn.D_PHASES_N, wdn.D_REFRESH):
                     if k in data:
                         data[k] = int(data[k])
+                for k in (wdn.D_SVC_CURRENT, wdn.D_SVC_PARAM, wdn.D_SVC_PAUSE, wdn.D_SVC_RESUME):
+                    if k in data:
+                        data[k] = str(data[k]).strip()
                 data[D_KIND] = self.kind
                 title = device_title(data)
                 if self.source == "user":
@@ -752,6 +801,15 @@ class WallboxFlow(_DeviceFlow):
             if option not in options:
                 return {D_ONE_PHASE: "unknown_option"}
         return _pause_errors(u, _options_of(self.hass))
+
+
+class ServiceWallboxFlow(_DeviceFlow):
+    """Wallbox controlled by services (0.16.2, experimental), e.g. KEBA P20/P30 through the keba integration."""
+
+    kind = KIND_WB_SERVICE
+
+    def _validate(self, u: dict[str, Any]) -> dict[str, str]:
+        return _service_errors(u, self.hass.services.has_service)
 
 
 class SwitchFlow(_DeviceFlow):
