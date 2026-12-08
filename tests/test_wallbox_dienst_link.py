@@ -185,12 +185,12 @@ class OfflineTest(unittest.TestCase):
         self.assertFalse(k.foreign(16.0, T + 210), "the box shows its old value for a while: no foreign change")
         self.assertFalse(k.foreign(16.0, T + 260), "it did not follow (before = 16): the engine checks that, not foreign")
 
-    def test_owed_command_given_up_after_an_hour(self):
+    def test_owed_command_not_given_up_while_the_box_is_gone(self):
+        """Review 5 (W2): before, an owed give-back was dropped after an hour offline without a single try."""
         k = link()
         wd.decide(k, "set_current", 16, False, T, "offline", None)
-        self.assertEqual(wd.tick(k, T + 3599, False, "offline", None, False)[-1:], [])
-        self.assertIn(("give_up",), wd.tick(k, T + 3600, False, "offline", None, False))
-        self.assertEqual(k.owed, [])
+        self.assertEqual(wd.tick(k, T + 3600, False, "offline", None, False), [])
+        self.assertEqual(k.owed, [["current", 16]])
 
     def test_failed_give_back_retried_after_a_minute(self):
         k = link()

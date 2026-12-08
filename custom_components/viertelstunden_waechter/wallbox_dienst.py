@@ -12,10 +12,15 @@ give-back after 120 s of headroom). This module keeps what is special about such
 - At least MIN_GAP_S between two *changed* commands (the rate limit of the box is unknown); a command that comes too early waits
   and is sent by the short timer of the coordinator. A repetition of the same value is no change.
 - A command the box could not get (offline, entity without a state, the service failed) while giving back is *owed* and sent
-  as soon as the box is there again (at most every RETRY_S, given up after GIVE_UP_S with a line in the log); a reduction is
-  never owed (the engine checks it and leaves the device alone for a while).
+  as soon as the box is there again (at most every RETRY_S, given up after GIVE_UP_TRIES attempts while the box was there, with
+  a line and a notification); a reduction is never owed (the engine checks it and leaves the device alone for a while).
+- The last give-back is checked (review 5, W3: the library sends by UDP without an answer): with the sensor *set current* the
+  box must show it after LAG_S, else it is owed again; without the sensor, and for the allow command, it is sent once more.
+- The guard disabled the box and the engine no longer holds a pause (a pause it could not confirm, a restart, an unload): the
+  allow command is owed (review 5, W1) - the box is never left disabled by the guard.
 - Someone else changes the current while the guard holds it (only seen with the sensor *set current*): the guard lets go and
-  never sets it back (only what it set itself is taken back, as with the battery settings).
+  never sets it back (only what it set itself is taken back, as with the battery settings). A fall-back of the box to its
+  failsafe current is no such change (review 5, M2): the held value goes out again.
 
 Pure Python without Home Assistant imports, so it can be tested offline. Times are POSIX seconds.
 """
@@ -33,7 +38,10 @@ REFRESH_DEFAULT_S = 15  # repetition while the guard holds a limit (the failsafe
 REFRESH_RANGE = (0, 300)  # 0 = no repetition (no failsafe at the box)
 REFRESH_MIN_S = 5       # a repetition never more often than this
 RETRY_S = 60.0          # an owed command is tried again at most this often
-GIVE_UP_S = 3600.0      # ... and given up after this long (a line asks to check the box)
+GIVE_UP_TRIES = 10      # review 5 (W2): given up only after this many attempts while the box was there (time while it is gone,
+#                         or Home Assistant is off, never counts); a line and a notification ask to check the box
+PHASE_ONE = (0.75, 1.25)  # review 5 (M4): power / (current x volts) in this range while charging = the car charges on one phase
+CHARGING_W = 1000.0       # ... judged only above this power
 CURRENT_RANGE = (6, 62)  # amps the guard ever sends: never 0 (a pause goes through the pause service); keba.set_current
 #                          accepts only 0 or 6 <= x < 63 (schema of the Home Assistant integration, read from its source)
 DEFAULT_MIN_A, DEFAULT_MAX_A, DEFAULT_PHASES = 6, 16, 3
@@ -50,6 +58,8 @@ D_PHASES_N = "box_phases"                 # phases the box charges with (1 or 3)
 D_ONLINE = "online_entity"                # binary sensor *Online* (optional)
 D_PLUG = "plug_entity"                    # binary sensor *Plug* (optional, only shown in the bug report)
 D_CHARGING = "charging_entity"            # binary sensor *Charging* (optional, only shown in the bug report)
+D_FAILSAFE = "failsafe_entity"            # binary sensor *Failsafe mode* (optional, review 5 M2): on = the box falls back on its own
+D_FALLBACK = "fallback_current"           # the fallback current of the box in A (optional, 0 = unknown, review 5 M2)
 DEFAULTS = {D_SVC_CURRENT: "keba.set_current", D_SVC_PARAM: "current", D_SVC_PAUSE: "keba.disable", D_SVC_RESUME: "keba.enable"}
 
 _BAD = (None, "unavailable", "unknown", "")
@@ -109,6 +119,15 @@ def phases(d: dict[str, Any]) -> int:
     return 1 if n < 2 else 2 if n == 2 else 3
 
 
+def fallback_a(d: dict[str, Any]) -> int:
+    """The fallback current of the box entered by the user (0 = unknown)."""
+    try:
+        a = int(round(float(d.get(D_FALLBACK) or 0)))
+    except (TypeError, ValueError):
+        return 0
+    return a if CURRENT_RANGE[0] <= a <= CURRENT_RANGE[1] else 0
+
+
 def refresh_s(d: dict[str, Any]) -> float:
     """Seconds between two repetitions while the guard holds a limit; 0 = never, else never below REFRESH_MIN_S."""
     try:
@@ -143,8 +162,11 @@ def as_amps(state: str | None) -> float | None:
 class ServiceLink:
     """What the guard sent to one box, and what has to be sent next (the short timer asks `next`)."""
 
-    def __init__(self, min_a: int = DEFAULT_MIN_A, max_a: int = DEFAULT_MAX_A, refresh: float = REFRESH_DEFAULT_S) -> None:
+    def __init__(self, min_a: int = DEFAULT_MIN_A, max_a: int = DEFAULT_MAX_A, refresh: float = REFRESH_DEFAULT_S,
+                 fallback: int = 0) -> None:
         self.min_a, self.max_a, self.refresh = int(min_a), int(max_a), float(refresh)
+        self.fallback = int(fallback or 0)  # the failsafe current of the box (0 = unknown)
+        self.failsafe_on = False            # the binary sensor *Failsafe mode* is on (the coordinator sets it before each step)
         self.held: int | None = None        # current the guard holds now (repeated for the failsafe)
         self.last: int | None = None        # last current sent
         self.before: float | None = None    # what the sensor showed before the last changed current (a box that did not follow)
@@ -155,6 +177,11 @@ class ServiceLink:
         self.owed: list[list[Any]] = []     # [cmd, value]: give-back commands the box could not get yet
         self.owed_since: float | None = None
         self.owed_next: float | None = None
+        self.tries = 0                      # attempts of owed give-backs since one worked (only while the box was there)
+        self.again: set[str] = set()        # owed again because the box did not show it (no line "done later")
+        self.checks: dict[str, list[Any]] = {}  # cmd -> [value, sent at, sensor before]: the last give-back, checked after LAG_S
+        self.fs_said = False                # a failsafe fall-back was seen and the held value sent again (until the box shows it)
+        self.seen_phases: int | None = None  # phases estimated from power and current while charging (review 5, M4)
         self.down: str | None = None        # the reason the box was not usable, said once per outage
         self.fail_noted = False             # a failed repetition is said once until one works again
 
@@ -162,11 +189,13 @@ class ServiceLink:
 
     def to_dict(self) -> dict[str, Any]:
         return {"held": self.held, "last": self.last, "disabled": self.disabled, "owed": [list(x) for x in self.owed],
-                "owed_since": self.owed_since}
+                "owed_since": self.owed_since, "tries": self.tries,
+                "checks": [[cmd, c[0], c[2]] for cmd, c in self.checks.items()]}
 
     def load(self, d: Any) -> None:
-        """What survives a restart: the last value, whether the guard disabled the box, and what is still owed. The repetition does
-        not (a restart gives every limit back first)."""
+        """What survives a restart: the last value, whether the guard disabled the box, what is still owed (with its attempts) and
+        the give-backs still to check (checked LAG_S after the start). The repetition does not (a restart gives every limit back
+        first). The time Home Assistant was off never counts towards giving up (review 5, W2)."""
         if not isinstance(d, dict):
             return
         try:
@@ -181,6 +210,20 @@ class ServiceLink:
         except (TypeError, ValueError):
             self.owed_since = None
         self.owed_next = None
+        try:
+            self.tries = max(0, min(GIVE_UP_TRIES, int(d.get("tries") or 0))) if self.owed else 0
+        except (TypeError, ValueError):
+            self.tries = 0
+        self.checks = {}
+        for c in d.get("checks") or []:
+            if not (isinstance(c, (list, tuple)) and len(c) == 3 and c[0] in (CURRENT, ENABLE)):
+                continue
+            try:
+                value = int(c[1]) if c[0] == CURRENT else None
+                before = float(c[2]) if c[2] is not None else None
+            except (TypeError, ValueError):
+                continue
+            self.checks[c[0]] = [value, None, before]   # the time starts with the first tick after the start
 
     # ---------- what the engine sees ----------
 
@@ -192,19 +235,58 @@ class ServiceLink:
 
     def shown(self, sensor: float | None, now: float) -> float:
         """The current the guard works with: the last value sent while the box cannot show it yet, else the sensor; without a
-        sensor the last value sent, before any command the maximum."""
+        sensor the last value sent, before any command (and after giving up) the maximum."""
         if self.last is not None and (sensor is None or self._in_lag(now)):
             return float(self.last)
         if sensor is not None:
             return float(sensor)
         return float(self.max_a)
 
-    def foreign(self, sensor: float | None, now: float) -> bool:
-        """True if someone else changed the current the guard holds: the sensor shows neither the held value nor the one from
-        before the command (that would be a box that did not follow, the engine checks it), and the box had time to show it."""
+    def phases_now(self, d: dict[str, Any], power_w: float | None, amps: float | None, now: float, volts: float) -> int:
+        """Review 5 (M4): the phases the engine works with. Set to 1: 1. Else, while the car charges, a power of about one phase
+        times the current the box allows (PHASE_ONE) means the car charges on one phase (a one-phase car at a three-phase box);
+        not judged while a changed current cannot show yet. Not charging: the last estimate, else the setting."""
+        n = phases(d)
+        if n == 1:
+            return 1
+        if power_w is not None and power_w > CHARGING_W and amps and volts > 0 and not self._in_lag(now):
+            ratio = power_w / (amps * volts)
+            self.seen_phases = 1 if PHASE_ONE[0] <= ratio <= PHASE_ONE[1] else n
+        return self.seen_phases or n
+
+    def _fallback_like(self, sensor: float | None, now: float) -> bool:
+        """Review 5 (M2): the box shows less than the held current, and that looks like its failsafe fall-back - the value is its
+        fallback current, its failsafe is on, or the repetition failed or is overdue (no failsafe hint entered)."""
+        if self.held is None or sensor is None or sensor >= self.held - 0.5:
+            return False
+        if self.fallback and abs(sensor - self.fallback) <= 0.5:
+            return True
+        if self.failsafe_on:
+            return True
+        return self.fail_noted or (self.refresh > 0 and self.sent_at is not None and now - self.sent_at > 2 * self.refresh)
+
+    def fell_back(self, sensor: float | None, now: float) -> bool:
+        """True once per episode when the box fell back to its failsafe current while the guard holds a limit: the held value goes
+        out again (no foreign change). The episode ends when the box shows the held value again."""
         if self.held is None or sensor is None or self._in_lag(now):
             return False
         if abs(sensor - self.held) <= 0.5:
+            self.fs_said = False
+            return False
+        if self.fs_said or not self._fallback_like(sensor, now):
+            return False
+        self.fs_said = True
+        return True
+
+    def foreign(self, sensor: float | None, now: float) -> bool:
+        """True if someone else changed the current the guard holds: the sensor shows neither the held value nor the one from
+        before the command (that would be a box that did not follow, the engine checks it), nor a failsafe fall-back, and the box
+        had time to show it."""
+        if self.held is None or sensor is None or self._in_lag(now):
+            return False
+        if abs(sensor - self.held) <= 0.5:
+            return False
+        if self._fallback_like(sensor, now):
             return False
         return not (self.before is not None and abs(sensor - self.before) <= 0.5)
 
@@ -213,6 +295,7 @@ class ServiceLink:
         self.held = None
         self.queue = [q for q in self.queue if q[0] != CURRENT]
         self.owed = [o for o in self.owed if o[0] != CURRENT]
+        self.checks.pop(CURRENT, None)
         if not self.owed:
             self.owed_since = self.owed_next = None
 
@@ -246,8 +329,10 @@ class ServiceLink:
         self.queue.append([cmd, value])
         return False
 
-    def sent(self, cmd: str, value: Any, hold: bool, now: float, sensor: float | None = None) -> None:
-        """A command went out (a slow one counts as sent). `hold`: the guard holds a limit with it (repeated for the failsafe)."""
+    def sent(self, cmd: str, value: Any, hold: bool, now: float, sensor: float | None = None, verify: bool = False) -> None:
+        """A command went out (a slow one counts as sent). `hold`: the guard holds a limit with it (repeated for the failsafe).
+        A give-back (current without a limit, enable) is checked after LAG_S (`checks`), except the one sent again for that
+        check (`verify`)."""
         # a current the box does not show yet counts as a change too (it has to show it first: lag, and `before` for the check)
         if self._change(cmd, value) or (cmd == CURRENT and sensor is not None and abs(sensor - int(value)) > 0.5):
             self.changed_at = now
@@ -261,11 +346,23 @@ class ServiceLink:
             self.disabled = True
         else:
             self.disabled = False
+        n = len(self.owed)
         self.owed = [o for o in self.owed if o[0] != cmd and not (cmd == CURRENT and o[0] == CURRENT)]
         if cmd == ENABLE:
             self.owed = [o for o in self.owed if o[0] != DISABLE]
+        if len(self.owed) != n:
+            self.owed_next = None   # review 5 (K6): the next owed command after the gap, not after RETRY_S
         if not self.owed:
             self.owed_since = self.owed_next = None
+        self.again.discard(cmd)
+        if cmd == DISABLE:
+            self.checks.pop(ENABLE, None)
+        elif cmd == CURRENT and hold:
+            self.checks.pop(CURRENT, None)   # a new limit: the give-back is moot
+        elif not verify:
+            self.checks[cmd] = [int(value) if cmd == CURRENT else None, now, sensor if cmd == CURRENT else None]
+        if not self.owed and not self.checks:
+            self.tries = 0
         self.fail_noted = False
 
     def owe(self, cmd: str, value: Any, now: float, wait: float = 0.0) -> None:
@@ -279,16 +376,74 @@ class ServiceLink:
         if cmd == CURRENT:
             self.held = None
 
-    def give_up(self, now: float) -> bool:
-        """True once an owed command waited longer than GIVE_UP_S: it is dropped (the caller writes the line)."""
-        if self.owed and self.owed_since is not None and now - self.owed_since >= GIVE_UP_S:
-            self.owed, self.owed_since, self.owed_next = [], None, None
+    def settle(self, paused: bool, now: float) -> bool:
+        """Review 5 (W1): the guard disabled the box, but the engine holds no pause any more (a pause it could not confirm, a
+        restart, an unload, the switch to observe): the allow command is owed. A pause still waiting is dropped. True when
+        enable became owed here (the caller writes a line)."""
+        if paused:
+            return False
+        self.queue = [q for q in self.queue if q[0] != DISABLE]
+        if self.disabled and not any(x[0] == ENABLE for x in self.queue + self.owed):
+            self.owe(ENABLE, None, now)
             return True
         return False
 
+    def flush(self, now: float) -> None:
+        """Review 5 (M1): the integration stops. Waiting give-backs become owed (they are saved and sent at once by the caller, or
+        after the start); a waiting pause is dropped; a pause of the guard is taken back."""
+        for cmd, value in self.queue:
+            if cmd != DISABLE:
+                self.owe(cmd, value, now)
+        self.queue = []
+        self.settle(False, now)
+
+    def verify(self, sensor: float | None, now: float) -> tuple[Any, ...] | None:
+        """Review 5 (W3): check the last give-back LAG_S after it went out. Current with a sensor: shown = done; still the value
+        from before = not taken, owed again (('not_taken', cmd, value) the first time); another value = someone else or the
+        failsafe, done. Without a sensor, and for the allow command (no sensor shows it): sent once more ('send', ..., 'verify')."""
+        for cmd, c in list(self.checks.items()):
+            value, at, before = c
+            if at is None:
+                c[1] = now
+                continue
+            if now - at < LAG_S or self.queue:
+                continue
+            del self.checks[cmd]
+            if cmd == CURRENT and sensor is not None:
+                if abs(sensor - value) <= 0.5:
+                    if not self.owed and not self.checks:
+                        self.tries = 0
+                    continue
+                if before is not None and abs(sensor - before) <= 0.5:
+                    first = self.tries == 0
+                    self.again.add(cmd)
+                    self.owe(cmd, value, now)
+                    if first:
+                        return ("not_taken", cmd, value)
+                continue
+            return ("send", cmd, value, "verify")
+        return None
+
+    def give_up(self, now: float) -> list[str]:
+        """The owed commands once they were tried GIVE_UP_TRIES times while the box was there and the next try is due: dropped
+        (the caller writes the line and the notification). The state of the box is unknown now: no throttled value is kept as the
+        one from before, and no allow command keeps being owed."""
+        if not (self.owed and self.tries >= GIVE_UP_TRIES and (self.owed_next is None or now >= self.owed_next)):
+            return []
+        dropped = [o[0] for o in self.owed]
+        self.owed, self.owed_since, self.owed_next = [], None, None
+        if CURRENT in dropped:
+            self.last = None
+        if ENABLE in dropped:
+            self.disabled = False
+        self.tries, self.checks = 0, {}
+        self.again.clear()
+        return dropped
+
     def next(self, now: float, holding: bool, usable: bool) -> tuple[str, Any, str] | None:
-        """What the short timer sends now, as (cmd, value, why) with why 'queued', 'owed' or 'repeat'; None = nothing.
-        `holding`: the guard holds a limit on this box right now (really, not observed); `usable`: the box can take a command."""
+        """What the short timer sends now, as (cmd, value, why) with why 'queued', 'owed', 'again' (owed because the box did not
+        show it) or 'repeat'; None = nothing. `holding`: the guard holds a limit on this box right now (really, not observed);
+        `usable`: the box can take a command."""
         if not holding:
             self.held = None
         if not usable:
@@ -305,10 +460,13 @@ class ServiceLink:
                 return self.next(now, holding, usable)
             if self.gap_ok(now) or not self._change(cmd, value):
                 self.owed_next = now + RETRY_S
-                return cmd, value, "owed"
+                self.tries += 1
+                return cmd, value, "again" if cmd in self.again else "owed"
         if holding and self.held is not None and (self.refresh > 0 or self.last is None) and not self.queue:
             if self.sent_at is None or self.last is None or now - self.sent_at >= self.refresh:
-                return CURRENT, self.held, "repeat"
+                # review 5 (K5): a repetition that is a change (the box was gone, a failsafe fall-back) keeps the gap too
+                if self.gap_ok(now) or not self._change(CURRENT, self.held):
+                    return CURRENT, self.held, "repeat"
         return None
 
 
@@ -355,20 +513,24 @@ def failed(link: ServiceLink, cmd: str, value: Any, hold: bool, now: float) -> N
 
 
 def tick(link: ServiceLink, now: float, holding: bool, why: str | None, sensor: float | None, paused: bool) -> list[tuple[Any, ...]]:
-    """The short timer (every TICK_S) for one box. Events, in order:
+    """The short timer (every TICK_S) for one box. `paused`: the engine holds a pause of this box. Events, in order:
+    ('unpaused',)          the guard disabled the box and holds no pause any more: enable is owed (review 5, W1),
     ('down', why)          the box became unusable while the guard needs it (said once per outage),
     ('back', why)          it is usable again: the held value is sent again at once, owed commands follow,
+    ('failsafe', a)        the box fell back to its failsafe current `a`: the held value goes out again (review 5, M2),
     ('foreign',)           someone else changed the held current: let go (the caller drops the intervention of the engine),
-    ('give_up',)           an owed command waited GIVE_UP_S: dropped, the caller asks to check the box,
-    ('send', cmd, value, why)  send this now ('queued', 'owed', 'repeat')."""
+    ('not_taken', cmd, v)  the box does not show the last give-back: owed again (said once, review 5, W3),
+    ('give_up', [cmds])    owed commands tried GIVE_UP_TRIES times while the box was there: dropped, the caller asks to check the box,
+    ('send', cmd, value, why)  send this now ('queued', 'owed', 'again', 'repeat', 'verify').
+    Time while the box is gone never counts towards giving up (review 5, W2)."""
     events: list[tuple[Any, ...]] = []
+    if link.settle(paused, now):
+        events.append(("unpaused",))
     if why is not None:
         if link.down is None and (link.owed or link.queue or (holding and link.held is not None)):
             link.down = why
             events.append(("down", why))
         link.next(now, holding, False)
-        if link.give_up(now):
-            events.append(("give_up",))
         return events
     if link.down is not None:
         events.append(("back", link.down))
@@ -376,12 +538,23 @@ def tick(link: ServiceLink, now: float, holding: bool, why: str | None, sensor: 
         if holding and link.held is not None:
             link.last = None   # the box may have reset meanwhile: the held value goes out again at once, judged anew
             link.before = sensor
-    if holding and not paused and link.foreign(sensor, now):
-        link.let_go()
-        events.append(("foreign",))
-        holding = False
-    if link.give_up(now):
-        events.append(("give_up",))
+    if holding and not paused:
+        if link.fell_back(sensor, now):
+            events.append(("failsafe", sensor))
+            link.last = None   # sent again as a change: the box gets LAG_S to show it
+            link.before = sensor
+        elif link.foreign(sensor, now):
+            link.let_go()
+            events.append(("foreign",))
+            holding = False
+    checked = link.verify(sensor, now)   # also while a lowering is held: the allow command after a pause
+    if checked is not None:
+        events.append(checked)
+    dropped = link.give_up(now)
+    if dropped:
+        events.append(("give_up", dropped))
+    if checked is not None and checked[0] == "send":
+        return events
     nxt = link.next(now, holding, True)
     if nxt is not None:
         events.append(("send", *nxt))

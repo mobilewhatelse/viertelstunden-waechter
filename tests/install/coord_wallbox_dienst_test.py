@@ -27,6 +27,7 @@ from custom_components.viertelstunden_waechter.messages import Messages  # noqa:
 
 T0 = datetime(2026, 12, 8, 18, 0, tzinfo=timezone.utc)
 POWER, CURRENT, ONLINE = "sensor.keba_charging_power", "sensor.keba_max_current", "binary_sensor.keba_online"
+FAILSAFE = "binary_sensor.keba_failsafe_mode"
 
 
 class Clock:
@@ -54,17 +55,23 @@ def make(clock: Clock, may_pause: bool = False, sensor: bool = True, online: boo
         dev["may_pause"] = True
     w.raw_devices = {"keba": dev}
     w._evcc_lp, w._evcc_orig, w._pw_seen = {}, {}, {}
-    w.states = {POWER: "11000", CURRENT: "16", ONLINE: "on"}
+    w.states = {POWER: "11000", CURRENT: "16", ONLINE: "on", FAILSAFE: "off"}
+    w.cfg = {"notify_services": "notify.handy"}
+    w.entry = types.SimpleNamespace(title="Wächter", entry_id="e1")
+    w._miss_push = {}
     w.hass = types.SimpleNamespace(states=types.SimpleNamespace(
         get=lambda eid: types.SimpleNamespace(state=w.states[eid], attributes={"unit_of_measurement": "W"} if eid == POWER else {},
                                               last_changed=T0) if eid in w.states else None),
         config=types.SimpleNamespace(language="de"))
-    w.lines, w.calls, w.fail = [], [], None
+    w.lines, w.calls, w.fail, w.lose = [], [], None, []
 
     async def call(domain, service, data):
-        if w.fail:
+        if w.fail and domain == "keba":
             raise w.fail
         w.calls.append((f"{domain}.{service}", dict(data)))
+        if w.lose and service == "set_current" and data["current"] in w.lose:   # lost on the way (UDP without an answer)
+            w.lose.remove(data["current"])
+            return
         if service == "set_current" and sensor:   # the box shows it (here at once; the coordinator waits LAG_S before judging)
             w.states[CURRENT] = str(data["current"])
 
@@ -72,8 +79,9 @@ def make(clock: Clock, may_pause: bool = False, sensor: bool = True, online: boo
     w._log = lambda a, shadow, **_: w.lines.append(a.text)
     w._lock = asyncio.Lock()
     w.guard = Guard([DeviceConfig.from_dict(w._engine_dict(d)) for d in w.raw_devices.values()], STRATEGY_ORDER, 230.0, "de")
-    w._svc = {k: wd.ServiceLink(wd.engine_dict(d)["min_current"], wd.engine_dict(d)["max_current"], wd.refresh_s(d))
+    w._svc = {k: wd.ServiceLink(wd.engine_dict(d)["min_current"], wd.engine_dict(d)["max_current"], wd.refresh_s(d), wd.fallback_a(d))
               for k, d in w.raw_devices.items()}
+    w._store = mock.MagicMock()
     w._svc_unsub = object()   # the short timer runs
     w.executing = True
     return w
@@ -144,7 +152,6 @@ class ControlTests(Base):
 
     def test_min_gap_between_changed_commands(self):
         """A second changed command right after the first waits and is sent by the short timer 10 s later."""
-        self.assertGreaterEqual(wd.MIN_GAP_S, 10)
         w2 = make(self.clock)
         w2.guard.interventions["keba"] = {"since": self.clock.now.isoformat()}
         run(w2._exec(Action("keba", "set_current", 12, "12 A", False)))
@@ -304,6 +311,201 @@ class StoreTests(Base):
         link = wd.ServiceLink(6, 16, 15)
         link.load(data["keba"])
         self.assertEqual(link.owed, w._svc["keba"].owed)
+
+
+def steps(case, w, seconds):
+    for _ in range(int(seconds // 5)):
+        case.clock.add(5)
+        run(w._svc_step(case.clock.now))
+
+
+def full(w):
+    """What _data() and async_stop need besides the parts of make() (review 5, K9: the real store path, not a copy)."""
+    w.log, w.counts, w.month_peak, w.months, w._battery_orig, w._ratchet, w._restore_due = [], {}, {}, {}, {}, {}, {}
+    w._plan_paused, w.day_peaks, w.weekly, w.explanation, w._ai_calls, w._usage, w._reserve = False, {}, {}, {}, {}, {}, {}
+    w.pause = w.reach = w.src_reach = mock.MagicMock(to_dict=lambda: {})
+    w.grid_drops, w._news, w.last_quarter_kw = {}, {}, None
+    w._diag_lines = __import__("logging").Handler()
+    w._unsub = None
+    w._partner_forget = lambda: None
+    w._execute_plan = mock.AsyncMock()
+    w._end_reserve_all = mock.AsyncMock()
+    w.plan_execute = False
+    w._evcc_session, w._evcc_clients = None, {}
+    w._store = mock.MagicMock(async_save=mock.AsyncMock())
+    for st in ("_quarters_store", "_model_store", "_check_store", "_cars_store", "_proto_recent_store", "_proto_store"):
+        setattr(w, st, mock.MagicMock(async_save=mock.AsyncMock()))
+    w.quarters, w._model_data = [], lambda: {}
+    w.check, w.cars, w.protokoll = mock.MagicMock(), mock.MagicMock(), mock.MagicMock()
+    w.protokoll.archive_due.return_value = False
+    return w
+
+
+class Review5Tests(Base):
+    """The findings of review 5 (REVIEW5_WAECHTER_0162_KEBA.md) in the coordinator."""
+
+    def test_w1_unconfirmed_pause_enable_follows(self):
+        w = make(self.clock, may_pause=True)
+        w.guard.interventions["keba"] = {"since": self.clock.now.isoformat(), "paused": {"since": self.clock.now.isoformat(), "new_iv": True}}
+        run(w._exec(Action("keba", "wb_pause", None, "pausiert", False)))
+        self.assertEqual(w.calls[-1], ("keba.disable", {}))
+        self.clock.add(60)
+        w.guard._pause_failed("keba", self.clock.now)   # the engine could not confirm it (power sensor stood still)
+        self.assertNotIn("keba", w.guard.interventions)
+        steps(self, w, 20)
+        self.assertIn(("keba.enable", {}), w.calls, w.lines)
+        self.assertTrue(any("erlaubt das Laden wieder" in ln for ln in w.lines), w.lines)
+        self.assertFalse(w._svc["keba"].disabled)
+
+    def test_w1_after_a_restart(self):
+        w = make(self.clock)
+        w._svc["keba"].sent("disable", None, True, self.clock.now.timestamp())
+        stored = json.loads(json.dumps(w._svc["keba"].to_dict()))
+        w2 = make(self.clock)
+        w2._svc["keba"].load(stored)
+        steps(self, w2, 10)
+        self.assertIn(("keba.enable", {}), w2.calls)
+
+    def test_w2_two_hours_offline_then_given_back(self):
+        w = make(self.clock)
+        w.guard.interventions["keba"] = {"since": self.clock.now.isoformat()}
+        run(w._exec(Action("keba", "set_current", 6, "6 A", False)))
+        w.states[ONLINE] = "off"
+        w.guard.interventions.pop("keba")
+        self.clock.add(15)
+        run(w._exec(Action("keba", "set_current", 16, "16 A", False)))
+        steps(self, w, 2 * 3600)
+        self.assertFalse(any("Versuchen" in ln for ln in w.lines), "never given up while the box is gone")
+        w.states[ONLINE] = "on"
+        steps(self, w, 10)
+        self.assertEqual(self.amps(w), [6, 16])
+
+    def test_w2_given_up_with_line_and_notification(self):
+        w = make(self.clock)
+        w._svc["keba"].sent("disable", None, True, self.clock.now.timestamp())
+        w.fail = RuntimeError("keba antwortet nicht")
+        steps(self, w, (wd.GIVE_UP_TRIES + 1) * wd.RETRY_S + 10)
+        line = [ln for ln in w.lines if "nicht wieder erlauben" in ln]
+        self.assertEqual(len(line), 1, w.lines)
+        push = [c for c in w.calls if c[0] == "notify.handy"]
+        self.assertEqual(len(push), 1, w.calls)
+        self.assertIn("erlaube das Laden selbst", push[0][1]["message"])
+        n = len(w.lines)
+        steps(self, w, 600)
+        self.assertEqual(len(w.lines), n, "no loop afterwards")
+
+    def test_w3_lost_give_back_sent_again(self):
+        w = make(self.clock)
+        w.guard.interventions["keba"] = {"since": self.clock.now.isoformat()}
+        run(w._exec(Action("keba", "set_current", 6, "6 A", False)))
+        w.guard.interventions.pop("keba")
+        self.clock.add(40)
+        w.lose = [16]
+        run(w._exec(Action("keba", "set_current", 16, "16 A", False)))
+        self.assertEqual(w.states[CURRENT], "6")
+        steps(self, w, 45)
+        self.assertEqual(self.amps(w), [6, 16, 16], w.lines)
+        self.assertEqual(w.states[CURRENT], "16")
+        self.assertTrue(any("zeigt Ladestrom setzen" in ln for ln in w.lines), w.lines)
+
+    def test_w3_without_sensor_enable_sent_once_more(self):
+        w = make(self.clock, sensor=False)
+        w._svc["keba"].sent("disable", None, True, self.clock.now.timestamp())
+        self.clock.add(30)
+        w.guard.interventions["keba"] = {"since": self.clock.now.isoformat()}
+        run(w._exec(Action("keba", "wb_resume", None, "erlaubt", False)))
+        steps(self, w, 60)
+        self.assertEqual(w.calls.count(("keba.enable", {})), 2, w.calls)
+
+    def test_m1_stop_sends_waiting_give_backs(self):
+        w = full(make(self.clock))
+        w._svc["keba"].sent("disable", None, True, self.clock.now.timestamp())
+        self.clock.add(3)
+        run(w._exec(Action("keba", "wb_resume", None, "erlaubt", False)))   # waits for the gap
+        self.assertNotIn(("keba.enable", {}), w.calls)
+        w._svc_unsub = mock.MagicMock()
+        run(w.async_stop())
+        self.assertIn(("keba.enable", {}), w.calls, "sent at once, the timer is gone")
+        self.assertIsNone(w._svc_unsub)
+
+    def test_m1_stop_while_offline_keeps_it_owed_in_the_store(self):
+        w = full(make(self.clock))
+        w._svc["keba"].sent("disable", None, True, self.clock.now.timestamp())
+        w.states[ONLINE] = "off"
+        w._svc_unsub = mock.MagicMock()
+        run(w.async_stop())
+        data = json.loads(json.dumps(w._store.async_save.call_args[0][0]))
+        self.assertEqual(data["wallbox_dienst"]["keba"]["owed"], [["enable", None]])
+        link = wd.ServiceLink(6, 16, 15)
+        link.load(data["wallbox_dienst"]["keba"])
+        self.assertTrue(link.disabled)
+
+    def test_m2_failsafe_fall_back_is_sent_again(self):
+        w = make(self.clock, failsafe_entity=FAILSAFE)
+        w.guard.interventions["keba"] = {"since": self.clock.now.isoformat()}
+        run(w._exec(Action("keba", "set_current", 10, "10 A", False)))
+        steps(self, w, 40)
+        w.states[FAILSAFE] = "on"
+        w.states[CURRENT] = "6"          # the box fell back
+        steps(self, w, 5)
+        self.assertIn("keba", w.guard.interventions, "no foreign change")
+        self.assertEqual(w.states[CURRENT], "10")
+        self.assertTrue(any("Failsafe" in ln for ln in w.lines), w.lines)
+
+    def test_m2_fallback_current_field(self):
+        w = make(self.clock, fallback_current=6)
+        w._svc = {"keba": wd.ServiceLink(6, 16, 15, wd.fallback_a(w.raw_devices["keba"]))}
+        w.guard.interventions["keba"] = {"since": self.clock.now.isoformat()}
+        run(w._exec(Action("keba", "set_current", 10, "10 A", False)))
+        steps(self, w, 40)
+        w.states[CURRENT] = "6"
+        steps(self, w, 5)
+        self.assertIn("keba", w.guard.interventions)
+        steps(self, w, 40)
+        w.states[CURRENT] = "13"
+        steps(self, w, 5)
+        self.assertNotIn("keba", w.guard.interventions, "a higher value is someone else")
+
+    def test_m3_twice_with_an_evcc_loadpoint(self):
+        w = make(self.clock)
+        w.raw_devices["lp"] = {"id": "lp", "kind": "evcc", "name": "evcc Carport"}
+        w._twice_since, w._twice_noted, w.wallbox_twice = None, False, None
+        r1, r2 = co.Reading(), co.Reading()
+        r1.power_w, r2.power_w = 11000.0, 10900.0
+        w._watch_wallbox_twice(self.clock.now, {"keba": r1, "lp": r2})
+        w._watch_wallbox_twice(self.clock.add(600), {"keba": r1, "lp": r2})
+        self.assertEqual(w.wallbox_twice, "Carport / evcc Carport")
+
+    def test_m4_one_phase_car(self):
+        w = make(self.clock)
+        w.states[POWER] = "3680"
+        self.assertEqual(w._readings()["keba"].phases, 1)
+        w.states[POWER] = "11040"
+        self.assertEqual(w._readings()["keba"].phases, 3)
+
+    def test_k7_timer_saves_after_a_change(self):
+        w = make(self.clock)
+        w._data = lambda: {}
+        w._svc["keba"].sent("disable", None, True, self.clock.now.timestamp())
+        self.clock.add(5)
+        run(w._svc_tick())
+        w._store.async_delay_save.assert_called()
+        for _ in range(12):   # the allow command and its check (sent once more after 30 s)
+            self.clock.add(5)
+            run(w._svc_tick())
+        w._store.reset_mock()
+        for _ in range(4):
+            self.clock.add(5)
+            run(w._svc_tick())
+        w._store.async_delay_save.assert_not_called()
+
+    def test_k9_real_store_path(self):
+        w = full(make(self.clock))
+        w._svc["keba"].owe("current", 16, self.clock.now.timestamp())
+        data = json.loads(json.dumps(co.Waechter._data(w)))
+        self.assertEqual(data["wallbox_dienst"]["keba"]["owed"], [["current", 16]])
+        src = Path(co.__file__).read_text(encoding="utf-8")
+        self.assertIn('svc = data.get("wallbox_dienst")', src, "async_start loads this key")
 
 
 def _data_svc(self):

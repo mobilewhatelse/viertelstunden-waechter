@@ -33,9 +33,10 @@ LIMIT, MARGIN = 10.0, 0.5
 class Box:
     """A box with a car: follows set_current (the sensor shows it one read later), disable/enable; can go offline; can fail."""
 
-    def __init__(self, current=16, car_a=16):
-        self.current, self.shown_a, self.car_a = current, float(current), car_a
+    def __init__(self, current=16, car_a=16, car_phases=3):
+        self.current, self.shown_a, self.car_a, self.car_phases = current, float(current), car_a, car_phases
         self.enabled, self.online, self.fail = True, True, False
+        self.frozen_w = None   # review 5 (W1): the power sensor keeps its old value (the integration sends no new reports)
         self.calls: list[tuple] = []
 
     def call(self, cmd, value):
@@ -55,7 +56,9 @@ class Box:
 
     @property
     def power_w(self):
-        return min(self.current, self.car_a) * V3 if self.enabled else 0.0
+        if self.frozen_w is not None:
+            return self.frozen_w
+        return min(self.current, self.car_a) * 230.0 * self.car_phases if self.enabled else 0.0
 
 
 class Loop:
@@ -90,17 +93,17 @@ class Loop:
         r.available = self.why() is None
         r.power_w = self.box.power_w if self.box.online else None
         r.current_a = self.link.shown(self.sensor(), self.ts)
-        r.phases = wd.phases(self.d)
+        r.phases = self.link.phases_now(self.d, r.power_w, r.current_a, self.ts, 230.0)
         return {"wb": r}
 
-    def send(self, cmd, value, hold):
+    def send(self, cmd, value, hold, verify=False):
         try:
             self.box.call(cmd, value)
         except RuntimeError as err:
             wd.failed(self.link, cmd, value, hold, self.ts)
             self.lines.append(f"Fehler: {err}")
             return
-        self.link.sent(cmd, value, hold, self.ts, self.sensor())
+        self.link.sent(cmd, value, hold, self.ts, self.sensor(), verify=verify)
 
     def run(self, acts, immediate=False):
         for a in acts:
@@ -113,7 +116,7 @@ class Loop:
             if out[0] == "send":
                 self.send(out[1], out[2], hold)
             elif out[0] == "foreign":
-                self.guard.interventions.pop("wb", None)
+                self.guard.let_go("wb")
             elif out[0] == "down" and out[2]:
                 self.lines.append(f"Wallbox nicht erreichbar ({out[1]})")
 
@@ -127,10 +130,13 @@ class Loop:
             holding = self.execute and "wb" in self.guard.interventions
             for ev in wd.tick(self.link, self.ts, holding, self.why(), self.sensor(), bool(iv.get("paused"))):
                 if ev[0] == "send":
-                    self.send(ev[1], ev[2], holding)
+                    self.send(ev[1], ev[2], holding and ev[3] not in ("owed", "again", "verify"), verify=ev[3] == "verify")
                 elif ev[0] == "foreign":
-                    self.guard.interventions.pop("wb", None)
+                    self.guard.let_go("wb")   # as the coordinator does (review 5, K9: a pause marker stays)
+                    holding = False
                     self.lines.append("fremd geändert")
+                elif ev[0] in ("unpaused", "give_up", "failsafe", "not_taken"):
+                    self.lines.append(ev[0])
 
     def cycle(self, n=1):
         for _ in range(n):
@@ -330,6 +336,62 @@ class ForeignTest(unittest.TestCase):
         lp.cycle(40)
         self.assertNotIn(("current", 16), lp.box.calls[n:], "what someone else set is never set back by the guard")
         self.assertEqual(lp.box.current, 13, lp.lines)
+
+
+class Review5Test(unittest.TestCase):
+    def test_w1_unconfirmed_pause_is_allowed_again(self):
+        """The pause went out, but the power sensor keeps its old value: the engine reports "not done" and drops its marker.
+        Before, keba.enable never followed and the car stayed blocked."""
+        lp = Loop(house_kw=9.0, may_pause=True)
+        while ("disable", None) not in lp.box.calls and len(lp.lines) < 500:
+            lp.cycle(1)
+        self.assertIn(("disable", None), lp.box.calls, lp.lines)
+        lp.box.frozen_w = 6 * V3            # the box is disabled, the sensor still shows 4 kW
+        lp.cycle(12)
+        self.assertTrue(any("nicht umgesetzt" in ln for ln in lp.lines), lp.lines)
+        self.assertIn("unpaused", lp.lines)
+        self.assertTrue(lp.box.enabled, lp.box.calls)
+        self.assertFalse(lp.link.disabled)
+
+    def test_w1_switch_to_observe_after_an_unconfirmed_pause(self):
+        lp = Loop(house_kw=9.0, may_pause=True)
+        while ("disable", None) not in lp.box.calls and len(lp.lines) < 500:
+            lp.cycle(1)
+        lp.guard.interventions["wb"].pop("paused", None)   # marker gone without enable (the old _pause_failed)
+        lp.execute = False
+        lp.run(lp.guard.release_all(lp.now, lp.readings(), "Betriebsart geändert"))
+        lp.timer(20)
+        self.assertTrue(lp.box.enabled, "the allow command goes out in observe mode too: it is a give-back")
+
+    def test_m4_one_phase_car_keeps_the_lever(self):
+        """A car charging on one phase (16 A, 3.7 kW) at a box set to three phases: lowered to 6 A instead of no lever."""
+        lp = Loop(house_kw=7.5)
+        lp.box = Box(car_phases=1)
+        lp.cycle(20)
+        self.assertLess(lp.box.current, 16, lp.lines)
+        self.assertGreaterEqual(lp.box.current, 6)
+
+    def test_w3_lost_give_back_is_sent_again(self):
+        lp = Loop(house_kw=8.0)
+        lp.cycle(30)
+        self.assertEqual(lp.box.current, 6)
+        orig = lp.box.call
+        lost = []
+
+        def call(cmd, value):   # the first give-back gets lost (UDP without an answer)
+            if cmd == "current" and value == 16 and not lost:
+                lost.append(value)
+                lp.box.calls.append((cmd, value))
+                return
+            orig(cmd, value)
+
+        lp.box.call = call
+        lp.run(lp.guard.release_all(lp.now, lp.readings(), "Betriebsart geändert"))
+        lp.execute = False
+        lp.cycle(4)
+        self.assertEqual(lost, [16])
+        self.assertEqual(lp.box.current, 16, lp.lines)
+        self.assertIn("not_taken", lp.lines)
 
 
 if __name__ == "__main__":

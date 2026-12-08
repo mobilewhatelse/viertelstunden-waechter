@@ -1030,7 +1030,9 @@ class Guard:
         """A wallbox pause that did not show after its repetition (review 27.11.2026): the wallbox was never paused, so nothing is
         allowed again (its mode is not touched). The marker goes, else it would count as saved, show as paused and hold back the give-back
         of every other device; an intervention made only for the pause goes with it (an earlier lowering stays and is given back as
-        usual). No new pause for PAUSE_USER_REST_MIN: a wallbox that ignores the command will not follow it ten minutes later either."""
+        usual). No new pause for PAUSE_USER_REST_MIN: a wallbox that ignores the command will not follow it ten minutes later either.
+        A wallbox driven by services (0.16.2, review 5 W1): its disable may have arrived all the same, so the coordinator allows it
+        again as soon as no pause marker is left (wallbox_dienst.ServiceLink.settle) - the marker never goes without that."""
         iv = self.interventions.get(dev_id)
         if not isinstance(iv, dict):
             return

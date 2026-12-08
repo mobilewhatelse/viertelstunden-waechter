@@ -174,7 +174,7 @@ class Waechter:
         self._evcc_down: set[tuple[str, str]] = set()
         # 0.16.2 (experimental): wallboxes driven by services (wallbox_dienst.py), what was sent to each and what is still to send
         self._svc: dict[str, wdn.ServiceLink] = {
-            sid: wdn.ServiceLink(wdn.engine_dict(d)["min_current"], wdn.engine_dict(d)["max_current"], wdn.refresh_s(d))
+            sid: wdn.ServiceLink(wdn.engine_dict(d)["min_current"], wdn.engine_dict(d)["max_current"], wdn.refresh_s(d), wdn.fallback_a(d))
             for sid, d in self.raw_devices.items() if d[D_KIND] == wdn.KIND}
         self._svc_unsub = None
         self.guard = Guard(
@@ -438,6 +438,7 @@ class Waechter:
             await self._execute_plan(dt_util.now())  # resume a charging the plan had paused
             if self.executing and (self.guard.interventions or self.guard.precaution):   # precautionary locks too (draft)
                 await self._run(self.guard.release_all(dt_util.now(), self._readings(), self.t("r_unload")), True)
+            await self._svc_flush()   # review 5 (M1, W1): waiting give-backs and an own pause go out now or stay owed (saved)
             await self._end_reserve_all(self.t("r_unload"))
             for dev_id in list(self._ratchet):   # reload or removal: the old minimum back (a restart continues instead)
                 await self._step_finish(dev_id, self.t("r_unload"))
@@ -675,7 +676,7 @@ class Waechter:
         probably the same wallbox entered twice (two controllers on one wallbox). Say it once per episode; nothing is changed."""
         pair: tuple[str, str, float] | None = None
         for wid, wd in self.raw_devices.items():
-            if wd.get(D_KIND) != KIND_WALLBOX:
+            if wd.get(D_KIND) not in (KIND_WALLBOX, wdn.KIND):   # review 5 (M3): the wallbox driven by services too
                 continue
             pw = (readings.get(wid) or Reading()).power_w or 0.0
             for eid, ed in self.raw_devices.items():
@@ -1072,8 +1073,10 @@ class Waechter:
             elif kind == wdn.KIND:   # 0.16.2 (experimental): the current the guard sent while the box cannot show it yet
                 why = self._svc_problem(d)
                 r.available = why is None
-                r.current_a = self._svc[dev_id].shown(self._svc_sensor(d), dt_util.now().timestamp())
-                r.phases = wdn.phases(d)
+                ts = dt_util.now().timestamp()
+                r.current_a = self._svc[dev_id].shown(self._svc_sensor(d), ts)
+                # review 5 (M4): a car charging on one phase at a box set to three is seen from power and current
+                r.phases = self._svc[dev_id].phases_now(d, r.power_w, r.current_a, ts, float(self.cfg.get(CONF_VOLTAGE, 230.0)))
             elif kind == KIND_WALLBOX:
                 r.current_a, r.current_steps = self._wallbox_current(d.get(D_CURRENT))
                 r.available = r.current_a is not None
@@ -2907,7 +2910,7 @@ class Waechter:
         d = self.raw_devices.get(dev_id, {})
         self._log(Action(dev_id, "log", None, self.t(key, name=d.get(D_NAME, dev_id), **values), False), False)
 
-    async def _svc_send(self, dev_id: str, d: dict[str, Any], cmd: str, value: Any, hold: bool) -> None:
+    async def _svc_send(self, dev_id: str, d: dict[str, Any], cmd: str, value: Any, hold: bool, verify: bool = False) -> None:
         """One service call; afterwards the link knows what went out. A slow call counts as sent (it goes on in the background);
         a failure makes a give-back owed and is raised to the caller (the log line)."""
         link = self._svc[dev_id]
@@ -2918,12 +2921,31 @@ class Waechter:
         try:
             await self._call(*call)
         except SlowCall:
-            link.sent(cmd, value, hold, dt_util.now().timestamp(), self._svc_sensor(d))
+            link.sent(cmd, value, hold, dt_util.now().timestamp(), self._svc_sensor(d), verify)
             raise
         except Exception:
             wdn.failed(link, cmd, value, hold, dt_util.now().timestamp())
             raise
-        link.sent(cmd, value, hold, dt_util.now().timestamp(), self._svc_sensor(d))
+        link.sent(cmd, value, hold, dt_util.now().timestamp(), self._svc_sensor(d), verify)
+
+    async def _svc_flush(self) -> None:
+        """Review 5 (M1): the integration stops (no short timer any more). Waiting give-backs and an own pause become owed and go
+        out at once when the box is there; what cannot go out stays owed and is saved (sent after the next start)."""
+        now = dt_util.now().timestamp()
+        for dev_id, link in getattr(self, "_svc", {}).items():
+            d = self.raw_devices.get(dev_id) or {}
+            link.flush(now)
+            if self._svc_problem(d) is not None:
+                continue
+            for cmd, value in [list(x) for x in link.owed]:
+                if cmd == wdn.ENABLE and not link.disabled:
+                    continue
+                try:
+                    await self._svc_send(dev_id, d, cmd, value, False)
+                except SlowCall:
+                    pass
+                except Exception as err:  # noqa: BLE001 - stays owed, sent after the next start
+                    _LOGGER.warning("Service command %s for %s failed at the stop: %s", cmd, dev_id, err)
 
     def _svc_foreign(self, dev_id: str, d: dict[str, Any]) -> None:
         """Someone else changed the current the guard held: it lets go, nothing is set back (as with the battery settings)."""
@@ -2948,32 +2970,46 @@ class Waechter:
             self._svc_foreign(dev_id, d)
 
     async def _svc_tick(self, _now: datetime | None = None) -> None:
-        """The short timer (every 5 s): waiting and owed commands, the repetition for the failsafe. Skipped while a cycle runs."""
+        """The short timer (every 5 s): waiting and owed commands, the repetition for the failsafe. Skipped while a cycle runs.
+        Review 5 (K7): what changed is saved soon (a pause of the guard must survive a crash)."""
         if self._lock.locked():
             return
         async with self._lock:
-            await self._svc_step(dt_util.now())
+            if await self._svc_step(dt_util.now()):
+                self._store.async_delay_save(self._data, 10)
 
-    async def _svc_step(self, now: datetime) -> None:
+    async def _svc_step(self, now: datetime) -> bool:
+        """One step of the short timer for every wallbox driven by services; True when something happened (to be saved)."""
+        changed = False
         for dev_id, link in getattr(self, "_svc", {}).items():
             d = self.raw_devices.get(dev_id) or {}
             iv = self.guard.interventions.get(dev_id)
             holding = self.executing and iv is not None and not d.get(D_OBSERVE)
             why, sensor = self._svc_problem(d), self._svc_sensor(d)
-            for ev in wdn.tick(link, now.timestamp(), holding, why, sensor, bool(isinstance(iv, dict) and iv.get("paused"))):
+            fs = d.get(wdn.D_FAILSAFE)
+            link.failsafe_on = bool(fs) and self._is_on(fs, False)
+            paused = bool(isinstance(iv, dict) and iv.get("paused"))
+            for ev in wdn.tick(link, now.timestamp(), holding, why, sensor, paused):
+                changed = True
                 if ev[0] == "down":
                     self._svc_line(dev_id, "svc_down", why=self.t("svc_why_" + ev[1]))
                 elif ev[0] == "back":
                     self._svc_line(dev_id, "svc_back")
+                elif ev[0] == "unpaused":
+                    self._svc_line(dev_id, "svc_unpaused")
+                elif ev[0] == "failsafe":
+                    self._svc_line(dev_id, "svc_failsafe", a=ev[1], held=link.held or 0)
                 elif ev[0] == "foreign":
                     self._svc_foreign(dev_id, d)
                     holding = False
+                elif ev[0] == "not_taken":
+                    self._svc_line(dev_id, "svc_not_taken", what=self.t("svc_what_" + ev[1]), s=int(wdn.LAG_S))
                 elif ev[0] == "give_up":
-                    self._svc_line(dev_id, "svc_give_up", h=self._hours(timedelta(seconds=wdn.GIVE_UP_S)))
+                    await self._svc_give_up(dev_id, d, ev[1])
                 elif ev[0] == "send":
                     _, cmd, value, kind = ev
                     try:
-                        await self._svc_send(dev_id, d, cmd, value, holding and kind != "owed")
+                        await self._svc_send(dev_id, d, cmd, value, holding and kind in ("queued", "repeat"), kind == "verify")
                     except SlowCall:
                         pass
                     except Exception as err:  # noqa: BLE001 - said once, tried again later (owed) or with the next repetition
@@ -2985,6 +3021,16 @@ class Waechter:
                         continue
                     if kind == "owed":
                         self._svc_line(dev_id, "svc_owed_done", what=self.t("svc_what_" + cmd))
+        return changed
+
+    async def _svc_give_up(self, dev_id: str, d: dict[str, Any], cmds: list[str]) -> None:
+        """Review 5 (W2): owed give-backs tried GIVE_UP_TRIES times while the box was there: a line per command and a notification
+        over the notify targets (like a device that does not follow), so the user can set the box by hand."""
+        for cmd in cmds:
+            key = "svc_give_up_enable" if cmd == wdn.ENABLE else "svc_give_up_current"
+            self._svc_line(dev_id, key, n=wdn.GIVE_UP_TRIES)
+            text = self.t(key, name=d.get(D_NAME, dev_id), n=wdn.GIVE_UP_TRIES)
+            await self._exec(Action(dev_id, "notify", None, text, False))
 
     async def _exec(self, a: Action) -> None:
         d = self.raw_devices.get(a.device_id, {})
