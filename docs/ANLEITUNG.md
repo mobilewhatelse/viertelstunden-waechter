@@ -189,8 +189,8 @@ Zustimmung. Geräte von vor der Auswahl zählen als *KEBA*, wenn ihr Dienst eine
 | Ladeleistung | | Pflicht, Sensor mit der Ladeleistung |
 | Eingestellter Ladestrom (Sensor) | | optional, empfohlen: damit prüft der Wächter, ob die Box den Wert übernommen hat, und merkt, wenn jemand anderer den Strom ändert |
 | Wallbox erreichbar (Online) | | optional: ist er aus, steuert der Wächter nichts |
-| Stecker, Lädt | | optional, nur für den Fehlerbericht |
-| Failsafe-Modus (Binärsensor) | | optional: ist er an, gilt ein Abfall auf einen niedrigeren Wert als Rückfall der Box, nicht als fremde Änderung |
+| Stecker, Lädt | | optional, empfohlen ohne Online-Sensor: damit prüft der Wächter, ob *Laden erlauben* angekommen ist (Auto angesteckt und lädt nicht = erneut senden) |
+| Failsafe-Modus (Binärsensor) | | optional: ist er aus, kann die Box nicht zurückfallen (ein niedrigerer Wert ist immer eine fremde Änderung); an allein ist kein Beweis für einen Rückfall |
 | Ersatzstrom der Wallbox | 0 (unbekannt) | optional: der Strom, auf den die Box mit ihrem Failsafe zurückfällt (KEBA: `keba.set_failsafe`) |
 | Mindeststrom / Höchststrom | 6 / 16 A | erlaubt sind 6 bis 62 A; mehr als den Höchststrom setzt der Wächter nie |
 | Phasen | 3 | mit wie vielen Phasen das **Auto** lädt (einphasiges Auto: 1); eine Phasenumschaltung gibt es bei diesem Typ nicht |
@@ -204,18 +204,25 @@ So verhält sich der Wächter:
   Ein früherer Befehl wartet und wird dann gesendet.
 - **Failsafe:** Eine Wallbox mit Failsafe fällt auf ihren Ersatzstrom zurück, wenn eine Zeit lang kein Strombefehl kommt. Solange der Wächter
   begrenzt, sendet er den Wert deshalb im eingestellten Abstand erneut. Fällt die Box trotzdem zurück (Ersatzstrom eingetragen und angezeigt,
-  Failsafe-Modus an, oder die Wiederholung schlug fehl bzw. ist überfällig), sendet der Wächter seinen Wert erneut und schreibt eine Zeile; er
-  lässt deshalb nicht los. **Nach einer Freigabe sendet der Wächter nichts mehr:** Mit aktivem Failsafe fällt die Box dann nach dessen Zeit
+  oder die Wiederholung schlug fehl bzw. ist überfällig), sendet der Wächter seinen Wert erneut und schreibt eine Zeile; er lässt deshalb nicht
+  los. Das gilt **einmal je Eingriff**: Fällt der Wert danach wieder unter den gehaltenen, gilt das als fremde Änderung, und der Wächter lässt
+  los. Der Sensor *Failsafe-Modus* zeigt nur, ob der Failsafe eingeschaltet ist: an allein ist kein Beweis für einen Rückfall, aus schließt ihn
+  aus. So kämpft der Wächter nie dauerhaft gegen eine Automation, die den Strom niedriger setzt. **Nach einer Freigabe sendet der Wächter nichts mehr:** Mit aktivem Failsafe fällt die Box dann nach dessen Zeit
   auf ihren Ersatzstrom zurück und bleibt dort. Den Failsafe nur nutzen, wenn etwas anderes regelmäßig sendet, sonst ausschalten. Den Failsafe
   selbst stellt der Wächter nicht ein.
 - **Freigabe:** Er setzt den Strom von vor seinem Eingriff (Sensor, sonst den zuletzt gesendeten Wert), höchstens den Höchststrom; ist keiner
   bekannt, den Höchststrom. Nie 0. Beim Neustart, beim Entladen der Integration und beim Wechsel auf *Nur beobachten* gibt er alles so frei und
   erlaubt eine Pause, die er selbst gesetzt hat, wieder. Was andere gesetzt haben, bleibt unberührt.
 - **Freigabe geprüft:** Etwa 30 s nach der letzten Freigabe prüft er am Sensor *Eingestellter Ladestrom*, ob die Box den Wert zeigt. Zeigt sie
-  noch den alten, sendet er erneut (eine Zeile). Ohne diesen Sensor und für *Laden erlauben* (kein Sensor zeigt es) sendet er die Freigabe
-  einmal erneut; das schadet nicht.
+  noch den alten, sendet er erneut (eine Zeile). Ohne diesen Sensor sendet er die Freigabe einmal erneut. *Laden erlauben* prüft er mit den
+  Sensoren *Stecker* und *Lädt* oder der Leistung: Lädt die Box, ist es angekommen; ist das Auto angesteckt und lädt 90 s später nicht, sendet er
+  erneut, nach 10 Versuchen eine Zeile und eine Benachrichtigung. Ohne diese Sensoren sendet er *Laden erlauben* einmal erneut. Achtung: Wer die
+  Box in genau diesen Sekunden selbst sperrt (App, RFID, andere Automation), dem erlaubt der Wächter das Laden wieder.
 - **Pause nicht bestätigt:** Hat der Wächter pausiert und hält die Pause nicht mehr (die Regelung konnte sie nicht bestätigen, Neustart,
-  Entladen, *Nur beobachten*), erlaubt er das Laden immer wieder. Die Box bleibt nie durch den Wächter gesperrt.
+  Entladen, *Nur beobachten*), erlaubt er das Laden wieder. Klappt das nicht (Box nicht erreichbar, Befehl kommt nicht an), meldet er es mit
+  einer Zeile und einer Benachrichtigung; ohne Online-Sensor und ohne *Stecker*/*Lädt* kann er ein verlorenes *Laden erlauben* nicht sicher
+  erkennen. Wird die Wallbox entfernt, während der Wächter sie gesperrt oder gedrosselt hat, steht eine Zeile im Protokoll: dann das Laden an
+  der Box selbst erlauben. Vor einem Rückschritt auf 0.16.1 die Wallbox auf *Nur beobachten* stellen und prüfen, dass sie lädt.
 - **Nur beobachten:** keine Dienstaufrufe für eine Begrenzung, Pause oder Wiederholung. Nur eine noch ausstehende Freigabe (Laden wieder
   erlauben, Strom von vorher) geht noch raus.
 - **Box nicht erreichbar** (Online aus oder Sensor ohne Wert): Der Wächter steuert nichts, schreibt den Grund einmal ins Protokoll und
@@ -224,12 +231,15 @@ So verhält sich der Wächter:
   erreichbarer Box gibt er auf: eine Zeile und eine Benachrichtigung (über die eingetragenen Benachrichtigungsdienste) bitten, die Box zu
   prüfen und den Ladestrom bzw. das Laden selbst freizugeben. Danach gilt der Zustand als unbekannt.
 - **Jemand ändert den Strom:** Zeigt der Sensor nach etwa 30 s einen anderen Wert als den gesendeten (und keinen Rückfall auf den
-  Ersatzstrom), lässt der Wächter die Wallbox los und setzt nichts zurück.
+  Ersatzstrom), lässt der Wächter die Wallbox los, setzt nichts zurück und lässt sie 10 Minuten in Ruhe (kein Hin und Her mit einer anderen
+  Steuerung). Eine ausstehende Freigabe sendet er nur, solange die Box noch den gedrosselten Wert zeigt.
 - **Einphasig ladendes Auto:** Steht *Phasen* auf 3 und lädt das Auto mit etwa einer Phase mal dem erlaubten Strom, rechnet der Wächter mit
   einer Phase. Er schätzt das nur beim Laden und nicht in den 30 s nach einem geänderten Strom. Grenze: Nimmt das Auto weniger als den
   erlaubten Strom (z. B. Box 32 A, Auto einphasig 16 A), erkennt er es nicht; dann *Phasen* auf 1 oder den Höchststrom auf den Wert des Autos
-  stellen. Ein dreiphasiges Auto, das gegen Ende stark drosselt, kann kurz als einphasig gelten; eine Absenkung wirkt dann nicht und wird als
-  *nicht umgesetzt* gemeldet.
+  stellen. Hat das Auto in dieser Ladung schon dreiphasig geladen, bleibt es dreiphasig, auch wenn es gegen Ende stark drosselt. Beginnt eine
+  Ladung schon gedrosselt (z. B. fast voller Akku), kann ein dreiphasiges Auto bis zum Ende dieser Ladung als einphasig gelten; eine Absenkung
+  wirkt dann nicht und wird als *nicht umgesetzt* gemeldet. Die Schätzung gilt nur für die Absenkung: Eine Pause endet immer nach der
+  eingestellten Phasenzahl (sonst käme das Wiedererlauben zu früh).
 - **Abgelehnter Befehl:** Lehnt die Box einen Befehl ab, meldet der Dienst das laut Quellcode der Bibliothek 1.3.0 nicht als Fehler. Der Wächter prüft die
   Wirkung deshalb am Sensor *Eingestellter Ladestrom* und an der Leistung, wie bei anderen Geräten (*nicht umgesetzt*). Ohne diesen Sensor
   sieht er nur die Leistung.

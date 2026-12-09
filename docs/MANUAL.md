@@ -375,8 +375,8 @@ change dialog lets you adjust it.
 | Charging power | | required, sensor with the charging power |
 | Set charging current (sensor) | | optional, recommended: with it the guard checks whether the box took the value and notices when someone else changes the current |
 | Wallbox reachable (online) | | optional: while it is off the guard controls nothing |
-| Plug, Charging | | optional, only for the bug report |
-| Failsafe mode (binary sensor) | | optional: while it is on, a drop to a lower value counts as a fall-back of the box, not as a change by someone else |
+| Plug, Charging | | optional, recommended without an online sensor: the guard checks with them whether *allow charging* arrived (car plugged in and not charging = sent again) |
+| Failsafe mode (binary sensor) | | optional: while it is off the box cannot fall back (a lower value is always a change by someone else); on alone is no proof of a fall-back |
 | Fallback current of the wallbox | 0 (unknown) | optional: the current the box falls back to with its failsafe (KEBA: `keba.set_failsafe`) |
 | Minimum / maximum current | 6 / 16 A | 6 to 62 A allowed; the guard never sets more than the maximum current |
 | Phases | 3 | how many phases the **car** charges with (a one-phase car: 1); this type cannot switch phases |
@@ -389,8 +389,11 @@ How the guard behaves:
 - **Minimum gap:** at least 10 s between two changed commands, also for a repetition that brings another value. An earlier command waits
   and is sent then.
 - **Failsafe:** a wallbox with a failsafe falls back to its fallback current when no current command arrives for a while. So while the guard
-  holds a limit it sends the value again at the set interval. If the box falls back anyway (fallback current entered and shown, failsafe
-  mode on, or the repetition failed or is overdue), the guard sends its value again and writes a line; it does not let go because of it.
+  holds a limit it sends the value again at the set interval. If the box falls back anyway (fallback current entered and shown, or the
+  repetition failed or is overdue), the guard sends its value again and writes a line; it does not let go because of it. That holds **once
+  per intervention**: if the value drops below the held one again afterwards, it counts as a change by someone else and the guard lets go.
+  The sensor *Failsafe mode* only shows whether the failsafe is switched on: on alone is no proof of a fall-back, off rules it out. So the
+  guard never keeps fighting an automation that sets a lower current.
   **After a release the guard sends nothing any more:** with an active failsafe the box then falls back to its fallback current after the
   failsafe time and stays there. Use the failsafe only when something else sends regularly, otherwise switch it off. The guard does not set
   up the failsafe itself.
@@ -398,10 +401,15 @@ How the guard behaves:
   known, the maximum current. Never 0. At a restart, when the integration is unloaded and when switching to *Observe only* it releases
   everything this way and allows a pause it set itself again. What others set is left alone.
 - **Release checked:** about 30 s after the last release it checks with the sensor *Set charging current* whether the box shows the value.
-  If it still shows the old one, the guard sends again (one line). Without that sensor, and for *allow charging* (no sensor shows it), it
-  sends the release once more; that does no harm.
+  If it still shows the old one, the guard sends again (one line). Without that sensor it sends the release once more. *Allow charging* is
+  checked with the sensors *Plug* and *Charging* or the power: if the box charges, it arrived; if the car is plugged in and does not charge
+  90 s later, the guard sends it again, after 10 tries a line and a notification. Without these sensors it sends *allow charging* once more.
+  Note: if someone disables the box in exactly these seconds (app, RFID, another automation), the guard allows charging again.
 - **Pause not confirmed:** if the guard paused the box and no longer holds the pause (the control could not confirm it, restart, unload,
-  *Observe only*), it always allows charging again. The guard never leaves the box disabled.
+  *Observe only*), it allows charging again. If that does not work (box not reachable, command lost), it says so with a line and a
+  notification; without an online sensor and without *Plug*/*Charging* it cannot reliably see a lost *allow charging*. If the wallbox is
+  removed while the guard has it disabled or throttled, a line in the log says so: then allow charging at the box yourself. Before going back
+  to 0.16.1 set the wallbox to *Observe only* and check that it charges.
 - **Observe only:** no service calls for a limit, a pause or a repetition. Only a release still pending (allowing charging again, the current
   from before) still goes out.
 - **Box not reachable** (online off or a sensor without a value): the guard controls nothing, writes the reason to the log once and does not
@@ -410,12 +418,15 @@ How the guard behaves:
   a notification (through the notify services entered) ask to check the box and to release the current or charging yourself. Afterwards the
   state counts as unknown.
 - **Someone changes the current:** if the sensor shows a different value than the one sent after about 30 s (and no fall-back to the
-  fallback current), the guard lets go of the wallbox and sets nothing back.
+  fallback current), the guard lets go of the wallbox, sets nothing back and leaves it alone for 10 minutes (no back and forth with another
+  control). A pending release is sent only while the box still shows the throttled value.
 - **Car charging on one phase:** if *Phases* is 3 and the car charges with about one phase times the allowed current, the guard counts one
   phase. It estimates this only while charging and not in the 30 s after a changed current. Limit: if the car takes less than the allowed
-  current (e.g. box 32 A, one-phase car 16 A) it does not see it; then set *Phases* to 1 or the maximum current to the value of the car. A
-  three-phase car that throttles strongly near the end can count as one-phase for a while; a lowering then has no effect and is reported as
-  *not carried out*.
+  current (e.g. box 32 A, one-phase car 16 A) it does not see it; then set *Phases* to 1 or the maximum current to the value of the car. If
+  the car charged on three phases in this charge, it stays three-phase, also when it throttles strongly near the end. If a charge starts
+  throttled already (e.g. an almost full battery), a three-phase car may count as one-phase until that charge ends; a lowering then has no
+  effect and is reported as *not carried out*. The estimate is only for lowering: a pause always ends on the phases set (else allowing
+  charging again would come too early).
 - **Refused command:** if the box refuses a command, the service does not report this as an error according to the source code of the library 1.3.0. So the
   guard checks the effect with the sensor *Set charging current* and the power, as with other devices (*not carried out*). Without that
   sensor it only sees the power.
