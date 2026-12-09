@@ -360,9 +360,7 @@ class Waechter:
         self._ratchet = data.get("ratchet", {}) if isinstance(data.get("ratchet"), dict) else {}  # continues after a restart
         self._restore_due = load_restore_due(data.get("restore_due"))   # 0.16.2: a failed restore goes on after a restart
         self._evcc_orig = data.get("evcc_orig", {})
-        svc = data.get("wallbox_dienst") if isinstance(data.get("wallbox_dienst"), dict) else {}
-        for dev_id, link in self._svc.items():   # 0.16.2: owed give-backs and an own pause survive a restart
-            link.load(svc.get(dev_id))
+        self._svc_load(data.get("wallbox_dienst"))   # 0.16.2: owed give-backs and an own pause survive a restart
         self._plan_paused = bool(data.get("plan_paused"))  # resumed by the first cycle (the plan switch is off)
         self.pause = Pause.from_dict(data.get("pause"))   # a restart in the middle of a pause goes on with the rest of it
         self.reach = Reach.from_dict(data.get("reach"), dt_util.now())   # review 2: the time HA was off does not count
@@ -2910,6 +2908,21 @@ class Waechter:
         return wdn.problem(raw(d.get(wdn.D_ONLINE)), raw(d.get(D_POWER)), raw(d.get(D_CURRENT)), bool(d.get(wdn.D_ONLINE)),
                            bool(d.get(D_CURRENT)))
 
+    def _svc_load(self, svc: Any) -> None:
+        """The stored state of every wallbox driven by services (checks older than wdn.CHECK_MAX_AGE_S are dropped, review 6 K2).
+        Review 6 (K4): a removed device the guard still had disabled or throttled (a give-back owed) gets one line, so the user
+        allows charging at the box; nothing is sent to it any more (its services are gone with the device)."""
+        svc = svc if isinstance(svc, dict) else {}
+        now = dt_util.now().timestamp()
+        for dev_id, link in self._svc.items():
+            link.load(svc.get(dev_id), now)
+        for dev_id, st in svc.items():
+            if dev_id in self._svc or not isinstance(st, dict):
+                continue
+            if st.get("disabled") or st.get("owed"):
+                name = str(st.get("name") or "") or self.t("svc_removed_noname")
+                self._log(Action(dev_id, "log", None, self.t("svc_removed_open", name=name), False), False)
+
     def _svc_sensor(self, d: dict[str, Any]) -> float | None:
         """The current the box shows (optional sensor *set current*); None without one."""
         return self._float(d.get(D_CURRENT)) if d.get(D_CURRENT) else None
@@ -2956,10 +2969,21 @@ class Waechter:
                     _LOGGER.warning("Service command %s for %s failed at the stop: %s", cmd, dev_id, err)
 
     def _svc_foreign(self, dev_id: str, d: dict[str, Any]) -> None:
-        """Someone else changed the current the guard held: it lets go, nothing is set back (as with the battery settings)."""
-        self.guard.let_go(dev_id)
+        """Someone else changed the current the guard held: it lets go, nothing is set back (as with the battery settings).
+        Review 6 (M2): the device rests for MISS_REST_MIN (no back and forth with another control)."""
+        self.guard.let_go(dev_id, dt_util.now())
         cur = self._svc_sensor(d)
-        self._svc_line(dev_id, "svc_foreign", a=cur if cur is not None else 0.0)
+        self._svc_line(dev_id, "svc_foreign", a=cur if cur is not None else 0.0, min=MISS_REST_MIN)
+
+    def _svc_charging(self, d: dict[str, Any]) -> bool | None:
+        """Review 6 (M3): whether the box charges (binary sensors *Charging* and *Plug*, the power), for the check of the allow
+        command; None when it cannot be told."""
+        def raw(eid: str | None) -> str | None:
+            st = self.hass.states.get(eid) if eid else None
+            return None if st is None else st.state
+
+        p = self._power_kw(d.get(D_POWER), bool(d.get(D_POWER_INVERT))) if d.get(D_POWER) else None
+        return wdn.charging_state(raw(d.get(wdn.D_CHARGING)), raw(d.get(wdn.D_PLUG)), p * 1000.0 if p is not None else None)
 
     async def _svc_exec(self, a: Action, d: dict[str, Any]) -> None:
         dev_id = a.device_id
@@ -2967,6 +2991,8 @@ class Waechter:
         if link is None:
             return
         hold = dev_id in self.guard.interventions
+        if a.kind == "wb_pause":   # review 6 (M1): the pause is resumed on the phases set, never on the estimate
+            wdn.pause_phases(self.guard.interventions.get(dev_id), d)
         why = self._svc_problem(d)
         out = wdn.decide(link, a.kind, a.value, hold, dt_util.now().timestamp(), why, self._svc_sensor(d),
                          immediate=self._svc_unsub is None)   # no timer (start, unload): no waiting
@@ -2995,9 +3021,11 @@ class Waechter:
             holding = self.executing and iv is not None and not d.get(D_OBSERVE)
             why, sensor = self._svc_problem(d), self._svc_sensor(d)
             fs = d.get(wdn.D_FAILSAFE)
-            link.failsafe_on = bool(fs) and self._is_on(fs, False)
+            # review 6 (W2): None without the sensor, off = the box cannot fall back, on = it can (no proof by itself)
+            fs_state = self._state(fs)   # None without the sensor or without a state: not known
+            link.failsafe_on = None if fs_state is None else fs_state.state == "on"
             paused = bool(isinstance(iv, dict) and iv.get("paused"))
-            for ev in wdn.tick(link, now.timestamp(), holding, why, sensor, paused):
+            for ev in wdn.tick(link, now.timestamp(), holding, why, sensor, paused, self._svc_charging(d)):
                 changed = True
                 if ev[0] == "down":
                     self._svc_line(dev_id, "svc_down", why=self.t("svc_why_" + ev[1]))
@@ -3010,8 +3038,13 @@ class Waechter:
                 elif ev[0] == "foreign":
                     self._svc_foreign(dev_id, d)
                     holding = False
+                elif ev[0] == "moot":   # review 6 (K2): the box shows another value meanwhile: the give-back is dropped
+                    self._svc_line(dev_id, "svc_moot", a=sensor if sensor is not None else 0.0)
                 elif ev[0] == "not_taken":
-                    self._svc_line(dev_id, "svc_not_taken", what=self.t("svc_what_" + ev[1]), s=int(wdn.LAG_S))
+                    if ev[1] == wdn.ENABLE:   # review 6 (M3): checked at the charging state
+                        self._svc_line(dev_id, "svc_not_charging", s=int(wdn.ENABLE_CHECK_S))
+                    else:
+                        self._svc_line(dev_id, "svc_not_taken", what=self.t("svc_what_" + ev[1]), s=int(wdn.LAG_S))
                 elif ev[0] == "give_up":
                     await self._svc_give_up(dev_id, d, ev[1])
                 elif ev[0] == "send":
@@ -3520,7 +3553,9 @@ class Waechter:
             "ratchet": self._ratchet,
             **({"restore_due": self._restore_due} if self._restore_due else {}),   # 0.16.2: only while one is owed
             "evcc_orig": self._evcc_orig,
-            "wallbox_dienst": {k: v.to_dict() for k, v in getattr(self, "_svc", {}).items()},
+            # the name only for the line after a removal (review 6, K4); this store stays local, it is never sent
+            "wallbox_dienst": {k: {**v.to_dict(), "name": str((self.raw_devices.get(k) or {}).get(D_NAME) or "")}
+                               for k, v in getattr(self, "_svc", {}).items()},
             "plan_paused": self._plan_paused,
             "day_peaks": self.day_peaks,
             "weekly": self.weekly,

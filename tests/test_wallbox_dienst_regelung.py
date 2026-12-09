@@ -112,11 +112,13 @@ class Loop:
             if not self.execute or a.kind not in wd.ACTION_CMD:
                 continue
             hold = a.device_id in self.guard.interventions
+            if a.kind == "wb_pause":   # review 6 (M1): resumed on the phases set, as the coordinator does
+                wd.pause_phases(self.guard.interventions.get("wb"), self.d)
             out = wd.decide(self.link, a.kind, a.value, hold, self.ts, self.why(), self.sensor(), immediate)
             if out[0] == "send":
                 self.send(out[1], out[2], hold)
             elif out[0] == "foreign":
-                self.guard.let_go("wb")
+                self.guard.let_go("wb", self.now)   # review 6 (M2): the device rests
             elif out[0] == "down" and out[2]:
                 self.lines.append(f"Wallbox nicht erreichbar ({out[1]})")
 
@@ -132,7 +134,7 @@ class Loop:
                 if ev[0] == "send":
                     self.send(ev[1], ev[2], holding and ev[3] not in ("owed", "again", "verify"), verify=ev[3] == "verify")
                 elif ev[0] == "foreign":
-                    self.guard.let_go("wb")   # as the coordinator does (review 5, K9: a pause marker stays)
+                    self.guard.let_go("wb", self.now)   # as the coordinator does (review 5 K9: a pause marker stays; review 6 M2: rest)
                     holding = False
                     self.lines.append("fremd geändert")
                 elif ev[0] in ("unpaused", "give_up", "failsafe", "not_taken"):

@@ -242,8 +242,10 @@ class FailsafeFallbackTest(unittest.TestCase):
         self.assertIn(("current", 10), sends(ev))
 
     def test_failsafe_sensor_on(self):
+        """Review 6 (W2): the sensor on alone is no proof any more; with an overdue repetition it is a fall-back."""
         k = self.held()
         k.failsafe_on = True
+        k.sent_at = T + 20
         ev = wd.tick(k, T + 60, True, None, 6.0, False)
         self.assertIn(("current", 10), sends(ev))
         self.assertNotIn(("foreign",), ev)

@@ -1017,14 +1017,18 @@ class Guard:
         self._pending.pop(dev_id, None)
         self._rest_until[dev_id] = now + timedelta(minutes=MISS_REST_MIN)
 
-    def let_go(self, dev_id: str) -> None:
+    def let_go(self, dev_id: str, now: datetime | None = None) -> None:
         """0.16.2: someone else took the device over (a wallbox driven by services whose held current was changed meanwhile):
-        the intervention ends without a command, nothing is given back. A pause marker stays (the caller never lets go of it)."""
+        the intervention ends without a command, nothing is given back. A pause marker stays (the caller never lets go of it).
+        Review 6 (M2): with `now` the device is then left alone for MISS_REST_MIN like a device that did not follow - no back and
+        forth with another control that keeps setting its value (many commands, a line every minute)."""
         iv = self.interventions.get(dev_id)
         if isinstance(iv, dict) and iv.get("paused"):
             return
         self.interventions.pop(dev_id, None)
         self._pending.pop(dev_id, None)
+        if now is not None and dev_id in self.devices:
+            self._rest_until[dev_id] = now + timedelta(minutes=MISS_REST_MIN)
 
     def _pause_failed(self, dev_id: str, now: datetime) -> None:
         """A wallbox pause that did not show after its repetition (review 27.11.2026): the wallbox was never paused, so nothing is

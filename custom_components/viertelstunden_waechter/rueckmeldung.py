@@ -27,7 +27,9 @@ MAX_KONTAKT = 200
 
 ZUSTIMMUNG = 2      # Version des Zustimmungstexts: 2 = Monatskennung, Zusatzwerte, alle Zwecke genannt
 KATALOG = 1         # Fassung des Datenkatalogs (Datenschutzseite, Abschnitt "daten-teilen"), der beim Ja zugestimmt wurde;
-                    # nur lokal gemerkt ("katalog"), nie gesendet
+                    # nur lokal gemerkt ("katalog"), nie gesendet. Entscheidung 08.12.2026: neue Felder unter der bestehenden
+                    # Zustimmung (z. B. einrichtung.wallbox_dienst, 0.16.2) erhöhen die Nummer nicht, es gibt keine neue
+                    # Bestätigung; die Zeile auf der Datenschutzseite muss vor dem Release veröffentlicht sein.
 DATENSCHUTZ = "https://www.aiwhatelse.eu/datenschutz/?lang={lang}#daten-teilen"   # vollständige Liste: was wann gesendet wird und warum
 MAX_KENNUNGEN = 3   # laufender Monat und die zwei davor: der Dienst hält eine Kennung bis 60 Tage nach ihrer letzten Meldung
 SEIT_KLASSEN = ((1, "0-1"), (3, "1-3"), (6, "3-6"))   # Monate -> Klasse, darüber ">6"

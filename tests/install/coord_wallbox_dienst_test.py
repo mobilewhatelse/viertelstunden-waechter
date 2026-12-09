@@ -410,6 +410,7 @@ class Review5Tests(Base):
 
     def test_w3_without_sensor_enable_sent_once_more(self):
         w = make(self.clock, sensor=False)
+        w.states[POWER] = "0"   # paused; no plug sensor: the charging state is not known (review 6, M3), sent once more
         w._svc["keba"].sent("disable", None, True, self.clock.now.timestamp())
         self.clock.add(30)
         w.guard.interventions["keba"] = {"since": self.clock.now.isoformat()}
@@ -441,11 +442,15 @@ class Review5Tests(Base):
         self.assertTrue(link.disabled)
 
     def test_m2_failsafe_fall_back_is_sent_again(self):
+        """Review 6 (W2): the failsafe sensor on is no proof by itself - here a repetition failed before the box fell back."""
         w = make(self.clock, failsafe_entity=FAILSAFE)
         w.guard.interventions["keba"] = {"since": self.clock.now.isoformat()}
         run(w._exec(Action("keba", "set_current", 10, "10 A", False)))
         steps(self, w, 40)
         w.states[FAILSAFE] = "on"
+        w.fail = RuntimeError("keba nicht erreichbar")
+        steps(self, w, 15)               # a repetition fails
+        w.fail = None
         w.states[CURRENT] = "6"          # the box fell back
         steps(self, w, 5)
         self.assertIn("keba", w.guard.interventions, "no foreign change")
@@ -504,8 +509,141 @@ class Review5Tests(Base):
         w._svc["keba"].owe("current", 16, self.clock.now.timestamp())
         data = json.loads(json.dumps(co.Waechter._data(w)))
         self.assertEqual(data["wallbox_dienst"]["keba"]["owed"], [["current", 16]])
+        w2 = make(self.clock)
+        w2._svc_load(data["wallbox_dienst"])   # what async_start calls with this key
+        self.assertEqual(w2._svc["keba"].owed, [["current", 16]])
         src = Path(co.__file__).read_text(encoding="utf-8")
-        self.assertIn('svc = data.get("wallbox_dienst")', src, "async_start loads this key")
+        self.assertIn('self._svc_load(data.get("wallbox_dienst"))', src, "async_start loads this key")
+
+
+PLUG, CHARGING = "binary_sensor.keba_plug", "binary_sensor.keba_charging_state"
+
+
+class Review6Tests(Base):
+    """The findings of review 6 (REVIEW6_WAECHTER_0162_KEBA.md) in the coordinator."""
+
+    def test_w1_stop_with_a_waiting_lowering(self):
+        w = full(make(self.clock))
+        w.executing = True
+        w.guard.interventions["keba"] = {"since": self.clock.now.isoformat(), "orig_current": 16}
+        run(w._exec(Action("keba", "set_current", 10, "10 A", False)))
+        self.clock.add(5)
+        run(w._exec(Action("keba", "set_current", 8, "8 A", False)))   # waits for the gap
+        self.assertEqual(self.amps(w), [10])
+        w._svc_unsub = mock.MagicMock()
+        run(w.async_stop())
+        self.assertEqual(self.amps(w)[-1], 16, w.calls)
+        self.assertNotIn(8, self.amps(w), "the waiting lowering never goes out")
+        self.assertEqual(w.states[CURRENT], "16")
+        data = json.loads(json.dumps(w._store.async_save.call_args[0][0]))
+        self.assertFalse([o for o in data["wallbox_dienst"]["keba"]["owed"] if o[0] == "current" and o[1] < 16])
+
+    def test_w2_automation_with_failsafe_sensor_on(self):
+        w = make(self.clock, failsafe_entity=FAILSAFE)
+        w.states[FAILSAFE] = "on"
+        w.guard.interventions["keba"] = {"since": self.clock.now.isoformat()}
+        run(w._exec(Action("keba", "set_current", 10, "10 A", False)))
+        steps(self, w, 40)
+        orig = w._call
+
+        async def automation(domain, service, data):   # an automation sets 8 A again after every command
+            await orig(domain, service, data)
+            if service == "set_current":
+                w.states[CURRENT] = "8"
+
+        w._call = automation
+        w.states[CURRENT] = "8"
+        n = len(self.amps(w))
+        steps(self, w, 300)
+        self.assertNotIn("keba", w.guard.interventions, "the guard lets go")
+        self.assertLessEqual(len(self.amps(w)) - n, 2, self.amps(w)[n:])
+        self.assertEqual(w.states[CURRENT], "8")
+
+    def test_w2_failsafe_sensor_off_rules_out_a_fall_back(self):
+        w = make(self.clock, failsafe_entity=FAILSAFE, fallback_current=6)
+        w._svc = {"keba": wd.ServiceLink(6, 16, 15, 6)}
+        w.guard.interventions["keba"] = {"since": self.clock.now.isoformat()}
+        run(w._exec(Action("keba", "set_current", 10, "10 A", False)))
+        steps(self, w, 40)
+        w.states[CURRENT] = "6"
+        steps(self, w, 5)
+        self.assertIs(w._svc["keba"].failsafe_on, False)
+        self.assertNotIn("keba", w.guard.interventions, "failsafe off: 6 A is someone else")
+
+    def test_m1_pause_resumed_on_the_phases_set(self):
+        w = make(self.clock, may_pause=True)
+        now = self.clock.now.isoformat()
+        w.guard.interventions["keba"] = {"since": now, "phases": 1, "one_phase": True,
+                                         "paused": {"since": now, "phases": 1, "new_iv": True}}
+        run(w._exec(Action("keba", "wb_pause", None, "pausiert", False)))
+        iv = w.guard.interventions["keba"]
+        self.assertEqual((iv["paused"]["phases"], iv["phases"], iv["one_phase"]), (3, 3, False))
+
+    def test_m2_rest_after_someone_else(self):
+        w = make(self.clock)
+        w.guard.interventions["keba"] = {"since": self.clock.now.isoformat()}
+        run(w._exec(Action("keba", "set_current", 8, "8 A", False)))
+        self.clock.add(40)
+        w.states[CURRENT] = "12"
+        run(w._svc_step(self.clock.now))
+        self.assertNotIn("keba", w.guard.interventions)
+        self.assertGreaterEqual(w.guard._rest_until["keba"], self.clock.now + timedelta(minutes=10))
+        self.assertTrue(any("10 min in Ruhe" in ln for ln in w.lines), w.lines)
+
+    def test_m3_enable_sent_again_until_the_box_charges(self):
+        w = make(self.clock, online=False, plug_entity=PLUG, charging_entity=CHARGING)
+        w.states.update({PLUG: "on", CHARGING: "off", POWER: "0"})
+        w._svc["keba"].sent("disable", None, True, self.clock.now.timestamp())
+        self.clock.add(30)
+        run(w._exec(Action("keba", "wb_resume", None, "erlaubt", False)))
+        steps(self, w, 200)                 # the box was gone (WLAN), both enable commands got lost
+        self.assertGreater(w.calls.count(("keba.enable", {})), 2, w.calls)
+        w.states.update({CHARGING: "on", POWER: "11000"})
+        n = w.calls.count(("keba.enable", {}))
+        steps(self, w, 300)
+        self.assertLessEqual(w.calls.count(("keba.enable", {})), n + 1, "charging: done")
+        self.assertFalse(w._svc["keba"].checks)
+
+    def test_m3_enable_given_up_with_a_notification(self):
+        w = make(self.clock, online=False, plug_entity=PLUG, charging_entity=CHARGING)
+        w.states.update({PLUG: "on", CHARGING: "off", POWER: "0"})
+        w._svc["keba"].sent("disable", None, True, self.clock.now.timestamp())
+        self.clock.add(30)
+        run(w._exec(Action("keba", "wb_resume", None, "erlaubt", False)))
+        steps(self, w, 3600)
+        push = [c for c in w.calls if c[0] == "notify.handy"]
+        self.assertEqual(len(push), 1, w.lines)
+        self.assertIn("erlaube das Laden selbst", push[0][1]["message"])
+
+    def test_k2_owed_release_dropped_when_set_by_hand_meanwhile(self):
+        w = make(self.clock)
+        w.guard.interventions["keba"] = {"since": self.clock.now.isoformat()}
+        run(w._exec(Action("keba", "set_current", 6, "6 A", False)))
+        w.states[ONLINE] = "off"
+        w.guard.interventions.pop("keba")
+        run(w._exec(Action("keba", "set_current", 16, "16 A", False)))
+        stored = json.loads(json.dumps({"keba": w._svc["keba"].to_dict()}))
+        self.clock.add(3 * 86400)
+        w2 = make(self.clock)
+        w2._log = lambda a, shadow, **_: w2.lines.append(a.text)
+        w2._svc_load(stored)
+        w2.states[CURRENT] = "10"            # set by hand while Home Assistant was off
+        steps(self, w2, 30)
+        self.assertEqual(self.amps(w2), [], w2.lines)
+        self.assertTrue(any("anders gesetzt" in ln for ln in w2.lines), w2.lines)
+
+    def test_k4_removed_device_still_disabled_gets_a_line(self):
+        w = make(self.clock)
+        w._svc_load({"keba": {}, "alt": {"disabled": True, "owed": [["enable", None]], "name": "Garage"},
+                     "ok": {"disabled": False, "owed": []}})
+        lines = [ln for ln in w.lines if "entfernt" in ln]
+        self.assertEqual(len(lines), 1, w.lines)
+        self.assertIn("Garage", lines[0])
+
+    def test_k4_name_kept_in_the_store(self):
+        w = full(make(self.clock))
+        data = json.loads(json.dumps(co.Waechter._data(w)))
+        self.assertEqual(data["wallbox_dienst"]["keba"]["name"], "Carport")
 
 
 def _data_svc(self):

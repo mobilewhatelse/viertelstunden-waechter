@@ -90,9 +90,7 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(s["box_model"], "andere")
         for key in ("service_current", "service_pause", "service_resume"):
             self.assertIn(s[key], (None, ""), key)
-        src = _src("config_flow.py").replace(chr(13), "")
-        self.assertIn("for key in (wdn.D_SVC_CURRENT, wdn.D_SVC_PARAM):" + chr(10) + "        s[vol.Required(key", src,
-                      "the service for the current stays required")
+        # that the service for the current stays required is checked with the real form (tests/install/coord_wallbox_flow_test.py)
 
     def test_change_dialog_shows_the_derived_choice(self):
         s = self.schema({"kind": "wallbox_service", "name": "Box", "service_current": "easee.set_charger_dynamic_limit"})
@@ -100,13 +98,8 @@ class SetupTest(unittest.TestCase):
         s = self.schema({"kind": "wallbox_service", "name": "Box", "service_current": "keba.set_current"})
         self.assertEqual(s["box_model"], "keba")
 
-    def test_two_steps_for_a_new_device(self):
-        src = _src("config_flow.py")
-        user = _method(src, "ServiceWallboxFlow", "async_step_user")
-        self.assertIn("wdn.D_MODEL", user)
-        self.assertIn("async_step_details", user)
-        details = _method(src, "ServiceWallboxFlow", "async_step_details")
-        self.assertIn("wdn.prefill(", details)
+    # review 6 (K11): the two steps, an error in the second step and the switch KEBA -> Other are tested as a real flow of Home
+    # Assistant in tests/install/coord_wallbox_flow_test.py (before only read from the source here)
 
 
 class TextTest(unittest.TestCase):
@@ -128,16 +121,8 @@ class TextTest(unittest.TestCase):
 
 
 class PrivacyTest(unittest.TestCase):
-    def test_statistics_only_with_switch_and_consent(self):
-        body = _method(_src("coordinator.py"), "Waechter", "_usage_step")
-        self.assertIn("self.share_usage and rm.faellig", body)
-        block = body[body.index("if self.check_consent():"):body.index("daten = rm.statistik(")]
-        self.assertIn('einrichtung["wallbox_dienst"]', block, "only under check_consent()")
-
-    def test_bug_report_with_the_same_field(self):
-        body = _method(_src("coordinator.py"), "Waechter", "build_report")
-        self.assertIn('overview["wallbox_dienst"]', body)
-        self.assertIn("self.share_usage and self.check_consent()", body)
+    # review 6 (K11): "only with the switch and the consent" in the statistics and the bug report is tested on the behaviour of the
+    # real coordinator in tests/install/coord_wallbox_auswahl_test.py (before here only as lines of the source)
 
     def test_not_in_the_overview_of_the_feedback(self):
         body = _method(_src("coordinator.py"), "Waechter", "setup_overview")
@@ -156,8 +141,13 @@ class PrivacyTest(unittest.TestCase):
             self.assertNotIn("D_SVC_", body, name)
 
     def test_whitelist_used(self):
-        body = Path(wd.__file__).read_text(encoding="utf-8")
-        self.assertIn("ERLAUBT", body[body.index("def klassen"):])
+        """Review 6 (K11): behaviour, not the source - whatever model() returns, only the keys of ERLAUBT come out."""
+        from unittest import mock
+        with mock.patch.object(wd, "model", lambda d: "meine_box.geheim"):
+            self.assertIsNone(wd.klassen([{"kind": "wallbox_service"}]))
+        with mock.patch.object(wd, "model", side_effect=["keba", "geheim", "andere"]):
+            out = wd.klassen([{"kind": "wallbox_service"}] * 3)
+        self.assertEqual(out, {"andere": 1, "keba": 1})
 
 
 if __name__ == "__main__":

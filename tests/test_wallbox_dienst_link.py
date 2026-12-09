@@ -97,7 +97,7 @@ class GapTest(unittest.TestCase):
         k.sent("current", 12, True, T, 16.0)
         wd.decide(k, "set_current", 10, True, T + 2, None, 16.0)
         wd.decide(k, "set_current", 8, True, T + 3, None, 16.0)
-        self.assertEqual(k.queue, [["current", 8]])
+        self.assertEqual(k.queue, [["current", 8, True]], "review 6 (W1): a waiting limit is marked as one")
 
     def test_a_repetition_of_the_same_value_is_no_change(self):
         k = link()
@@ -223,9 +223,10 @@ class ForeignTest(unittest.TestCase):
         k = link()
         k.sent("current", 8, True, T, 16.0)
         self.assertFalse(k.foreign(16.0, T + 10), "within the lag the old value is normal")
-        self.assertFalse(k.foreign(8.0, T + 40))
         self.assertFalse(k.foreign(16.0, T + 40), "the value from before: the box did not follow")
         self.assertTrue(k.foreign(11.0, T + 40))
+        self.assertFalse(k.foreign(8.0, T + 40))
+        self.assertTrue(k.foreign(16.0, T + 45), "review 6: the box showed 8 A, so 16 A later is someone else")
         ev = wd.tick(k, T + 40, True, None, 11.0, False)
         self.assertEqual(ev, [("foreign",)])
         self.assertIsNone(k.held)
