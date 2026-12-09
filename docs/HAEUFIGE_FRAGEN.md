@@ -385,6 +385,14 @@ WLAN und die Integration des Geräts. Eine kurze Lücke wird nicht gemeldet, und
 einmal in 6 Stunden und noch einmal, wenn es wieder da ist. Die Zeile steht immer im Protokoll, als Meldung nur mit *Meldung bei Eingriff*. Sie sagt nur, dass kein Zustand
 kommt, nicht, dass das Gerät defekt ist; der *Geräte-Check* ist etwas anderes.
 
+**Warum steht der Geräte-Check bei meiner Wallbox auf „lernt noch (0 von 3 Ladungen)“, obwohl ich schon geladen habe?**
+Der Check lernt aus Ladungen, die sich sauber messen lassen. Eine Ladung zählt nur, wenn alles zugleich zutrifft: Die Wallbox lädt mit **mehr als 1000 W**, der Wächter hat
+**nicht eingegriffen** (nicht gedrosselt, nicht pausiert), Ladestrom und Phasenzahl bleiben **10 Minuten lang gleich** (ändert sich der Strom, zum Beispiel beim Laden mit
+Überschuss, auch über evcc, beginnt das Fenster neu), der Ladestand des Autos liegt **unter 85 %** (falls bekannt; darüber begrenzt sich das Auto selbst) und die
+Außentemperatur liegt **bei mindestens 0 °C** (falls bekannt). Zwei Alltagsladungen zählen deshalb oft noch nicht. Das ist kein Fehler und kein defektes Gerät: Der Check urteilt
+erst nach drei solchen Ladungen, damit er keine falschen Hinweise gibt, und meldet bis dahin nichts. Du musst nichts einstellen; eine Ladung mit festem Strom (zum Beispiel
+10 A oder 16 A, mindestens 10 Minuten) und ohne Eingriff beschleunigt das Lernen.
+
 **Was ändert die Strategie (*Strenge Reihenfolge* oder *Geringster Komfortverlust*)?**
 *Strenge Reihenfolge* arbeitet wie eine feste Liste: erst Priorität 1 ganz ausreizen, dann 2, dann 3. *Geringster Komfortverlust* nimmt die günstigste Kombination
 (Summe der Prioritäten), die reicht. Beispiel: 0,7 kW zu viel, Pool Priorität 1, Wallbox 3: nur der Pool geht aus, das Auto lädt weiter. Es macht nur einen

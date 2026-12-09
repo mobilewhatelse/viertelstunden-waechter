@@ -380,6 +380,14 @@ Wi-Fi and the integration of the device. A short gap is not announced, and the t
 hours, and once more when it is back. The line is always in the log, as a message only with *Message on intervention*. It only says that no state comes, not
 that the device is faulty; the *device check* is a different thing.
 
+**Why does the device check show "still learning (0 of 3 charges)" for my wallbox although I have already charged?**
+The check learns from charges that can be measured cleanly. A charge counts only if everything holds at the same time: the wallbox charges with **more than 1000 W**, the
+guard **did not intervene** (no throttling, no pause), charging current and number of phases stay **the same for 10 minutes** (if the current changes, for example when
+charging with surplus, also through evcc, the window starts again), the state of charge of the car is **below 85 %** (if known; above it the car limits by itself) and the
+outdoor temperature is **at least 0 °C** (if known). Two everyday charges therefore often do not count yet. This is not a fault and not a broken device: the check judges
+only after three such charges so that it gives no false hints, and reports nothing until then. You need not set anything; a charge with a fixed current (for example
+10 A or 16 A, at least 10 minutes) and without an intervention speeds up the learning.
+
 **What does the strategy change (*Strict order* or *Least loss of comfort*)?**
 *Strict order* works like a fixed list: first use priority 1 completely, then 2, then 3. *Least loss of comfort* takes the cheapest combination (sum of the
 priorities) that is enough. Example: 0.7 kW too much, pool priority 1, wallbox 3: only the pool goes off, the car keeps charging. It only makes a difference when several
