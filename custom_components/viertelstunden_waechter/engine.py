@@ -274,6 +274,14 @@ def saved_budget_cap(allowed: float, target: float, rest_h: float, cushion: floa
     return target + max(0.0, ((allowed - target) * rest_h - cushion) / rest_h)
 
 
+def _real_s(a: datetime, b: datetime) -> float:
+    """Seconds from `a` to `b` in real time. Two times with the same ZoneInfo subtract as wall-clock times in Python, an hour off
+    over a change of time (review 7, K4); timestamps do not. Times without a zone stay as they are."""
+    if a.tzinfo is None or b.tzinfo is None:
+        return (b - a).total_seconds()
+    return b.timestamp() - a.timestamp()
+
+
 def _as_dt(raw: Any) -> datetime | None:
     """A stored time (ISO text) or a datetime; None if it is neither."""
     if isinstance(raw, datetime):
@@ -734,14 +742,14 @@ class Guard:
             midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
             old = self._pc_day.get(key)
             if old is not None and old.get("day") == at.strftime("%Y-%m-%d"):
-                old["s"] += max(0.0, min(60.0, (midnight - at).total_seconds()))
+                old["s"] += max(0.0, min(60.0, _real_s(at, midnight)))
                 self._pc_longest(old, start, midnight)
             at, new_day = midnight, True
         b = self._pc_today(dev_id, shadow, now)
         if new_day:
             b["n"] = b.get("n", 0) + 1
         if at is not None:
-            b["s"] += max(0.0, min(60.0, (now - at).total_seconds()))
+            b["s"] += max(0.0, min(60.0, _real_s(at, now)))
         self._pc_longest(b, start, now)
         self._pc_at[key] = now
         return b
@@ -754,7 +762,8 @@ class Guard:
         day0 = now.replace(hour=0, minute=0, second=0, microsecond=0) if b.get("day") == now.strftime("%Y-%m-%d") else None
         if day0 is None:   # the old day at midnight: `now` is that midnight
             day0 = now - timedelta(days=1)
-        b["max_s"] = max(float(b.get("max_s") or 0.0), (now - max(start, day0)).total_seconds())
+        # review 7 (K4): real time - with the same ZoneInfo Python subtracts wall-clock times (an hour off in the night of the change)
+        b["max_s"] = max(float(b.get("max_s") or 0.0), _real_s(max(start, day0), now))
 
     def pc_day_info(self, dev_id: str, now: datetime, observed: bool = False) -> dict[str, Any] | None:
         """0.16.2, for testers: today's precautionary locks of the device (number, minutes, longest in minutes, freed by the

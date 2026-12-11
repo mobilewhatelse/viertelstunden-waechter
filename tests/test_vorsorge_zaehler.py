@@ -5,7 +5,7 @@ Only shown (status attribute and log), the lock itself does not change. Offline,
 from __future__ import annotations
 
 import unittest
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 from sim import START, engine
 from test_vorsorge import LIMIT, MARGIN, Pump, R, drive, hp, texts
@@ -108,6 +108,56 @@ class CountTests(unittest.TestCase):
         kinds = [(round(t, 2), a.kind) for t, a in log if a.kind != "log"]
         self.assertEqual(kinds, [(0.0, "battery_release"), (30.0, "battery_restore"), (60.0, "battery_release"),
                                  (90.0, "battery_restore")])
+
+
+class TimeChangeTests(unittest.TestCase):
+    """Review 7 (K4): the longest lock of the day in the night of the change of time. Home Assistant gives `now` with a ZoneInfo;
+    midnight from now.replace() has the same tzinfo, and Python then subtracts wall-clock times: one hour too much in March,
+    one too little in October. The minutes must be real time, as the rest after the run already is (_pc_follow)."""
+
+    def _tz(self):
+        try:
+            from zoneinfo import ZoneInfo
+            return ZoneInfo("Europe/Vienna")
+        except Exception:  # noqa: BLE001 - no time zone data on this system
+            self.skipTest("no tz data")
+
+    def _held(self, start_utc, minutes):
+        """A lock taken at `start_utc` and held for `minutes` (house always at 5.5 kW), steps of 20 s in real time, `now` local."""
+        tz = self._tz()
+        guard, pump = engine.Guard([hp(start_max_min=240, start_day_h=0)]), Pump()
+        now = None
+        for i in range(int(minutes * 3) + 1):
+            now = (start_utc + timedelta(seconds=20 * i)).astimezone(tz)
+            r = pump.reading()
+            pump.apply(guard.step(now, 5.5 + (r.power_w or 0.0) / 1000.0, None, {"hp": r}, LIMIT, MARGIN, True))
+        self.assertTrue(pump.locked, "still locked at the end")
+        return guard, now
+
+    def test_spring_28_03_2027_at_03_30(self):
+        # locked at 23:40 CET on 27.03.; at 02:00 CET the clock jumps to 03:00 CEST; 03:30 CEST is 2.5 h after midnight, not 3.5 h
+        start = datetime(2027, 3, 27, 22, 40, tzinfo=timezone.utc)
+        guard, now = self._held(start, 20 + 150)
+        self.assertEqual(now.strftime("%d.%m. %H:%M %Z"), "28.03. 03:30 CEST")
+        info = guard.pc_day_info("hp", now)
+        self.assertAlmostEqual(info["longest_min"], 150, delta=1)
+        self.assertAlmostEqual(info["min"], 150, delta=1)
+
+    def test_autumn_31_10_2027_at_02_30_after_the_change(self):
+        # locked at 23:50 CEST on 30.10.; at 03:00 CEST the clock goes back to 02:00 CET; 02:30 CET (the second 02:30) is 3.5 h
+        # after midnight, not 2.5 h (within the maximum duration of 240 min)
+        start = datetime(2027, 10, 30, 21, 50, tzinfo=timezone.utc)
+        guard, now = self._held(start, 10 + 210)
+        self.assertEqual(now.strftime("%d.%m. %H:%M %Z"), "31.10. 02:30 CET")
+        info = guard.pc_day_info("hp", now)
+        self.assertAlmostEqual(info["longest_min"], 210, delta=1)
+        self.assertAlmostEqual(info["min"], 210, delta=1)
+
+    def test_a_normal_night_is_unchanged(self):
+        start = datetime(2027, 1, 11, 22, 40, tzinfo=timezone.utc)   # 23:40 CET, no change of time
+        guard, now = self._held(start, 20 + 150)
+        info = guard.pc_day_info("hp", now)
+        self.assertAlmostEqual(info["longest_min"], 150, delta=1)
 
 
 if __name__ == "__main__":
