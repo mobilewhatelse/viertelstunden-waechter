@@ -70,6 +70,34 @@ class NoteMarkTests(unittest.TestCase):
     def test_a_real_action_is_no_notice(self):
         self.assertFalse(self.entry(Action("wb", "set_current", 10, "Wallbox 16 A -> 10 A", True), False)["note"])
 
+    def test_limit_lost_and_unconfirmed_are_notices(self):
+        """Review 7, K1: 'limit cannot be held' (engine: notify) and 'command not carried out' (engine: unconfirmed) switch
+        nothing; they stood as 'switched'."""
+        for kind, text in (("notify", "Grenze nicht zu halten: Prognose 11,2 kW"),
+                           ("unconfirmed", "Wallbox: Befehl nicht umgesetzt (Ladestrom bleibt 16 A)")):
+            e = self.entry(Action("" if kind == "notify" else "wb", kind, None, text), False)
+            self.assertTrue(e["note"], kind)
+            self.assertFalse(e["shadow"], kind)
+            e = self.entry(Action("" if kind == "notify" else "wb", kind, None, text), True)   # observed stays observed
+            self.assertFalse(e["note"], kind)
+            self.assertTrue(e["shadow"], kind)
+
+    def test_every_real_command_stays_switched(self):
+        """Review 7, K1: only log, notify and unconfirmed are notices; every kind that writes to a device stays 'switched'
+        (a repeated command after a missed check keeps the kind of the command)."""
+        for kind in ("set_current", "set_phase", "set_value", "turn_off", "turn_on", "script_on", "script_off",
+                     "battery_release", "battery_restore", "wb_pause", "wb_resume", "pc_switch_off", "pc_switch_on"):
+            for intervention in (True, False):
+                e = self.entry(Action("dev", kind, 1, f"{kind} text", intervention), False)
+                self.assertFalse(e["note"], (kind, intervention))
+                self.assertFalse(e["shadow"], (kind, intervention))
+
+    def test_the_counts_do_not_change(self):
+        """K1 changes only the mark of the entry, not the daily counts."""
+        self.w.counts = {}
+        self.entry(Action("", "notify", 11.2, "Grenze nicht zu halten"), False)
+        self.assertEqual(self.w.counts[T0.strftime("%Y-%m-%d")], {"real": 1, "shadow": 0})
+
     def test_the_battery_writes_are_marked_switched(self):
         for key in SWITCH_KEYS:
             calls = _log_calls(key)

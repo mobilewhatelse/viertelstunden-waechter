@@ -3534,7 +3534,8 @@ class Waechter:
         # `note`: a message of the guard (sensor back, hint), not a switch - the dashboard shows it as a notice (02.12.2026).
         # `switched`: the entry has kind "log" but tells a real write the coordinator did itself (battery step-wise raise and
         # return, battery reserve) - it stays "switched" (review 04.12.2026). An observed entry stays "observed".
-        note = a.kind == "log" and not switched and not shadow
+        # Review 7 (K1): "limit cannot be held" (notify) and "command not carried out" (unconfirmed) switch nothing either.
+        note = a.kind in ("log", "notify", "unconfirmed") and not switched and not shadow
         self.log = ([{"t": now.isoformat(timespec="seconds"), "text": a.text, "shadow": shadow, "note": note}] + self.log)[:LOG_KEEP]
         if a.intervention and a.kind not in ("log",):
             day = self.counts.setdefault(now.strftime("%Y-%m-%d"), {"real": 0, "shadow": 0})
