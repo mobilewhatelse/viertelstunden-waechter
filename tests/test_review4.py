@@ -217,5 +217,42 @@ class WeatherWaitTests(unittest.TestCase):
             self.assertIn(flat, out, lang)
 
 
+class AnnounceIsANoteTests(unittest.TestCase):
+    """Field 11.12.2026: 'Stecker Küche ist nicht erreichbar seit 08:16' stood as 'geschaltet' on the interventions card: with
+    *Message on intervention* on, _announce logged the message as a notify action (counts as a switch). It is a note, the message
+    is sent in addition."""
+
+    def _announce(self, notify: bool):
+        logged, sent = [], []
+
+        class W:
+            notify_intervention = notify
+
+            def _log(self, a, shadow, switched=False):
+                logged.append((a.kind, shadow))
+
+            async def _exec(self, a):
+                sent.append(a.kind)
+
+            async def _run(self, acts, execute):
+                for a in acts:
+                    logged.append((a.kind, not execute))
+
+        w = W()
+        fn = _fn("coordinator.py", "_announce", {"Action": Action})
+        asyncio.run(fn(w, "Stecker Küche ist nicht erreichbar seit 08:16."))
+        return logged, sent
+
+    def test_logged_as_a_note_with_and_without_message(self):
+        for notify in (True, False):
+            logged, _ = self._announce(notify)
+            self.assertEqual(logged, [("log", False)], notify)
+
+    def test_message_is_still_sent(self):
+        self.assertEqual(self._announce(True)[1], ["notify"])
+        self.assertEqual(self._announce(False)[1], [])
+
+
+
 if __name__ == "__main__":
     unittest.main()

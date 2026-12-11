@@ -483,10 +483,10 @@ class Waechter:
 
     async def _announce(self, text: str) -> None:
         """A line in the log and, with *Message on intervention* on, the same text as a message."""
+        # 0.16.2 (field 11.12.2026): the line is a note, never "switched" - the message is sent in addition, without a second log line
+        self._log(Action("", "log", None, text, False), False)
         if self.notify_intervention:
-            await self._run([Action("", "notify", None, text, False)], True)   # logs the text and sends it
-        else:
-            self._log(Action("", "log", None, text, False), False)
+            await self._exec(Action("", "notify", None, text, False))
 
     async def _pause_step(self, now: datetime) -> bool:
         """True while a pause runs; its end is announced once (pushed only on the side where it was entered, else only logged)."""
