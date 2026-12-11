@@ -8,13 +8,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import WaechterEntry
+from .const import LIMIT_MAX_KW
 from .entity import WaechterEntity
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: WaechterEntry, add: AddEntitiesCallback) -> None:
     w = entry.runtime_data
     add([
-        KwNumber(w, "limit", "limit_kw", 1.0, 50.0),
+        KwNumber(w, "limit", "limit_kw", 1.0, LIMIT_MAX_KW),
         KwNumber(w, "margin", "margin_kw", 0.0, 5.0),
         PriceNumber(w, "price_low", "price_low", 0.0, 5000.0, f"{w.hass.config.currency}/kW/a", 0.01),
         PriceNumber(w, "price_high", "price_high", 0.0, 5000.0, f"{w.hass.config.currency}/kW/a", 0.01),
@@ -31,7 +32,7 @@ class AdvisorLimitNumber(WaechterEntity, NumberEntity):
     _attr_mode = NumberMode.BOX
     _attr_native_step = 0.5
     _attr_native_min_value = 1.0
-    _attr_native_max_value = 50.0
+    _attr_native_max_value = LIMIT_MAX_KW
     _attr_native_unit_of_measurement = UnitOfPower.KILO_WATT
     _attr_icon = "mdi:flask-outline"
 

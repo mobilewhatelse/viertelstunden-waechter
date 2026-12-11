@@ -160,7 +160,7 @@ class NumberTests(unittest.TestCase):
     def test_not_restored_and_a_range_like_the_limit(self):
         self.assertNotIn("Restore", " ".join(c.__name__ for c in self.num.AdvisorLimitNumber.__mro__))
         self.assertEqual((self.num.AdvisorLimitNumber._attr_native_min_value, self.num.AdvisorLimitNumber._attr_native_max_value),
-                         (1.0, 50.0))
+                         (1.0, const.LIMIT_MAX_KW))   # like the limit: up to 100 kW since 0.16.3
 
 
 class SelectTests(unittest.TestCase):

@@ -22,7 +22,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
-    CONF_CONDITION, CONF_GRID_ENERGY, CONF_GRID_INVERT, CONF_GRID_POWER, CONF_LIMIT, CONF_LOCK, CONF_MARGIN, CONF_NOTIFY,
+    CONF_CONDITION, CONF_GRID_ENERGY, CONF_GRID_INVERT, CONF_GRID_POWER, CONF_LIMIT, LIMIT_MAX_KW, CONF_LOCK, CONF_MARGIN, CONF_NOTIFY,
     CONF_STARTUP_MODE, CONF_VOLTAGE, CONF_AI_TASK, CONF_CHARGE_PLAN, CONF_MAX_AGE, CONF_OUTDOOR_TEMP, CONF_PLANNER, CONF_WEATHER, DEFAULT_MAX_AGE_S, D_RESERVE_ENTITY, D_RESERVE_LEAD, D_RESERVE_VALUE, D_ALLOW, D_CURRENT, D_KIND, D_MAX_CURRENT, D_MAX_OFF, D_MIN_CURRENT, D_MIN_POWER, D_NAME,
     D_OFF_SCRIPT, D_ON_SCRIPT, D_ONE_PHASE, D_PHASE, D_PHASES, D_POWER, D_POWER_INVERT, D_POWER_W, D_PRIORITY, D_RESTORE,
     D_SWITCH, DOMAIN, STARTUP_MODES, STARTUP_RESTORE, CHART_SCHEME_DEFAULT, CHART_SCHEMES, CONF_CHART_SCHEME,
@@ -581,7 +581,7 @@ class WaechterConfigFlow(ConfigFlow, domain=DOMAIN):
             return await self.async_step_devices()
         peak = await _peak_kw(self.hass, self._data[CONF_GRID_POWER], bool(self._data.get(CONF_GRID_INVERT))) if self._data.get(CONF_GRID_POWER) else None
         schema = vol.Schema({
-            vol.Required(CONF_LIMIT, default=10.0): _num(1, 50, 0.1, "kW"),
+            vol.Required(CONF_LIMIT, default=10.0): _num(1, LIMIT_MAX_KW, 0.1, "kW"),
             vol.Required(CONF_MARGIN, default=0.5): _num(0, 5, 0.1, "kW"),
         })
         if peak is None:

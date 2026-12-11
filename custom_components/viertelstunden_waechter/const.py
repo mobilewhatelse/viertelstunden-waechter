@@ -14,6 +14,7 @@ CONF_EVCC_PASSWORD = "evcc_site_password"
 CONF_EVCC_BACKUP = "evcc_backup"        # evcc takes over while the grid sensor has no usable value (default on)
 CONF_GRID_ENERGY = "grid_energy"        # sensor, grid import counter (Wh/kWh/MWh), optional but recommended
 CONF_LIMIT = "limit_kw"
+LIMIT_MAX_KW = 100.0                    # highest limit in kW: households and small businesses (up to 0.16.2: 50)
 CONF_MARGIN = "margin_kw"
 CONF_CONDITION = "condition_entity"     # optional: guard only works while this is on
 CONF_LOCK = "lock_entity"               # optional: "active" is refused while this is on (e.g. an older guard)
