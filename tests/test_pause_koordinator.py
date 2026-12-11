@@ -197,7 +197,11 @@ class CycleTests(unittest.TestCase):
         def delay_save(fn, s):
             w.saved += 1
 
-        w._run, w._tick = run, tick
+        async def exec_(a):   # _announce sends the message with _exec since 0.16.2 (the log line is written apart, as a note)
+            if a.kind == "notify":
+                w.sent.append(a.text)
+
+        w._run, w._tick, w._exec = run, tick, exec_
         w._log = lambda a, shadow, **_: w.lines.append(a.text)
         w._store = SimpleNamespace(async_delay_save=delay_save)
         for name in ("_announce", "_pause_step", "_reach_step", "async_set_pause", "_couple_step", "pause_linked"):
