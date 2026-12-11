@@ -245,6 +245,56 @@ class WeatherWaitTests(unittest.TestCase):
             self.assertIn(flat, out, lang)
 
 
+def _svc_line_calls(key: str) -> list[ast.Call]:
+    """Every self._svc_line(dev_id, key, ...) call of coordinator.py."""
+    return [n for n in ast.walk(ast.parse(_src("coordinator.py")))
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "_svc_line" and len(n.args) > 1
+            and isinstance(n.args[1], ast.Constant) and n.args[1].value == key]
+
+
+class ServiceWallboxMarkTests(unittest.TestCase):
+    """Review 7, K2: a give-back of the wallbox driven by services that is sent later ('allow charging again done later') is a
+    real command, like restore_done and off_script_done: it stays 'switched'. Lines that only announce or report (offline, back,
+    a re-send that is still to go out, a failure) stay notices."""
+
+    NOTES = ("svc_down", "svc_back", "svc_unpaused", "svc_failsafe", "svc_foreign", "svc_moot", "svc_not_charging",
+             "svc_not_taken", "svc_no_service")   # failures and give-ups go through a variable key, they pass no `switched`
+
+    def setUp(self):
+        ns = {"dt_util": SimpleNamespace(now=lambda: T0), "LOG_KEEP": 100, "_LOGGER": logging.getLogger("test")}
+        real_log = _fn("coordinator.py", "_log", ns)
+        line = _fn("coordinator.py", "_svc_line", {"Action": Action, "D_NAME": "name"})
+
+        class W:
+            raw_devices = {"wb": {"name": "KEBA"}}
+            _log = real_log
+            _svc_line = line
+
+            def t(self, key, **kw):
+                return f"{kw.get('name')}: {key}"
+
+        self.w = W()
+        self.w.log, self.w.counts = [], {}
+
+    def test_svc_line_passes_switched_on(self):
+        self.w._svc_line("wb", "svc_back")
+        self.assertTrue(self.w.log[0]["note"])
+        self.w._svc_line("wb", "svc_owed_done", switched=True)
+        self.assertFalse(self.w.log[0]["note"])
+        self.assertFalse(self.w.log[0]["shadow"])
+
+    def test_owed_done_is_marked_switched(self):
+        calls = _svc_line_calls("svc_owed_done")
+        self.assertTrue(calls)
+        self.assertTrue(all(_switched(c) for c in calls))
+
+    def test_the_other_lines_stay_notices(self):
+        for key in self.NOTES:
+            calls = _svc_line_calls(key)
+            self.assertTrue(calls, key)
+            self.assertFalse(any(_switched(c) for c in calls), key)
+
+
 class AnnounceIsANoteTests(unittest.TestCase):
     """Field 11.12.2026: 'Stecker Küche ist nicht erreichbar seit 08:16' stood as 'geschaltet' on the interventions card: with
     *Message on intervention* on, _announce logged the message as a notify action (counts as a switch). It is a note, the message

@@ -2927,9 +2927,10 @@ class Waechter:
         """The current the box shows (optional sensor *set current*); None without one."""
         return self._float(d.get(D_CURRENT)) if d.get(D_CURRENT) else None
 
-    def _svc_line(self, dev_id: str, key: str, **values: Any) -> None:
+    def _svc_line(self, dev_id: str, key: str, switched: bool = False, **values: Any) -> None:
+        """A line of the wallbox driven by services. `switched` only for a command that really went out (review 7, K2)."""
         d = self.raw_devices.get(dev_id, {})
-        self._log(Action(dev_id, "log", None, self.t(key, name=d.get(D_NAME, dev_id), **values), False), False)
+        self._log(Action(dev_id, "log", None, self.t(key, name=d.get(D_NAME, dev_id), **values), False), False, switched=switched)
 
     async def _svc_send(self, dev_id: str, d: dict[str, Any], cmd: str, value: Any, hold: bool, verify: bool = False) -> None:
         """One service call; afterwards the link knows what went out. A slow call counts as sent (it goes on in the background);
@@ -3060,8 +3061,8 @@ class Waechter:
                             key = "svc_repeat_fail" if kind == "repeat" else "svc_retry_fail"
                             self._svc_line(dev_id, key, err=self._err(err))
                         continue
-                    if kind == "owed":
-                        self._svc_line(dev_id, "svc_owed_done", what=self.t("svc_what_" + cmd))
+                    if kind == "owed":   # review 7 (K2): a give-back sent later is a real command, like restore_done
+                        self._svc_line(dev_id, "svc_owed_done", switched=True, what=self.t("svc_what_" + cmd))
         return changed
 
     async def _svc_give_up(self, dev_id: str, d: dict[str, Any], cmds: list[str]) -> None:
