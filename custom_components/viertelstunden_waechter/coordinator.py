@@ -42,7 +42,7 @@ from .pause import Pause, find_partner, follow, until_text
 from .evcc import (SOURCES_DIFFER_AFTER_S, EvccClient, GridDiffer, choose_grid, parse_grid_kw, parse_loadpoint, target_ceiling,
                    virtual_current)
 from .explain import build_instructions, extract_text, plain_summary
-from .messages import Messages, is_note_text, limit_note, log_line, notify_hint, notify_targets
+from .messages import Messages, is_note_text, limit_note, mark_old_notes, log_line, notify_hint, notify_targets
 from .export import days_csv, quarters_csv
 from .forecast import (
     MAX_PLAUSIBLE_KW, UNPLUGGED_HOUSE_ONLY_QUARTERS, LoadModel, WeatherCurve, add_running_charge, apply_car_plan, combine, quiet_until, running_charge_hours, splice, wallbox_total_w, fit_curve, parse_plan_windows, hourly, reserve_kw, reserve_window, risk_windows, weekly_profile, frozen_value, is_freeze, recharge_due,
@@ -350,7 +350,7 @@ class Waechter:
     async def async_start(self) -> None:
         logging.getLogger(__package__).addHandler(self._diag_lines)
         data = await self._store.async_load() or {}
-        self.log = data.get("log", [])
+        self.log = mark_old_notes(data.get("log", []))   # 0.16.3: old notices stored without the mark (the counts stay)
         self.counts = data.get("counts", {})
         self.month_peak = data.get("month_peak", {})
         self.day_peaks = data.get("day_peaks", {})

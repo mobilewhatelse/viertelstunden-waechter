@@ -395,6 +395,29 @@ def log_line(stamp: str, text: str, shadow: bool, lang: str | None) -> str:
 _NOTE_PREFIXES = ("Netzbezug:", "Grid import:")
 
 
+def _pattern(template: str) -> re.Pattern[str]:
+    """A message template as a pattern: the fixed text exactly, every placeholder any text."""
+    return re.compile(".+?".join(re.escape(p) for p in re.split(r"\{[^{}]*\}", template)), re.DOTALL)
+
+
+# 0.16.3: messages that switch nothing but were stored before 0.16.2 without `note` (or with `note: false`)
+_OLD_NOTE_KEYS = ("lost", "back", "svc_down", "svc_back", "pause_start", "pause_end", "pause_cancel", "pause_follow",
+                  "pause_follow_end", "limit_lost", "miss")
+_OLD_NOTES = tuple(_pattern(MESSAGES[lang][k]) for lang in MESSAGES for k in _OLD_NOTE_KEYS if k in MESSAGES[lang])
+
+
+def mark_old_notes(log: Any) -> list:
+    """The stored log when it is loaded: an entry that is not observed, has no `note: true` and whose text is one of the messages
+    above (German or English) gets `note: true`. Real switch lines, observed lines and odd entries stay as they are."""
+    if not isinstance(log, list):
+        return []
+    for x in log:
+        if (isinstance(x, dict) and not x.get("shadow") and not x.get("note") and isinstance(x.get("text"), str)
+                and any(p.fullmatch(x["text"].strip()) for p in _OLD_NOTES)):
+            x["note"] = True
+    return log
+
+
 def is_note_text(text: str) -> bool:
     """A log text that only tells something (the grid sensor dropped out or is back), for an entry without the mark `note`."""
     return str(text or "").lstrip().startswith(_NOTE_PREFIXES)
