@@ -229,7 +229,7 @@ class AnnounceIsANoteTests(unittest.TestCase):
             notify_intervention = notify
 
             def _log(self, a, shadow, switched=False):
-                logged.append((a.kind, shadow))
+                logged.append((a.kind, shadow, switched))
 
             async def _exec(self, a):
                 sent.append(a.kind)
@@ -246,11 +246,37 @@ class AnnounceIsANoteTests(unittest.TestCase):
     def test_logged_as_a_note_with_and_without_message(self):
         for notify in (True, False):
             logged, _ = self._announce(notify)
-            self.assertEqual(logged, [("log", False)], notify)
+            self.assertEqual(logged, [("log", False, False)], notify)
 
     def test_message_is_still_sent(self):
         self.assertEqual(self._announce(True)[1], ["notify"])
         self.assertEqual(self._announce(False)[1], [])
+
+    def test_stored_entry_is_a_note_with_the_real_log(self):
+        """Review 7, K6: _announce with the real _log - the stored entry has `note: True`, with and without the message."""
+        ns = {"dt_util": SimpleNamespace(now=lambda: T0), "LOG_KEEP": 100, "_LOGGER": logging.getLogger("test")}
+        real_log = _fn("coordinator.py", "_log", ns)
+        for notify in (True, False):
+            sent = []
+
+            class W:
+                notify_intervention = notify
+                log: list = []
+                counts: dict = {}
+                _log = real_log
+
+                async def _exec(self, a):
+                    sent.append(a.kind)
+
+            w = W()
+            w.log, w.counts = [], {}
+            fn = _fn("coordinator.py", "_announce", {"Action": Action})
+            asyncio.run(fn(w, "Stecker Küche ist wieder erreichbar."))
+            self.assertEqual(len(w.log), 1, notify)
+            self.assertIs(w.log[0]["note"], True, notify)
+            self.assertIs(w.log[0]["shadow"], False, notify)
+            self.assertEqual(w.counts, {}, notify)
+            self.assertEqual(sent, ["notify"] if notify else [], notify)
 
 
 
