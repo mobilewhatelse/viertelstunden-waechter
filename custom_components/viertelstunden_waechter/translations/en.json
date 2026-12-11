@@ -1500,6 +1500,7 @@
         "service_name": "Please enter the service as domain.service, e.g. keba.set_current.",
         "service_unknown": "Home Assistant does not know this service. Is the integration set up?",
         "service_field": "Please use only lower-case letters, digits and _, e.g. current.",
+        "service_blocked": "The guard does not allow this service for a wallbox: it acts on Home Assistant or the system (for example a restart, a reload, the log or a notification), and the guard calls it at every peak. Enter the service of your wallbox, e.g. keba.set_current, or a script of your own (script.…).",
         "service_pair": "The services for pausing and allowing belong together.",
         "pause_needs_services": "Pausing needs a service that pauses and one that allows charging again.",
         "fallback_range": "Enter 0 (unknown) or a current from 6 to 62 A."

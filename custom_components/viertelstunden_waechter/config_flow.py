@@ -422,8 +422,9 @@ def _service_fields(s: dict[Any, Any], d: dict[str, Any]) -> None:
 
 
 def _service_errors(u: dict[str, Any], has_service: Any) -> dict[str, str]:
-    """Settings of a wallbox controlled by services: limits, names of the services (domain.service), each service known to Home
-    Assistant (`has_service(domain, service)`), the pause only with both services."""
+    """Settings of a wallbox controlled by services: limits, names of the services (domain.service), none that acts on Home
+    Assistant or the system, each service known to Home Assistant (`has_service(domain, service)`), the pause only with both
+    services."""
     if int(u.get(D_MIN_CURRENT, wdn.DEFAULT_MIN_A)) > int(u.get(D_MAX_CURRENT, wdn.DEFAULT_MAX_A)):
         return {D_MIN_CURRENT: "min_above_max"}
     if not wdn.valid_field(str(u.get(wdn.D_SVC_PARAM) or "")):
@@ -434,6 +435,8 @@ def _service_errors(u: dict[str, Any], has_service: Any) -> dict[str, str]:
             continue
         if not wdn.valid_service(svc):
             return {key: "service_name"}
+        if wdn.blocked_service(svc):   # review 7 (K3): never Home Assistant itself, the system or a reload
+            return {key: "service_blocked"}
         if not has_service(*svc.split(".", 1)):
             return {key: "service_unknown"}
     if bool(str(u.get(wdn.D_SVC_PAUSE) or "").strip()) != bool(str(u.get(wdn.D_SVC_RESUME) or "").strip()):

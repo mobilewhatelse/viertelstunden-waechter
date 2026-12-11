@@ -114,6 +114,20 @@ def valid_service(s: Any) -> bool:
     return isinstance(s, str) and bool(_SERVICE.fullmatch(s.strip()))
 
 
+# Review 7 (K3): services that act on Home Assistant or the system are never a wallbox command. The guard calls the service of a
+# wallbox without an entity at every peak, so a typo or a wrong choice under Other (homeassistant.restart as *Pause*) would restart
+# Home Assistant. Refused in the set-up dialog: these whole domains, the guard's own services and every reload service.
+# script.* stays allowed (a script of your own is the way for Other).
+BLOCKED_DOMAINS = frozenset({"homeassistant", "hassio", "backup", "recorder", "system_log", "logger", "persistent_notification",
+                             "viertelstunden_waechter"})
+
+
+def blocked_service(s: Any) -> bool:
+    """True for a `domain.service` the guard must never call as a wallbox command (see BLOCKED_DOMAINS)."""
+    domain, _, name = str(s or "").strip().partition(".")
+    return domain in BLOCKED_DOMAINS or name == "reload" or name.startswith("reload_")
+
+
 def valid_field(s: Any) -> bool:
     return isinstance(s, str) and bool(_FIELD.fullmatch(s.strip()))
 

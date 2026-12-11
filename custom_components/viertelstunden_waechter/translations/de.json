@@ -1500,6 +1500,7 @@
         "service_name": "Bitte den Dienst als domain.dienst eintragen, z. B. keba.set_current.",
         "service_unknown": "Diesen Dienst kennt Home Assistant nicht. Ist die Integration eingerichtet?",
         "service_field": "Bitte nur Kleinbuchstaben, Ziffern und _ eintragen, z. B. current.",
+        "service_blocked": "Diesen Dienst lässt der Wächter für eine Wallbox nicht zu: Er wirkt auf Home Assistant oder das System (zum Beispiel Neustart, Neu laden, Protokoll oder Benachrichtigung), und der Wächter ruft ihn bei jeder Spitze auf. Trage den Dienst deiner Wallbox ein, z. B. keba.set_current, oder ein eigenes Skript (script.…).",
         "service_pair": "Die Dienste zum Pausieren und Erlauben gehören zusammen.",
         "pause_needs_services": "Zum Pausieren braucht es einen Dienst, der pausiert, und einen, der das Laden wieder erlaubt.",
         "fallback_range": "Bitte 0 (unbekannt) oder einen Strom von 6 bis 62 A eintragen."

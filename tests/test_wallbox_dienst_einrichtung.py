@@ -20,7 +20,7 @@ FIELDS = ("name", "priority", "power_entity", "power_invert", "current_entity", 
           "failsafe_entity", "fallback_current", "min_current", "max_current", "box_phases", "repeat_s", "service_current", "service_current_field", "service_pause",
           "service_resume", "may_pause", "hold_min", "pause_min", "allow_entity", "observe_only")
 ERRORS = ("min_above_max", "not_power", "looks_inverted", "service_name", "service_unknown", "service_field", "service_pair",
-          "pause_needs_services", "fallback_range")
+          "pause_needs_services", "fallback_range", "service_blocked")
 
 
 def _fn(name: str):
@@ -61,7 +61,11 @@ def _fn_schema():
     return run
 
 
-KNOWN = {("keba", "set_current"), ("keba", "enable"), ("keba", "disable"), ("easee", "set_charger_dynamic_limit")}
+KNOWN = {("keba", "set_current"), ("keba", "enable"), ("keba", "disable"), ("easee", "set_charger_dynamic_limit"),
+         ("script", "turn_on"), ("script", "wallbox_pause"), ("homeassistant", "restart"), ("homeassistant", "stop"),
+         ("homeassistant", "reload_core_config"), ("homeassistant", "reload_all"), ("hassio", "host_reboot"),
+         ("system_log", "clear"), ("persistent_notification", "create"), ("recorder", "purge"), ("backup", "create"),
+         ("logger", "set_level"), ("automation", "reload"), ("script", "reload"), ("viertelstunden_waechter", "create_dashboard")}
 
 
 def has(domain, name):
@@ -100,6 +104,24 @@ class CheckTests(unittest.TestCase):
                          {"may_pause": "pause_needs_services"})
         self.assertEqual(self.fn({**GOOD, "service_pause": "", "service_resume": ""}, has), {}, "without pause: fine")
 
+
+    def test_k3_dangerous_services_are_refused(self):
+        """Review 7 (K3): a service that acts on Home Assistant or the system is never a wallbox command, even if it exists
+        (a typo or a wrong choice under Other: homeassistant.restart as *Pause* would restart Home Assistant at a peak)."""
+        for svc in ("homeassistant.restart", "homeassistant.stop", "homeassistant.reload_core_config", "homeassistant.reload_all",
+                    "hassio.host_reboot", "system_log.clear", "persistent_notification.create", "recorder.purge", "backup.create",
+                    "logger.set_level", "automation.reload", "script.reload", "viertelstunden_waechter.create_dashboard"):
+            self.assertEqual(self.fn({**GOOD, "service_current": svc}, has), {"service_current": "service_blocked"}, svc)
+            self.assertEqual(self.fn({**GOOD, "service_pause": svc}, has), {"service_pause": "service_blocked"}, svc)
+            self.assertEqual(self.fn({**GOOD, "service_resume": svc}, has), {"service_resume": "service_blocked"}, svc)
+            self.assertTrue(wd.blocked_service(svc), svc)
+        self.assertEqual(self.fn({**GOOD, "service_current": "homeassistant.nope"}, has), {"service_current": "service_blocked"},
+                         "refused before asking Home Assistant whether it exists")
+
+    def test_k3_scripts_and_wallbox_services_stay_allowed(self):
+        self.assertEqual(self.fn({**GOOD, "service_pause": "script.wallbox_pause", "service_resume": "script.turn_on"}, has), {})
+        for svc in ("keba.set_current", "keba.disable", "easee.set_charger_dynamic_limit", "script.wallbox_pause", "script.turn_on"):
+            self.assertFalse(wd.blocked_service(svc), svc)
 
     def test_fallback_current(self):
         """Review 5 (M2): 0 = unknown, else a current the box can have."""
@@ -184,6 +206,13 @@ class TextTests(unittest.TestCase):
             dd = sub["step"]["details"]["data_description"]
             self.assertNotIn("Dieser Wert wird bei der Freigabe gesetzt", dd["max_current"], "review 5 K1")
             self.assertIn("Auto" if lang == "de" else "car", dd["box_phases"], "review 5 M4: the phases of the car")
+
+    def test_k3_blocked_text_names_the_reason(self):
+        for f, lang in FILES.items():
+            text = json.loads((PKG / f).read_text(encoding="utf-8"))["config_subentries"]["wallbox_service"]["error"]["service_blocked"]
+            self.assertIn("Home Assistant", text, f)
+            self.assertIn("script.", text, f)
+            self.assertIn("Neustart" if lang == "de" else "restart", text, f)
 
     def test_de_uses_du(self):
         sub = json.loads((PKG / "translations/de.json").read_text(encoding="utf-8"))["config_subentries"]["wallbox_service"]
