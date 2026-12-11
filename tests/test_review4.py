@@ -93,10 +93,11 @@ class NoteMarkTests(unittest.TestCase):
                 self.assertFalse(e["shadow"], (kind, intervention))
 
     def test_the_counts_do_not_change(self):
-        """K1 changes only the mark of the entry, not the daily counts."""
+        """0.16.3: 'limit cannot be held' is no intervention in the daily counts any more (up to 0.16.2 it counted)."""
         self.w.counts = {}
         self.entry(Action("", "notify", 11.2, "Grenze nicht zu halten"), False)
-        self.assertEqual(self.w.counts[T0.strftime("%Y-%m-%d")], {"real": 1, "shadow": 0})
+        self.entry(Action("", "notify", 11.2, "Grenze nicht zu halten"), True)
+        self.assertEqual(self.w.counts, {})
 
     def test_the_battery_writes_are_marked_switched(self):
         for key in SWITCH_KEYS:

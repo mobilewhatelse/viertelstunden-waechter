@@ -3538,7 +3538,9 @@ class Waechter:
         # Review 7 (K1): "limit cannot be held" (notify) and "command not carried out" (unconfirmed) switch nothing either.
         note = a.kind in ("log", "notify", "unconfirmed") and not switched and not shadow
         self.log = ([{"t": now.isoformat(timespec="seconds"), "text": a.text, "shadow": shadow, "note": note}] + self.log)[:LOG_KEEP]
-        if a.intervention and a.kind not in ("log",):
+        # 0.16.3: "limit cannot be held" (notify) and "command not carried out" (unconfirmed) switch nothing: no intervention in
+        # the counts (week report, statistics class, advisor, explainer); an unconfirmed command has its own count `miss` (_run)
+        if a.intervention and a.kind not in ("log", "notify", "unconfirmed"):
             day = self.counts.setdefault(now.strftime("%Y-%m-%d"), {"real": 0, "shadow": 0})
             day["shadow" if shadow else "real"] += 1
             for k in sorted(self.counts)[:-40]:
