@@ -5,6 +5,7 @@ Format: newest first. German version below each English block is a short summary
 ## 0.16.3 - unreleased
 
 - **The limit goes up to 100 kW (before 50 kW).** For small businesses with a higher peak: the number *Limit*, the trial limit of the advisor and the limit in the set-up take up to 100 kW. A limit set before stays as it is; up to 50 kW nothing changes. *Deutsch:* **Die Grenze geht bis 100 kW (vorher 50 kW).** Für kleine Betriebe mit höherer Spitze: die Zahl *Grenze*, die Probe-Grenze des Beraters und die Grenze in der Einrichtung nehmen bis 100 kW. Eine eingestellte Grenze bleibt, wie sie ist; bis 50 kW ändert sich nichts.
+- **Clearer hint on the voluntary contact** in the feedback card of the dashboard and in the field *Contact* of the action *Send feedback*: of your own free will, only for follow-up questions and an answer, never passed on and never published; without a contact no answer is possible. Only texts, nothing new is collected. **Create the dashboard again** after the update. *Deutsch:* **Deutlicherer Hinweis zum freiwilligen Kontakt** in der Rückmelde-Karte des Dashboards und im Feld *Kontakt* der Aktion *Rückmeldung senden*: freiwillig, nur für Rückfragen und eine Antwort, nicht weitergegeben und nicht veröffentlicht; ohne Kontakt ist keine Antwort möglich. Nur Texte, nichts Neues wird erhoben. Nach dem Update das Dashboard neu erstellen.
 
 ## 0.16.2 - 2026-12-11
 
