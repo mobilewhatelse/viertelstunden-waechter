@@ -42,7 +42,7 @@ class Clock:
         return self.now
 
 
-def make(clock: Clock, may_pause: bool = False, sensor: bool = True, online: bool = True, **extra):
+def make(clock: Clock, may_pause: bool = False, sensor: bool = True, online: bool = True, mirrored: bool = True, **extra):
     w = object.__new__(co.Waechter)
     w.t = Messages("de")
     dev = {"id": "keba", "kind": wd.KIND, "name": "Carport", "priority": 1, "min_current": 6, "max_current": 16,
@@ -81,6 +81,8 @@ def make(clock: Clock, may_pause: bool = False, sensor: bool = True, online: boo
     w.guard = Guard([DeviceConfig.from_dict(w._engine_dict(d)) for d in w.raw_devices.values()], STRATEGY_ORDER, 230.0, "de")
     w._svc = {k: wd.ServiceLink(wd.engine_dict(d)["min_current"], wd.engine_dict(d)["max_current"], wd.refresh_s(d), wd.fallback_a(d))
               for k, d in w.raw_devices.items()}
+    for link in w._svc.values():   # review 14.12. (W1): the sensor here shows the commands (judged only once it did)
+        link.mirrored = mirrored and sensor
     w._store = mock.MagicMock()
     w._svc_unsub = object()   # the short timer runs
     w.executing = True
@@ -403,7 +405,7 @@ class Review5Tests(Base):
         w.lose = [16]
         run(w._exec(Action("keba", "set_current", 16, "16 A", False)))
         self.assertEqual(w.states[CURRENT], "6")
-        steps(self, w, 45)
+        steps(self, w, 75)   # review 14.12. (K4): sent again RETRY_S after the lost give-back, no longer right after the check
         self.assertEqual(self.amps(w), [6, 16, 16], w.lines)
         self.assertEqual(w.states[CURRENT], "16")
         self.assertTrue(any("zeigt Ladestrom setzen" in ln for ln in w.lines), w.lines)
@@ -460,6 +462,7 @@ class Review5Tests(Base):
     def test_m2_fallback_current_field(self):
         w = make(self.clock, fallback_current=6)
         w._svc = {"keba": wd.ServiceLink(6, 16, 15, wd.fallback_a(w.raw_devices["keba"]))}
+        w._svc["keba"].mirrored = True   # review 14.12. (W1): a sensor that shows the commands
         w.guard.interventions["keba"] = {"since": self.clock.now.isoformat()}
         run(w._exec(Action("keba", "set_current", 10, "10 A", False)))
         steps(self, w, 40)
@@ -562,6 +565,7 @@ class Review6Tests(Base):
     def test_w2_failsafe_sensor_off_rules_out_a_fall_back(self):
         w = make(self.clock, failsafe_entity=FAILSAFE, fallback_current=6)
         w._svc = {"keba": wd.ServiceLink(6, 16, 15, 6)}
+        w._svc["keba"].mirrored = True   # review 14.12. (W1): a sensor that shows the commands
         w.guard.interventions["keba"] = {"since": self.clock.now.isoformat()}
         run(w._exec(Action("keba", "set_current", 10, "10 A", False)))
         steps(self, w, 40)

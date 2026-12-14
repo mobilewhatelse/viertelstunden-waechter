@@ -343,10 +343,11 @@ class ServiceLink:
     def _in_lag(self, now: float) -> bool:
         return self.changed_at is not None and now - self.changed_at < LAG_S
 
-    def learn(self, sensor: float | None, now: float) -> None:
+    def learn(self, sensor: float | None, now: float) -> None:  # noqa: ARG002 - now kept for the callers
         """Review 14.12. (W1): the sensor showed the current the guard sent (and something else before it): from now on it is
-        judged (someone else, a fall-back, a give-back not taken). Kept across a restart."""
-        if self.mirrored or self.probe is None or sensor is None or self._in_lag(now):
+        judged (someone else, a fall-back, a give-back not taken). Kept across a restart. Also within the lag: showing the new
+        value is proof enough."""
+        if self.mirrored or self.probe is None or sensor is None:
             return
         if abs(sensor - self.probe[0]) <= 0.5:
             self.mirrored = True
