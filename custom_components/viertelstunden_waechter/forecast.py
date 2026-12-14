@@ -25,6 +25,17 @@ SLOTS_PER_DAY = 96
 MAX_SAMPLES = 8
 MIN_SAMPLES = 2
 MAX_PLAUSIBLE_KW = 60.0
+PLAUSIBLE_LIMITS = 4.0   # as engine.plausible_kw: an average of more than this many times the limit is no measurement
+
+
+def max_kw_for(limit_kw: float | None) -> float:
+    """0.16.3 (review 14.12., M2): the highest quarter-hour average the load model learns. 60 kW as before, with a limit above
+    15 kW (up to 100 kW since 0.16.3) four times the limit, so a business with 65-90 kW peaks is learned."""
+    try:
+        lim = float(limit_kw or 0.0)
+    except (TypeError, ValueError):
+        lim = 0.0
+    return max(MAX_PLAUSIBLE_KW, PLAUSIBLE_LIMITS * lim)
 
 HEAT_BELOW_C = 15.0      # heating starts to add load below this outdoor temperature
 COOL_ABOVE_C = 22.0      # air conditioning starts to add load above it
@@ -113,8 +124,8 @@ class LoadModel:
 
     # ---------- learning ----------
 
-    def add(self, when: datetime, kw: float, temp: float | None = None) -> None:
-        if kw is None or kw < 0 or kw > MAX_PLAUSIBLE_KW:
+    def add(self, when: datetime, kw: float, temp: float | None = None, max_kw: float | None = None) -> None:
+        if kw is None or kw < 0 or kw > (max_kw if max_kw is not None else MAX_PLAUSIBLE_KW):
             return  # counter jumps after an outage are not real load
         k = slot_of(when)
         lst = self.slots.setdefault(k, [])
@@ -124,9 +135,9 @@ class LoadModel:
         del lst[:-MAX_SAMPLES]
         del tl[:-MAX_SAMPLES]
 
-    def add_hourly(self, hour_start: datetime, kw: float, temp: float | None = None) -> None:
+    def add_hourly(self, hour_start: datetime, kw: float, temp: float | None = None, max_kw: float | None = None) -> None:
         for q in range(4):
-            self.add(hour_start + timedelta(minutes=15 * q), kw, temp)
+            self.add(hour_start + timedelta(minutes=15 * q), kw, temp, max_kw)
 
     @property
     def samples(self) -> int:

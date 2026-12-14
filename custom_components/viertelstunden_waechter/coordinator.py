@@ -45,7 +45,7 @@ from .explain import build_instructions, extract_text, plain_summary
 from .messages import Messages, is_note_text, limit_note, mark_old_notes, log_line, notify_hint, notify_targets
 from .export import days_csv, quarters_csv
 from .forecast import (
-    MAX_PLAUSIBLE_KW, UNPLUGGED_HOUSE_ONLY_QUARTERS, LoadModel, WeatherCurve, add_running_charge, apply_car_plan, combine, quiet_until, running_charge_hours, splice, wallbox_total_w, fit_curve, parse_plan_windows, hourly, reserve_kw, reserve_window, risk_windows, weekly_profile, frozen_value, is_freeze, recharge_due,
+    UNPLUGGED_HOUSE_ONLY_QUARTERS, max_kw_for, LoadModel, WeatherCurve, add_running_charge, apply_car_plan, combine, quiet_until, running_charge_hours, splice, wallbox_total_w, fit_curve, parse_plan_windows, hourly, reserve_kw, reserve_window, risk_windows, weekly_profile, frozen_value, is_freeze, recharge_due,
     PlanCache, reserve_plan, reserve_plan_attributes,
 )
 from .corrections import correct_quarter as _correct_quarter, remove_quarter as _remove_quarter
@@ -1492,13 +1492,14 @@ class Waechter:
         wb_kw = self._wb_last[1] if self._wb_last is not None and self._wb_last[0] == start else None
         if self.forecast_enabled:  # learn what the load would be without the guard
             temp = self._temp_now() if self.weather_enabled else None
+            mx = max_kw_for(max(self.limit_kw, limit_before))   # review 14.12. (M2): limits up to 100 kW
             if self._has_wallbox() and wb_kw is not None:
                 house = max(0.0, kw - wb_kw)          # measured import minus measured wallbox
-                self.model.add(start, house, temp)
-                self.wb_model.add(start, max(0.0, total - house))  # the wallbox, including what the guard held back
+                self.model.add(start, house, temp, mx)
+                self.wb_model.add(start, max(0.0, total - house), max_kw=mx)  # the wallbox, including what the guard held back
                 self._day_add(start, house, temp)
             else:
-                self.model.add(start, total, temp)
+                self.model.add(start, total, temp, mx)
                 self._day_add(start, total, temp)
             self._model_store.async_delay_save(self._model_data, 120)
         self.quarters.append([start.isoformat(timespec="minutes"), round(kw, 3),
@@ -2227,17 +2228,18 @@ class Waechter:
                 for row in tstats.get(outdoor, []):
                     temps[row["start"]] = self._to_celsius(row.get("mean"), tunit)
             fresh = LoadModel()
+            mx = max_kw_for(max(self.limit_kw, self.effective_limit(dt_util.now())))   # review 14.12. (M2)
             boot_days: dict[str, list[float]] = {}
             for row in stats.get(eid, []):
                 if row.get("change") is None:
                     continue
                 kw = float(row["change"]) * factor
-                kw = max(0.0, kw - wb_hour.get(row["start"], 0.0)) if 0.0 <= kw <= MAX_PLAUSIBLE_KW else kw
+                kw = max(0.0, kw - wb_hour.get(row["start"], 0.0)) if 0.0 <= kw <= mx else kw
                 t = temps.get(row["start"])
                 local = dt_util.as_local(dt_util.utc_from_timestamp(row["start"]))
                 if need_model:
-                    fresh.add_hourly(local, kw, t)
-                if 0.0 <= kw <= MAX_PLAUSIBLE_KW:
+                    fresh.add_hourly(local, kw, t, mx)
+                if 0.0 <= kw <= mx:
                     d = boot_days.setdefault(local.strftime("%Y-%m-%d"), [0.0, 0, 0.0, 0])
                     d[0] += kw * 4
                     d[1] += 4
@@ -2256,7 +2258,7 @@ class Waechter:
                     if q is None or house is None or (row[3] is None and self._has_wallbox()):
                         continue
                     dd = self.days.get(q.strftime("%Y-%m-%d")) or boot_days.get(q.strftime("%Y-%m-%d"))
-                    fresh.add(q, house, dd[2] / dd[3] if dd and dd[3] else None)
+                    fresh.add(q, house, dd[2] / dd[3] if dd and dd[3] else None, mx)
                 self.model = fresh
                 self._rebuild = False
             elif need_model:
