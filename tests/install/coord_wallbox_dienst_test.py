@@ -79,8 +79,7 @@ def make(clock: Clock, may_pause: bool = False, sensor: bool = True, online: boo
     w._log = lambda a, shadow, **_: w.lines.append(a.text)
     w._lock = asyncio.Lock()
     w.guard = Guard([DeviceConfig.from_dict(w._engine_dict(d)) for d in w.raw_devices.values()], STRATEGY_ORDER, 230.0, "de")
-    w._svc = {k: wd.ServiceLink(wd.engine_dict(d)["min_current"], wd.engine_dict(d)["max_current"], wd.refresh_s(d), wd.fallback_a(d))
-              for k, d in w.raw_devices.items()}
+    w._svc = {k: wd.link_for(d) for k, d in w.raw_devices.items()}   # as the coordinator builds them
     for link in w._svc.values():   # review 14.12. (W1): the sensor here shows the commands (judged only once it did)
         link.mirrored = mirrored and sensor
     w._store = mock.MagicMock()

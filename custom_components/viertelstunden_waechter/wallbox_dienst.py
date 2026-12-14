@@ -283,12 +283,13 @@ class ServiceLink:
         # sends the current in a way the sensor may not show). `probe` = [value sent, what the sensor showed before].
         self.mirrored = False
         self.probe: list[float] | None = None
+        self.sensor_id: str | None = None   # round 2 (B2): the sensor `mirrored` belongs to (set by `link_for`)
 
     # ---------- persistence ----------
 
     def to_dict(self) -> dict[str, Any]:
         return {"held": self.held, "last": self.last, "before": self.before, "disabled": self.disabled, "owed": [list(x) for x in self.owed],
-                "owed_since": self.owed_since, "tries": self.tries, "mirrored": self.mirrored,
+                "owed_since": self.owed_since, "tries": self.tries, "mirrored": self.mirrored, "sensor_id": self.sensor_id,
                 "checks": [[cmd, c[0], c[2], c[1]] for cmd, c in self.checks.items()]}
 
     def load(self, d: Any, now: float | None = None) -> None:
@@ -311,7 +312,8 @@ class ServiceLink:
         self.owed = [[x[0], clamp_range(x[1]) if x[0] == CURRENT else None] for x in (d.get("owed") or [])
                      if isinstance(x, (list, tuple)) and len(x) == 2 and x[0] in (CURRENT, ENABLE, DISABLE)
                      and (x[0] != CURRENT or _number(x[1]))]
-        self.mirrored = bool(d.get("mirrored"))
+        # round 2 (B2): proven only for the same sensor; another one (or a store without the id) starts unproven
+        self.mirrored = bool(d.get("mirrored")) and self.sensor_id is not None and d.get("sensor_id") == self.sensor_id
         try:
             self.owed_since = float(d["owed_since"]) if self.owed and d.get("owed_since") is not None else None
         except (TypeError, ValueError):
@@ -360,6 +362,17 @@ class ServiceLink:
         if sensor is None or sensor <= 0.5 or not self.mirrored:
             return None
         return sensor
+
+    def zero_foreign(self, sensor: float | None, now: float) -> bool:
+        """Round 2 (B1): a sensor that showed the guard's commands shows 0 A while the guard holds a limit, after the lag: someone
+        set 0 A (the user, Plugwhen's "0 A as stop"). That is someone else, as up to 0.16.2: let go, nothing given back. A sensor
+        that never showed a command falls to 0 without meaning anything (W1): not judged."""
+        return (self.mirrored and self.held is not None and sensor is not None and sensor <= 0.5
+                and not self._in_lag(now))
+
+    def estimates(self, sensor: float | None) -> bool:
+        """Round 2 (B3): the phases are estimated only with a sensor the guard judges (`trusted`), never with the value sent."""
+        return self.trusted(sensor) is not None
 
     def shown(self, sensor: float | None, now: float) -> float:
         """The current the guard works with: the last value sent while the box cannot show it yet, else the sensor; without a
@@ -722,12 +735,20 @@ def decide(link: ServiceLink, kind: str, value: Any, hold: bool, now: float, why
         new = link.down is None
         link.down = why
         return ("down", why, new)
-    if cmd == CURRENT and not hold and link.foreign(link.trusted(sensor), now):
+    if cmd == CURRENT and not hold and (link.zero_foreign(sensor, now) or link.foreign(link.trusted(sensor), now)):
         link.let_go()
         return ("foreign",)
     if not link.request(cmd, value, now, immediate, hold if cmd == CURRENT else None):
         return ("wait",)
     return ("send", cmd, value)
+
+
+def link_for(d: dict[str, Any]) -> ServiceLink:
+    """The link of device `d` as the coordinator builds it (round 2, B2: with the sensor `mirrored` belongs to)."""
+    e = engine_dict(d)
+    link = ServiceLink(e["min_current"], e["max_current"], refresh_s(d), fallback_a(d))
+    link.sensor_id = str(d.get("current_entity") or "") or None
+    return link
 
 
 def failed(link: ServiceLink, cmd: str, value: Any, hold: bool, now: float) -> None:
@@ -774,7 +795,11 @@ def tick(link: ServiceLink, now: float, holding: bool, why: str | None, sensor: 
             link.last = None   # the box may have reset meanwhile: the held value goes out again at once, judged anew
             link.before = raw
     if holding and not paused and not back:   # just back: the held value goes out first, judged after the lag
-        if link.fell_back(sensor, now):
+        if link.zero_foreign(raw, now):   # round 2 (B1): 0 A set by someone else
+            link.let_go()
+            events.append(("foreign",))
+            holding = False
+        elif link.fell_back(sensor, now):
             events.append(("failsafe", sensor))
             link.last = None     # sent again as a change: the box gets LAG_S to show it
             link.before = None   # review 6 (W2): if it does not show it then, that counts as someone else

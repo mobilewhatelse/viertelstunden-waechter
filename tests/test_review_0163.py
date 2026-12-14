@@ -121,9 +121,11 @@ class SensorDoesNotShowTheCommandTest(unittest.TestCase):
 
     def test_mirror_survives_a_restart(self):
         k = link()
+        k.sensor_id = "sensor.keba_max_current"
         k.sent("current", 6, True, T, 16.0)
         wd.tick(k, T + 40, True, None, 6.0, False)
         k2 = link()
+        k2.sensor_id = "sensor.keba_max_current"
         k2.load(k.to_dict(), T + 50)
         self.assertTrue(k2.mirrored)
         self.assertFalse(link().mirrored)

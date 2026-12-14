@@ -174,8 +174,7 @@ class Waechter:
         self._evcc_down: set[tuple[str, str]] = set()
         # 0.16.2 (experimental): wallboxes driven by services (wallbox_dienst.py), what was sent to each and what is still to send
         self._svc: dict[str, wdn.ServiceLink] = {
-            sid: wdn.ServiceLink(wdn.engine_dict(d)["min_current"], wdn.engine_dict(d)["max_current"], wdn.refresh_s(d), wdn.fallback_a(d))
-            for sid, d in self.raw_devices.items() if d[D_KIND] == wdn.KIND}
+            sid: wdn.link_for(d) for sid, d in self.raw_devices.items() if d[D_KIND] == wdn.KIND}
         self._svc_unsub = None
         self.guard = Guard(
             [DeviceConfig.from_dict(self._engine_dict(d)) for d in self.raw_devices.values() if d[D_KIND] != KIND_VEHICLE], STRATEGY_COMFORT,
@@ -1076,7 +1075,7 @@ class Waechter:
                 # review 5 (M4): a car charging on one phase at a box set to three is seen from power and current
                 # review 14.12. (M1): estimated only with the sensor *set current* (without it the current is an assumption)
                 r.phases = self._svc[dev_id].phases_now(d, r.power_w, r.current_a, ts, float(self.cfg.get(CONF_VOLTAGE, 230.0)),
-                                                        has_sensor=self._svc_sensor(d) is not None)
+                                                        has_sensor=self._svc[dev_id].estimates(self._svc_sensor(d)))   # round 2 (B3)
             elif kind == KIND_WALLBOX:
                 r.current_a, r.current_steps = self._wallbox_current(d.get(D_CURRENT))
                 r.available = r.current_a is not None

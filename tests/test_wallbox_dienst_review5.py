@@ -36,6 +36,7 @@ def link(**kw):
     # review 14.12. (W1): these tests describe a sensor *set current* that shows the guard's commands (judged only then)
     k = wd.ServiceLink(kw.get("min_a", 6), kw.get("max_a", 16), kw.get("refresh", 15), kw.get("fallback_a", 0))
     k.mirrored = kw.get("mirrored", True)
+    k.sensor_id = "sensor.set_current"   # round 2 (B2): `mirrored` belongs to this sensor (kept across a restart)
     return k
 
 
