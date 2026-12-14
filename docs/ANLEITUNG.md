@@ -187,12 +187,12 @@ Zustimmung. Geräte von vor der Auswahl zählen als *KEBA*, wenn ihr Dienst eine
 |---|---|---|
 | Welche Wallbox? | KEBA | *KEBA (P20/P30)* oder *Andere*; nur für Fehlersuche und Statistik |
 | Ladeleistung | | Pflicht, Sensor mit der Ladeleistung |
-| Eingestellter Ladestrom (Sensor) | | optional, empfohlen: damit prüft der Wächter, ob die Box den Wert übernommen hat, und merkt, wenn jemand anderer den Strom ändert |
+| Eingestellter Ladestrom (Sensor) | | optional: damit prüft der Wächter, ob die Box den Wert übernommen hat, und merkt, wenn jemand anderer den Strom ändert. **KEBA: vorerst leer lassen** (siehe unten, ab 0.16.3) |
 | Wallbox erreichbar (Online) | | optional: ist er aus, steuert der Wächter nichts |
 | Stecker, Lädt | | optional, empfohlen ohne Online-Sensor: damit prüft der Wächter, ob *Laden erlauben* angekommen ist (Auto angesteckt und lädt nicht = erneut senden) |
 | Failsafe-Modus (Binärsensor) | | optional: ist er aus, kann die Box nicht zurückfallen (ein niedrigerer Wert ist immer eine fremde Änderung); an allein ist kein Beweis für einen Rückfall |
 | Ersatzstrom der Wallbox | 0 (unbekannt) | optional: der Strom, auf den die Box mit ihrem Failsafe zurückfällt (KEBA: `keba.set_failsafe`) |
-| Mindeststrom / Höchststrom | 6 / 16 A | erlaubt sind 6 bis 62 A; mehr als den Höchststrom setzt der Wächter nie |
+| Mindeststrom / Höchststrom | 6 / 16 A | erlaubt sind 6 bis 62 A; mehr als den Höchststrom setzt der Wächter nie. Ohne Sensor *Eingestellter Ladestrom* gibt der Wächter bei der Freigabe den Höchststrom zurück, auch wenn vorher weniger eingestellt war: den Wert eintragen, den die Box sonst hat |
 | Phasen | 3 | mit wie vielen Phasen das **Auto** lädt (einphasiges Auto: 1); eine Phasenumschaltung gibt es bei diesem Typ nicht |
 | Wert wiederholen alle | 15 s | solange der Wächter begrenzt (0 = nie), siehe Failsafe unten |
 | Dienst: Ladestrom setzen / Feld für den Strom | `keba.set_current` / `current` (bei *Andere* leer) | Pflicht |
@@ -233,8 +233,17 @@ So verhält sich der Wächter:
 - **Jemand ändert den Strom:** Zeigt der Sensor nach etwa 30 s einen anderen Wert als den gesendeten (und keinen Rückfall auf den
   Ersatzstrom), lässt der Wächter die Wallbox los, setzt nichts zurück und lässt sie 10 Minuten in Ruhe (kein Hin und Her mit einer anderen
   Steuerung). Eine ausstehende Freigabe sendet er nur, solange die Box noch den gedrosselten Wert zeigt.
+- **Sensor zeigt den Befehl nicht (ab 0.16.3):** Den Sensor *Eingestellter Ladestrom* wertet der Wächter erst, wenn er einmal einen Befehl
+  des Wächters gezeigt hat (der Sensor wechselte auf den gesendeten Wert). Bis dahin arbeitet er wie ohne Sensor: Es zählt der gesendete Wert,
+  eine Freigabe wird einmal erneut gesendet, eine fremde Änderung erkennt er nicht. Ein Sensorwert 0 (kein Auto, Auto voll) gilt nie als
+  fremde Änderung und nie als nicht übernommene Freigabe. Anlass: Die Bibliothek `keba_kecontact` 1.3.0 sendet den Strom laut Quellcode als
+  `currtime`; ob der Sensor *Eingestellter Ladestrom* der KEBA-Integration diesen Wert zeigt, ist **nicht geprüft und nicht bestätigt**. Zeigte er
+  ihn nicht, hätte der Wächter bis 0.16.2 losgelassen, ohne den Strom zurückzugeben (Box bliebe gedrosselt), oder bei jedem Ende einer Ladung
+  unter Drosselung nach 10 Versuchen *Box prüfen* gemeldet. **Empfehlung für KEBA:** das Feld *Eingestellter Ladestrom* leer lassen, bis es an
+  echter Hardware bestätigt ist.
 - **Einphasig ladendes Auto:** Steht *Phasen* auf 3 und lädt das Auto mit etwa einer Phase mal dem erlaubten Strom, rechnet der Wächter mit
-  einer Phase. Er schätzt das nur beim Laden und nicht in den 30 s nach einem geänderten Strom. Grenze: Nimmt das Auto weniger als den
+  einer Phase. Er schätzt das nur beim Laden, nicht in den 30 s nach einem geänderten Strom und (ab 0.16.3) nur mit dem Sensor *Eingestellter
+  Ladestrom*; ohne ihn gilt die eingestellte Phasenzahl. Grenze: Nimmt das Auto weniger als den
   erlaubten Strom (z. B. Box 32 A, Auto einphasig 16 A), erkennt er es nicht; dann *Phasen* auf 1 oder den Höchststrom auf den Wert des Autos
   stellen. Hat das Auto in dieser Ladung schon dreiphasig geladen, bleibt es dreiphasig, auch wenn es gegen Ende stark drosselt. Beginnt eine
   Ladung schon gedrosselt (z. B. fast voller Akku), kann ein dreiphasiges Auto bis zum Ende dieser Ladung als einphasig gelten; eine Absenkung
@@ -248,7 +257,8 @@ So verhält sich der Wächter:
 die Bibliothek sendet ohne Wartezeit, Wiederholung oder Rückmeldung; die Reaktionszeit der Box; wie viele Befehle die Box in kurzer Zeit
 verträgt; ob `keba.enable` ohne vorherige Autorisierung abgelehnt wird; ob die Box einen Strom annimmt, den die Bibliothek mit
 Nachkommastelle schickt (z. B. „16000.0“ statt „16000“); welchen Wert der Sensor *Eingestellter Ladestrom* nach einem Failsafe-Rückfall
-zeigt; ob zwei Steuerungen (evcc und Home Assistant) die Box gleichzeitig ansprechen können. Der Wächter sendet immer ganze Ampere.
+zeigt; ob dieser Sensor den mit `currtime` gesendeten Strom überhaupt zeigt; ob zwei Steuerungen (evcc und Home Assistant) die Box gleichzeitig
+ansprechen können. Der Wächter sendet immer ganze Ampere.
 
 Andere Wallboxen mit Diensten lassen sich eintragen, indem man die Dienstnamen ändert. Das ist nicht geprüft.
 

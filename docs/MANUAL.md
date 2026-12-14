@@ -373,12 +373,12 @@ change dialog lets you adjust it.
 |---|---|---|
 | Which wallbox? | KEBA | *KEBA (P20/P30)* or *Other*; only for troubleshooting and the statistics |
 | Charging power | | required, sensor with the charging power |
-| Set charging current (sensor) | | optional, recommended: with it the guard checks whether the box took the value and notices when someone else changes the current |
+| Set charging current (sensor) | | optional: with it the guard checks whether the box took the value and notices when someone else changes the current. **KEBA: leave it empty for now** (see below, from 0.16.3) |
 | Wallbox reachable (online) | | optional: while it is off the guard controls nothing |
 | Plug, Charging | | optional, recommended without an online sensor: the guard checks with them whether *allow charging* arrived (car plugged in and not charging = sent again) |
 | Failsafe mode (binary sensor) | | optional: while it is off the box cannot fall back (a lower value is always a change by someone else); on alone is no proof of a fall-back |
 | Fallback current of the wallbox | 0 (unknown) | optional: the current the box falls back to with its failsafe (KEBA: `keba.set_failsafe`) |
-| Minimum / maximum current | 6 / 16 A | 6 to 62 A allowed; the guard never sets more than the maximum current |
+| Minimum / maximum current | 6 / 16 A | 6 to 62 A allowed; the guard never sets more than the maximum current. Without the sensor *Set charging current* the guard gives the maximum current back at a release, even if less was set before: enter the value the box normally has |
 | Phases | 3 | how many phases the **car** charges with (a one-phase car: 1); this type cannot switch phases |
 | Repeat the value every | 15 s | while the guard holds a limit (0 = never), see failsafe below |
 | Service: set charging current / field for the current | `keba.set_current` / `current` (empty with *Other*) | required |
@@ -420,8 +420,17 @@ How the guard behaves:
 - **Someone changes the current:** if the sensor shows a different value than the one sent after about 30 s (and no fall-back to the
   fallback current), the guard lets go of the wallbox, sets nothing back and leaves it alone for 10 minutes (no back and forth with another
   control). A pending release is sent only while the box still shows the throttled value.
+- **Sensor does not show the command (from 0.16.3):** the guard judges the sensor *Set charging current* only once it has shown a command of
+  the guard (the sensor changed to the value sent). Until then it works as without the sensor: the value sent counts, a release is sent once
+  more, a change by someone else is not seen. A sensor value of 0 (no car, a full car) never counts as a change by someone else nor as a
+  release not taken. Reason: according to its source code the library `keba_kecontact` 1.3.0 sends the current as `currtime`; whether the
+  sensor *Set charging current* of the KEBA integration shows that value is **not checked and not confirmed**. If it did not, the guard up to
+  0.16.2 would have let go without giving the current back (the box stayed throttled), or reported *check the box* after 10 tries at the end
+  of every charge under a limit. **Recommendation for KEBA:** leave the field *Set charging current* empty until it is confirmed on real
+  hardware.
 - **Car charging on one phase:** if *Phases* is 3 and the car charges with about one phase times the allowed current, the guard counts one
-  phase. It estimates this only while charging and not in the 30 s after a changed current. Limit: if the car takes less than the allowed
+  phase. It estimates this only while charging, not in the 30 s after a changed current and (from 0.16.3) only with the sensor *Set charging
+  current*; without it the phases set count. Limit: if the car takes less than the allowed
   current (e.g. box 32 A, one-phase car 16 A) it does not see it; then set *Phases* to 1 or the maximum current to the value of the car. If
   the car charged on three phases in this charge, it stays three-phase, also when it throttles strongly near the end. If a charge starts
   throttled already (e.g. an almost full battery), a three-phase car may count as one-phase until that charge ends; a lowering then has no
@@ -434,7 +443,8 @@ How the guard behaves:
 **Not checked** (statements according to the source code of the library `keba_kecontact` 1.3.0 that Home Assistant uses, not checked on
 hardware): the library sends without waiting, retry or feedback; the reaction time of the box; how many commands the box accepts in a short
 time; whether `keba.enable` is refused without a prior authorisation; whether the box accepts a current the library sends with a decimal
-(e.g. "16000.0" instead of "16000"); which value the sensor *Set charging current* shows after a failsafe fall-back; whether two controls
+(e.g. "16000.0" instead of "16000"); which value the sensor *Set charging current* shows after a failsafe fall-back; whether that sensor
+shows the current sent as `currtime` at all; whether two controls
 (evcc and Home Assistant) can talk to the box at the same time. The guard always sends whole amps.
 
 Other wallboxes with services can be entered by changing the service names. That is not checked.

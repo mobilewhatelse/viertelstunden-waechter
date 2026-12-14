@@ -101,8 +101,10 @@ Other wallboxes: see [compatibility](COMPATIBILITY.md).
 Yes, with the device type *Wallbox controlled by services*. The services of the `keba` integration are the defaults. This is **not tested on
 hardware**. If evcc controls the wallbox today, keep evcc as a fall-back, but never two
 controls at the same time: try it with *Observe only* first, and for a short test in mode *Active* switch the loadpoint in evcc *Off* or to
-a fixed current. Never enter the wallbox twice. Enter the sensor *Set charging current*: if the box refuses a command, the service does
-not report it as an error; the guard only sees it in the sensor. Details and what is not checked yet:
+a fixed current. Never enter the wallbox twice. With KEBA leave the sensor *Set charging current* **empty** for now: whether it shows the
+current the integration sends is not checked and not confirmed (from 0.16.3 the guard judges it only once it has shown a command of the
+guard). Without it the guard sees a refused command only in the power, and at a release it gives the maximum current back: enter the value
+the box normally has there. Details and what is not checked yet:
 [manual](MANUAL.md#wallbox-controlled-by-services-since-0162-experimental). The question *Which wallbox?* (KEBA or Other) is only for
 troubleshooting and the statistics: with *Share anonymous data* and the text of 0.15 only the class goes along, never the names of the
 services, and nobody is asked again because of it. KEBA is a trademark of KEBA AG, no affiliation.
