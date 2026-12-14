@@ -76,10 +76,12 @@ class SensorDoesNotShowTheCommandTest(unittest.TestCase):
                 self.assertEqual(lp.box.current, 16, "released without the give-back: " + "\n".join(lp.lines[-8:]))
 
     def test_sensor_falls_to_0_while_held(self):
-        """(b) The car is unplugged (or full) while the guard holds 6 A and the sensor falls to 0. Before: "someone else", let go
-        without a give-back, the box stayed at 6 A."""
-        lp = stuck_loop(None, house_kw=8.0)
+        """(b) The car is unplugged (or full) while the guard holds 6 A and a sensor that never showed a command falls to 0.
+        Before: "someone else", let go without a give-back, the box stayed at 6 A. (A sensor that showed the commands: see
+        ZeroBySomeoneElseTest, round 2 B1.)"""
+        lp = stuck_loop(16.0, house_kw=8.0)
         lp.cycle(30)
+        self.assertFalse(lp.link.mirrored)
         self.assertEqual(lp.box.current, 6, lp.lines)
         lp.box.stuck = 0.0
         lp.box.car_a = 0   # the car takes nothing any more
@@ -125,6 +127,104 @@ class SensorDoesNotShowTheCommandTest(unittest.TestCase):
         k2.load(k.to_dict(), T + 50)
         self.assertTrue(k2.mirrored)
         self.assertFalse(link().mirrored)
+
+
+
+# ---------------------------------------------------------------- round 2 (review of 2c07588)
+
+
+class ZeroBySomeoneElseTest(unittest.TestCase):
+    """B1: a sensor that showed the guard's commands shows 0 A after the lag: someone set 0 A (the user, or Plugwhen 0.11.0 with
+    "0 A as stop"). The guard lets go without a give-back, as up to 0.16.2 - never repeats its value, never gives 16 A back."""
+
+    def held_8(self):
+        k = link()
+        k.sent("current", 8, True, T, 16.0)
+        self.assertNotIn(("foreign",), wd.tick(k, T + 40, True, None, 8.0, False))
+        self.assertTrue(k.mirrored)
+        return k
+
+    def test_0_after_the_lag_is_someone_else(self):
+        k = self.held_8()
+        ev = wd.tick(k, T + 60, True, None, 0.0, False)
+        self.assertIn(("foreign",), ev)
+        self.assertFalse(sends(ev))
+        self.assertIsNone(k.held)
+        for s in range(65, 200, 5):
+            self.assertFalse(sends(wd.tick(k, T + s, False, None, 0.0, False)), "nothing set back, no repetition")
+
+    def test_decide_give_back_over_0_is_someone_else(self):
+        k = self.held_8()
+        self.assertEqual(wd.decide(k, "set_current", 16, False, T + 60, None, 0.0), ("foreign",))
+
+    def test_0_within_the_lag_not_judged(self):
+        k = link()
+        k.sent("current", 8, True, T, 16.0)
+        wd.tick(k, T + 5, True, None, 8.0, False)
+        self.assertTrue(k.mirrored)
+        k.sent("current", 7, True, T + 20, 8.0)
+        self.assertNotIn(("foreign",), wd.tick(k, T + 25, True, None, 0.0, False))
+
+    def test_unmirrored_0_still_not_foreign(self):
+        k = link()
+        k.sent("current", 8, True, T, 16.0)
+        for s in range(5, 120, 5):
+            self.assertNotIn(("foreign",), wd.tick(k, T + s, True, None, 16.0 if s < 60 else 0.0, False))
+
+    def test_no_lasting_throttle_with_a_mirroring_sensor(self):
+        """The mirroring sensor falls to 0 when the car is unplugged: the guard lets go; the next time it is needed it takes the
+        box anew (no intervention left behind, no repetition of the old value)."""
+        lp = stuck_loop(None, house_kw=8.0)
+        lp.cycle(30)
+        self.assertEqual(lp.box.current, 6, lp.lines)
+        self.assertTrue(lp.link.mirrored)
+        lp.box.stuck, lp.box.car_a = 0.0, 0
+        lp.cycle(5)
+        self.assertNotIn("wb", lp.guard.interventions, lp.lines)
+        n = len(lp.box.calls)
+        lp.cycle(5)
+        self.assertEqual(len(lp.box.calls), n, "no repetition of the old value")
+        lp.box.stuck, lp.box.car_a = None, 16   # plugged in again, the box shows its 6 A; the user raises it to 16 A
+        lp.box.current = 16
+        lp.now += timedelta(minutes=15)          # after the rest of 10 min
+        lp.cycle(30)
+        self.assertIn("wb", lp.guard.interventions, "taken anew when needed: " + "\n".join(lp.lines[-6:]))
+        self.assertLess(lp.box.current, 16)
+
+
+class SensorChangedTest(unittest.TestCase):
+    """B2: `mirrored` belongs to the sensor entered; another sensor (or a store without it) starts unproven."""
+
+    def test_kept_only_for_the_same_sensor(self):
+        k = link()
+        k.sensor_id = "sensor.keba_max_current"
+        k.sent("current", 6, True, T, 16.0)
+        wd.tick(k, T + 40, True, None, 6.0, False)
+        self.assertTrue(k.mirrored)
+        same, other, old = link(), link(), link()
+        same.sensor_id = "sensor.keba_max_current"
+        other.sensor_id = "sensor.keba_curr_user"
+        old.sensor_id = "sensor.keba_max_current"
+        same.load(k.to_dict(), T + 50)
+        other.load(k.to_dict(), T + 50)
+        d = k.to_dict()
+        d.pop("sensor_id", None)
+        old.load(d, T + 50)
+        self.assertTrue(same.mirrored)
+        self.assertFalse(other.mirrored)
+        self.assertFalse(old.mirrored, "a store without the sensor id")
+
+
+class PhasesOnlyWithMirroredSensorTest(unittest.TestCase):
+    """B3: the phases are estimated only with a sensor that showed a command (else the current is the value sent)."""
+
+    def test_has_sensor_is_trusted(self):
+        k = link()
+        self.assertFalse(k.estimates(16.0))
+        k.mirrored = True
+        self.assertTrue(k.estimates(16.0))
+        self.assertFalse(k.estimates(0.0))
+        self.assertFalse(k.estimates(None))
 
 
 # ---------------------------------------------------------------- M1

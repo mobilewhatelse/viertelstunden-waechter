@@ -21,7 +21,7 @@ from unittest import mock
 sys.path.append(str(Path(__file__).resolve().parent))
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 
-from coord_wallbox_dienst_test import CURRENT, ONLINE, Base, make, run  # noqa: E402
+from coord_wallbox_dienst_test import CURRENT, ONLINE, POWER, Base, make, run  # noqa: E402
 from custom_components.viertelstunden_waechter import coordinator as co  # noqa: E402
 from custom_components.viertelstunden_waechter import wallbox_dienst as wd  # noqa: E402
 from custom_components.viertelstunden_waechter.forecast import LoadModel  # noqa: E402
@@ -50,6 +50,38 @@ class StuckSensorTests(Base):
         self.cycle(w, 1.0, 40)
         self.assertNotIn("keba", w.guard.interventions)
         self.assertEqual(self.amps(w)[-1], 16, w.lines)
+
+
+class PlugwhenZeroStopTests(Base):
+    """Round 2, B1: Plugwhen 0.11.0 stops with 0 A while the guard throttles the box (its sensor showed the guard's commands):
+    the guard lets go without a give-back and never sends its value or 16 A over the stop."""
+
+    def test_zero_stop_while_throttled(self):
+        w = make(self.clock)   # a sensor that shows the commands
+        self.cycle(w, 14.0, 10)
+        self.assertIn("keba", w.guard.interventions)
+        self.assertTrue(w._svc["keba"].mirrored)
+        n = len(w.calls)
+        w.states[CURRENT] = "0"   # Plugwhen: 0 A as stop
+        w.states[POWER] = "0"
+        self.cycle(w, 3.0, 10)
+        self.assertNotIn("keba", w.guard.interventions)
+        self.assertEqual(self.amps(w)[n:], [], w.lines)
+        self.assertTrue(any("0" in ln for ln in w.lines[-12:]), w.lines)
+
+    def test_phases_only_with_a_mirrored_sensor(self):
+        """Round 2, B3: a sensor that never showed a command gives no estimate (a three-phase car at 4.1 kW stays three-phase)."""
+        w = make(self.clock, mirrored=False)
+        w.states[POWER], w.states[CURRENT] = "4140", "16"
+        self.assertEqual(w._readings()["keba"].phases, 3)
+        w._svc["keba"].mirrored = True
+        w.states[POWER] = "3680"
+        self.assertEqual(w._readings()["keba"].phases, 1)
+
+    def test_sensor_id_stored(self):
+        """Round 2, B2: the link knows the sensor entered and stores it with `mirrored`."""
+        w = make(self.clock)
+        self.assertEqual(w._svc["keba"].to_dict().get("sensor_id"), CURRENT)
 
 
 class FailingServiceTests(Base):
