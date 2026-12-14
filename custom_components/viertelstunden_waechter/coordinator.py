@@ -1074,7 +1074,9 @@ class Waechter:
                 ts = dt_util.now().timestamp()
                 r.current_a = self._svc[dev_id].shown(self._svc_sensor(d), ts)
                 # review 5 (M4): a car charging on one phase at a box set to three is seen from power and current
-                r.phases = self._svc[dev_id].phases_now(d, r.power_w, r.current_a, ts, float(self.cfg.get(CONF_VOLTAGE, 230.0)))
+                # review 14.12. (M1): estimated only with the sensor *set current* (without it the current is an assumption)
+                r.phases = self._svc[dev_id].phases_now(d, r.power_w, r.current_a, ts, float(self.cfg.get(CONF_VOLTAGE, 230.0)),
+                                                        has_sensor=self._svc_sensor(d) is not None)
             elif kind == KIND_WALLBOX:
                 r.current_a, r.current_steps = self._wallbox_current(d.get(D_CURRENT))
                 r.available = r.current_a is not None
@@ -3055,8 +3057,8 @@ class Waechter:
                     except SlowCall:
                         pass
                     except Exception as err:  # noqa: BLE001 - said once, tried again later (owed) or with the next repetition
-                        _LOGGER.warning("Service command %s for %s failed: %s", cmd, dev_id, err)
-                        if not link.fail_noted:
+                        if not link.fail_noted:   # review 14.12. (K1): one warning per disturbance, not one per attempt
+                            _LOGGER.warning("Service command %s for %s failed: %s", cmd, dev_id, err)
                             link.fail_noted = True
                             key = "svc_repeat_fail" if kind == "repeat" else "svc_retry_fail"
                             self._svc_line(dev_id, key, err=self._err(err))

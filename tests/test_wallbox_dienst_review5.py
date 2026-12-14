@@ -33,7 +33,10 @@ T = 1_800_000_000.0
 
 
 def link(**kw):
-    return wd.ServiceLink(kw.get("min_a", 6), kw.get("max_a", 16), kw.get("refresh", 15), kw.get("fallback_a", 0))
+    # review 14.12. (W1): these tests describe a sensor *set current* that shows the guard's commands (judged only then)
+    k = wd.ServiceLink(kw.get("min_a", 6), kw.get("max_a", 16), kw.get("refresh", 15), kw.get("fallback_a", 0))
+    k.mirrored = kw.get("mirrored", True)
+    return k
 
 
 def sends(events):
@@ -151,7 +154,10 @@ class CheckGiveBackTest(unittest.TestCase):
         self.assertEqual(sends(wd.tick(k, T + 120, False, None, 6.0, False)), [], "within the lag nothing")
         ev = wd.tick(k, T + 135, False, None, 6.0, False)
         self.assertIn(("not_taken", "current", 16), ev)
-        self.assertIn(("current", 16), sends(ev))
+        # review 14.12. (K4): sent again RETRY_S after the last attempt, no longer in the same tick
+        self.assertEqual(sends(ev), [])
+        self.assertEqual(sends(wd.tick(k, T + 155, False, None, 6.0, False)), [])
+        self.assertIn(("current", 16), sends(wd.tick(k, T + 160, False, None, 6.0, False)))
 
     def test_give_back_shown_is_done(self):
         k = link()

@@ -34,7 +34,10 @@ T = 1_800_000_000.0
 
 
 def link(**kw):
-    return wd.ServiceLink(kw.get("min_a", 6), kw.get("max_a", 16), kw.get("refresh", 15), kw.get("fallback_a", 0))
+    # review 14.12. (W1): these tests describe a sensor *set current* that shows the guard's commands (judged only then)
+    k = wd.ServiceLink(kw.get("min_a", 6), kw.get("max_a", 16), kw.get("refresh", 15), kw.get("fallback_a", 0))
+    k.mirrored = kw.get("mirrored", True)
+    return k
 
 
 def sends(events):
