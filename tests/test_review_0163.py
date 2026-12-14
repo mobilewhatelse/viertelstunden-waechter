@@ -149,7 +149,7 @@ class ZeroBySomeoneElseTest(unittest.TestCase):
     def test_0_after_the_lag_is_someone_else(self):
         k = self.held_8()
         ev = wd.tick(k, T + 60, True, None, 0.0, False)
-        self.assertIn(("foreign",), ev)
+        self.assertIn(("zero",), ev)   # round 3 (M2): someone else, let go without the rest
         self.assertFalse(sends(ev))
         self.assertIsNone(k.held)
         for s in range(65, 200, 5):
@@ -157,7 +157,7 @@ class ZeroBySomeoneElseTest(unittest.TestCase):
 
     def test_decide_give_back_over_0_is_someone_else(self):
         k = self.held_8()
-        self.assertEqual(wd.decide(k, "set_current", 16, False, T + 60, None, 0.0), ("foreign",))
+        self.assertEqual(wd.decide(k, "set_current", 16, False, T + 60, None, 0.0), ("zero",))
 
     def test_0_within_the_lag_not_judged(self):
         k = link()
@@ -165,7 +165,9 @@ class ZeroBySomeoneElseTest(unittest.TestCase):
         wd.tick(k, T + 5, True, None, 8.0, False)
         self.assertTrue(k.mirrored)
         k.sent("current", 7, True, T + 20, 8.0)
-        self.assertNotIn(("foreign",), wd.tick(k, T + 25, True, None, 0.0, False))
+        ev = wd.tick(k, T + 25, True, None, 0.0, False)
+        self.assertNotIn(("foreign",), ev)
+        self.assertNotIn(("zero",), ev)
 
     def test_unmirrored_0_still_not_foreign(self):
         k = link()
@@ -192,6 +194,32 @@ class ZeroBySomeoneElseTest(unittest.TestCase):
         lp.cycle(30)
         self.assertIn("wb", lp.guard.interventions, "taken anew when needed: " + "\n".join(lp.lines[-6:]))
         self.assertLess(lp.box.current, 16)
+
+
+class ZeroWithoutRestTest(unittest.TestCase):
+    """Round 3 (M2): after 0 A from outside the guard lets go WITHOUT the rest of 10 min: when Plugwhen starts again (next window,
+    "charge now", a check with the maximum current) the guard throttles at once. No back and forth while the car does not charge."""
+
+    def test_throttled_again_right_away(self):
+        lp = stuck_loop(None, house_kw=8.0)
+        lp.cycle(30)
+        self.assertEqual(lp.box.current, 6, lp.lines)
+        lp.box.stuck, lp.box.car_a = 0.0, 0   # Plugwhen: 0 A as stop, the car stops
+        lp.cycle(3)
+        self.assertNotIn("wb", lp.guard.interventions, lp.lines)
+        n = len(lp.box.calls)
+        lp.cycle(6)                             # 2 min, house load high, the car does not charge
+        self.assertEqual(lp.box.calls[n:], [], "no 0 -> 8 A while the car does not charge: " + "\n".join(lp.lines[-6:]))
+        lp.box.stuck, lp.box.car_a, lp.box.current = None, 16, 16   # Plugwhen starts with 16 A
+        lp.cycle(3)
+        self.assertIn("wb", lp.guard.interventions, "\n".join(lp.lines[-8:]))
+        self.assertLess(lp.box.current, 16)
+
+    def test_other_foreign_change_keeps_the_rest(self):
+        k = link()
+        k.sent("current", 8, True, T, 16.0)
+        wd.tick(k, T + 40, True, None, 8.0, False)
+        self.assertIn(("foreign",), wd.tick(k, T + 60, True, None, 12.0, False))
 
 
 class SensorChangedTest(unittest.TestCase):

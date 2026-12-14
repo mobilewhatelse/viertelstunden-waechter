@@ -119,6 +119,8 @@ class Loop:
                 self.send(out[1], out[2], hold)
             elif out[0] == "foreign":
                 self.guard.let_go("wb", self.now)   # review 6 (M2): the device rests
+            elif out[0] == "zero":
+                self.guard.let_go("wb")   # round 3 (M2): no rest after 0 A from outside
             elif out[0] == "down" and out[2]:
                 self.lines.append(f"Wallbox nicht erreichbar ({out[1]})")
 
@@ -137,6 +139,10 @@ class Loop:
                     self.guard.let_go("wb", self.now)   # as the coordinator does (review 5 K9: a pause marker stays; review 6 M2: rest)
                     holding = False
                     self.lines.append("fremd geändert")
+                elif ev[0] == "zero":   # round 3 (M2): 0 A from outside, let go without the rest (as the coordinator does)
+                    self.guard.let_go("wb")
+                    holding = False
+                    self.lines.append("fremd auf 0")
                 elif ev[0] in ("unpaused", "give_up", "failsafe", "not_taken"):
                     self.lines.append(ev[0])
 

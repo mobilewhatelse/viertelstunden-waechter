@@ -69,6 +69,21 @@ class PlugwhenZeroStopTests(Base):
         self.assertEqual(self.amps(w)[n:], [], w.lines)
         self.assertTrue(any("0" in ln for ln in w.lines[-12:]), w.lines)
 
+    def test_zero_stop_then_start_throttled_at_once(self):
+        """Round 3 (M2): no rest of 10 min after 0 A from outside; no commands while the car does not charge."""
+        w = make(self.clock)
+        self.cycle(w, 14.0, 10)
+        w.states[CURRENT], w.states[POWER] = "0", "0"
+        self.cycle(w, 8.0, 6)    # 2 min, house load high, the car does not charge
+        self.assertNotIn("keba", w.guard.interventions)
+        n = len(w.calls)
+        self.cycle(w, 8.0, 3)
+        self.assertEqual(w.calls[n:], [], w.lines)
+        w.states[CURRENT], w.states[POWER] = "16", "11000"   # Plugwhen starts with 16 A
+        self.cycle(w, 19.0, 3)
+        self.assertIn("keba", w.guard.interventions, w.lines)
+        self.assertLess(self.amps(w)[-1], 16, w.lines)
+
     def test_phases_only_with_a_mirrored_sensor(self):
         """Round 2, B3: a sensor that never showed a command gives no estimate (a three-phase car at 4.1 kW stays three-phase)."""
         w = make(self.clock, mirrored=False)
