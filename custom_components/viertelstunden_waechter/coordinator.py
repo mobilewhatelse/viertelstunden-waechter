@@ -2972,9 +2972,15 @@ class Waechter:
                 except Exception as err:  # noqa: BLE001 - stays owed, sent after the next start
                     _LOGGER.warning("Service command %s for %s failed at the stop: %s", cmd, dev_id, err)
 
-    def _svc_foreign(self, dev_id: str, d: dict[str, Any]) -> None:
+    def _svc_foreign(self, dev_id: str, d: dict[str, Any], zero: bool = False) -> None:
         """Someone else changed the current the guard held: it lets go, nothing is set back (as with the battery settings).
-        Review 6 (M2): the device rests for MISS_REST_MIN (no back and forth with another control)."""
+        Review 6 (M2): the device rests for MISS_REST_MIN (no back and forth with another control). Round 3 (M2): not after 0 A
+        from outside (Plugwhen's stop): 0 is below every limit, there is no back and forth, and when charging starts again (the
+        next window, "charge now") the guard must be able to throttle at once."""
+        if zero:
+            self.guard.let_go(dev_id)
+            self._svc_line(dev_id, "svc_zero")
+            return
         self.guard.let_go(dev_id, dt_util.now())
         cur = self._svc_sensor(d)
         self._svc_line(dev_id, "svc_foreign", a=cur if cur is not None else 0.0, min=MISS_REST_MIN)
@@ -3004,8 +3010,8 @@ class Waechter:
             await self._svc_send(dev_id, d, out[1], out[2], hold)
         elif out[0] == "down" and out[2]:
             self._svc_line(dev_id, "svc_down", why=self.t("svc_why_" + out[1]))
-        elif out[0] == "foreign":
-            self._svc_foreign(dev_id, d)
+        elif out[0] in ("foreign", "zero"):
+            self._svc_foreign(dev_id, d, out[0] == "zero")
 
     async def _svc_tick(self, _now: datetime | None = None) -> None:
         """The short timer (every 5 s): waiting and owed commands, the repetition for the failsafe. Skipped while a cycle runs.
@@ -3039,8 +3045,8 @@ class Waechter:
                     self._svc_line(dev_id, "svc_unpaused")
                 elif ev[0] == "failsafe":
                     self._svc_line(dev_id, "svc_failsafe", a=ev[1], held=link.held or 0)
-                elif ev[0] == "foreign":
-                    self._svc_foreign(dev_id, d)
+                elif ev[0] in ("foreign", "zero"):
+                    self._svc_foreign(dev_id, d, ev[0] == "zero")
                     holding = False
                 elif ev[0] == "moot":   # review 6 (K2): the box shows another value meanwhile: the give-back is dropped
                     self._svc_line(dev_id, "svc_moot", a=sensor if sensor is not None else 0.0)

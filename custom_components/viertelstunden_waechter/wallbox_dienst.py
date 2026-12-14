@@ -718,6 +718,7 @@ def decide(link: ServiceLink, kind: str, value: Any, hold: bool, now: float, why
     ('wait',)             it waits for MIN_GAP_S (the short timer sends it),
     ('down', why, new)    the box cannot take it; a give-back is owed (sent when the box is back), `new` = say it (once per outage),
     ('foreign',)          someone else changed the current meanwhile: the guard lets go and sets nothing back,
+    ('zero',)             the same for 0 A set from outside (round 2 B1), let go without the rest (round 3 M2),
     ('skip',)             nothing to do (allowing again a box the guard never disabled).
     `hold`: after this action the guard holds a limit on the box (the engine kept the intervention)."""
     cmd = ACTION_CMD[kind]
@@ -735,7 +736,10 @@ def decide(link: ServiceLink, kind: str, value: Any, hold: bool, now: float, why
         new = link.down is None
         link.down = why
         return ("down", why, new)
-    if cmd == CURRENT and not hold and (link.zero_foreign(sensor, now) or link.foreign(link.trusted(sensor), now)):
+    if cmd == CURRENT and not hold and link.zero_foreign(sensor, now):
+        link.let_go()
+        return ("zero",)   # round 3 (M2): 0 A from outside, the caller lets go without the rest
+    if cmd == CURRENT and not hold and link.foreign(link.trusted(sensor), now):
         link.let_go()
         return ("foreign",)
     if not link.request(cmd, value, now, immediate, hold if cmd == CURRENT else None):
@@ -771,6 +775,7 @@ def tick(link: ServiceLink, now: float, holding: bool, why: str | None, sensor: 
     ('failsafe', a)        the box fell back to its failsafe current `a`: the held value goes out again, once per intervention
                            (review 5 M2, review 6 W2),
     ('foreign',)           someone else changed the held current: let go (the caller drops the intervention of the engine),
+    ('zero',)              someone else set 0 A (a sensor that showed the commands, after the lag): let go, no rest (round 3, M2),
     ('moot', v)            an owed give-back `v` is dropped: the box shows another value than the throttled one (review 6, K2),
     ('not_taken', cmd, v)  the box does not show the last give-back: owed again (said once, review 5, W3),
     ('give_up', [cmds])    owed commands tried GIVE_UP_TRIES times while the box was there: dropped, the caller asks to check the box,
@@ -795,9 +800,9 @@ def tick(link: ServiceLink, now: float, holding: bool, why: str | None, sensor: 
             link.last = None   # the box may have reset meanwhile: the held value goes out again at once, judged anew
             link.before = raw
     if holding and not paused and not back:   # just back: the held value goes out first, judged after the lag
-        if link.zero_foreign(raw, now):   # round 2 (B1): 0 A set by someone else
+        if link.zero_foreign(raw, now):   # round 2 (B1): 0 A set by someone else; round 3 (M2): let go without the rest
             link.let_go()
-            events.append(("foreign",))
+            events.append(("zero",))
             holding = False
         elif link.fell_back(sensor, now):
             events.append(("failsafe", sensor))

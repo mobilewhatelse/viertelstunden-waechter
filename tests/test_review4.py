@@ -258,7 +258,7 @@ class ServiceWallboxMarkTests(unittest.TestCase):
     real command, like restore_done and off_script_done: it stays 'switched'. Lines that only announce or report (offline, back,
     a re-send that is still to go out, a failure) stay notices."""
 
-    NOTES = ("svc_down", "svc_back", "svc_unpaused", "svc_failsafe", "svc_foreign", "svc_moot", "svc_not_charging",
+    NOTES = ("svc_down", "svc_back", "svc_unpaused", "svc_failsafe", "svc_foreign", "svc_zero", "svc_moot", "svc_not_charging",
              "svc_not_taken", "svc_no_service")   # failures and give-ups go through a variable key, they pass no `switched`
 
     def setUp(self):
