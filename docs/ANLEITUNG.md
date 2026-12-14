@@ -237,8 +237,11 @@ So verhält sich der Wächter:
   des Wächters gezeigt hat (der Sensor wechselte auf den gesendeten Wert). Bis dahin arbeitet er wie ohne Sensor: Es zählt der gesendete Wert,
   eine Freigabe wird einmal erneut gesendet, eine fremde Änderung erkennt er nicht; auch ein Sensorwert 0 (kein Auto, Auto voll) gilt dann
   nicht als fremde Änderung. Hat der Sensor die Befehle gezeigt, ist 0 A während einer Begrenzung (nach etwa 30 s) eine fremde Änderung
-  (z. B. „0 A als Stopp“ von Plugwhen): Der Wächter lässt los und gibt nichts zurück, wie bis 0.16.2. Eine Freigabe gilt bei 0 nie als nicht
-  übernommen. Anlass: Die Bibliothek `keba_kecontact` 1.3.0 sendet den Strom laut Quellcode als
+  (z. B. „0 A als Stopp“ von Plugwhen): Der Wächter lässt los und gibt nichts zurück, wie bis 0.16.2, aber ohne die 10 Minuten Ruhe: Lädt das
+  Auto wieder, begrenzt er sofort. Eine Freigabe gilt bei 0 nie als nicht übernommen.
+- **Wächter und Plugwhen an derselben KEBA (nicht geprüft):** In Plugwhen zum Stoppen die Dienste zum Starten und Stoppen (`keba.enable`/
+  `keba.disable`) eintragen statt „0 A als Stopp“. Sonst wechselt der Strom der Box zwischen 0 A (Plugwhen) und dem Wert des Wächters, z. B.
+  8 A. Das Feld *Eingestellter Ladestrom* beim Wächter weiterhin leer lassen (siehe oben). Anlass: Die Bibliothek `keba_kecontact` 1.3.0 sendet den Strom laut Quellcode als
   `currtime`; ob der Sensor *Eingestellter Ladestrom* der KEBA-Integration diesen Wert zeigt, ist **nicht geprüft und nicht bestätigt**. Zeigte er
   ihn nicht, hätte der Wächter bis 0.16.2 losgelassen, ohne den Strom zurückzugeben (Box bliebe gedrosselt), oder bei jedem Ende einer Ladung
   unter Drosselung nach 10 Versuchen *Box prüfen* gemeldet. **Empfehlung für KEBA:** das Feld *Eingestellter Ladestrom* leer lassen, bis es an

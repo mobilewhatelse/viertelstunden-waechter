@@ -107,7 +107,8 @@ zwei Steuerungen gleichzeitig: Probier es zuerst mit *Nur beobachten* aus, und s
 in evcc auf *Aus* oder festen Strom. Trag die Wallbox nie doppelt ein. Den Sensor *Eingestellter Ladestrom* bei KEBA vorerst **leer lassen**:
 Ob er den Strom zeigt, den die Integration sendet, ist nicht geprüft und nicht bestätigt (ab 0.16.3 wertet der Wächter ihn erst, wenn er einen
 Befehl des Wächters gezeigt hat). Ohne ihn sieht der Wächter einen abgelehnten Befehl nur an der Leistung, und bei der Freigabe gibt er den
-Höchststrom zurück: dort den Wert eintragen, den die Box sonst hat. Einzelheiten und was noch nicht geprüft ist:
+Höchststrom zurück: dort den Wert eintragen, den die Box sonst hat. Steuert auch Plugwhen dieselbe KEBA, dort zum Stoppen `keba.disable`/
+`keba.enable` statt „0 A als Stopp“ nehmen (nicht geprüft). Einzelheiten und was noch nicht geprüft ist:
 [Anleitung](ANLEITUNG.md#wallbox-mit-dienst-steuerung-seit-0162-experimentell). Die Frage *Welche Wallbox?* (KEBA oder Andere) dient
 nur der Fehlersuche und der Statistik: Mit *Anonyme Daten teilen* und dem Text ab 0.15 geht nur die Klasse mit, nie die Namen der Dienste,
 und niemand wird deshalb neu gefragt. KEBA ist eine Marke der KEBA AG, keine Verbindung.

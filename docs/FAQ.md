@@ -104,7 +104,8 @@ controls at the same time: try it with *Observe only* first, and for a short tes
 a fixed current. Never enter the wallbox twice. With KEBA leave the sensor *Set charging current* **empty** for now: whether it shows the
 current the integration sends is not checked and not confirmed (from 0.16.3 the guard judges it only once it has shown a command of the
 guard). Without it the guard sees a refused command only in the power, and at a release it gives the maximum current back: enter the value
-the box normally has there. Details and what is not checked yet:
+the box normally has there. If Plugwhen controls the same KEBA too, use `keba.disable`/`keba.enable` there to stop instead of "0 A as
+stop" (not checked). Details and what is not checked yet:
 [manual](MANUAL.md#wallbox-controlled-by-services-since-0162-experimental). The question *Which wallbox?* (KEBA or Other) is only for
 troubleshooting and the statistics: with *Share anonymous data* and the text of 0.15 only the class goes along, never the names of the
 services, and nobody is asked again because of it. KEBA is a trademark of KEBA AG, no affiliation.

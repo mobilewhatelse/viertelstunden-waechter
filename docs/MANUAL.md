@@ -424,7 +424,11 @@ How the guard behaves:
   the guard (the sensor changed to the value sent). Until then it works as without the sensor: the value sent counts, a release is sent once
   more, a change by someone else is not seen; a sensor value of 0 (no car, a full car) is no change by someone else then either. Once the
   sensor has shown the commands, 0 A during a limit (after about 30 s) is a change by someone else (e.g. Plugwhen's "0 A as stop"): the
-  guard lets go and gives nothing back, as up to 0.16.2. At 0 a release never counts as not taken. Reason: according to its source code the library `keba_kecontact` 1.3.0 sends the current as `currtime`; whether the
+  guard lets go and gives nothing back, as up to 0.16.2, but without the rest of 10 minutes: when the car charges again it limits at once.
+  At 0 a release never counts as not taken.
+- **Guard and Plugwhen at the same KEBA (not checked):** in Plugwhen enter the services for starting and stopping (`keba.enable`/
+  `keba.disable`) instead of "0 A as stop". Otherwise the current of the box changes between 0 A (Plugwhen) and the guard's value, e.g.
+  8 A. Keep the field *Set charging current* of the guard empty (see above). Reason: according to its source code the library `keba_kecontact` 1.3.0 sends the current as `currtime`; whether the
   sensor *Set charging current* of the KEBA integration shows that value is **not checked and not confirmed**. If it did not, the guard up to
   0.16.2 would have let go without giving the current back (the box stayed throttled), or reported *check the box* after 10 tries at the end
   of every charge under a limit. **Recommendation for KEBA:** leave the field *Set charging current* empty until it is confirmed on real
