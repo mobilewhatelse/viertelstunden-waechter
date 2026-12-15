@@ -92,6 +92,10 @@ def make(states: dict | None = None, device: dict | None = None):
     return w
 
 
+def strip_back(ratchet):
+    return {k: {x: y for x, y in r.items() if x != "back"} for k, r in ratchet.items()}
+
+
 def run(coro):
     return asyncio.run(coro)
 
@@ -129,7 +133,10 @@ class SameAsBefore(unittest.TestCase):
             self.assertEqual(new.states, old.states, case)
             self.assertEqual(new.scripts, old.scripts, case)
             self.assertEqual(new.lines, old.lines, case)
-            self.assertEqual(new._ratchet, old._ratchet, case)
+            # 0.16.3: the following of the charge notes the time of the take-back ("back", no recharge from the grid in this
+            # quarter hour); the old restore (via _step_start without a time) gets the clock time there - compared without it
+            self.assertEqual(strip_back(new._ratchet), strip_back(old._ratchet), case)
+            self.assertTrue(all(r.get("back") == T0.isoformat() for r in new._ratchet.values()), case)
             self.assertEqual((new._battery_orig, new._restore_due), ({}, {}), case)
             n += 1
         self.assertGreater(n, 300)
