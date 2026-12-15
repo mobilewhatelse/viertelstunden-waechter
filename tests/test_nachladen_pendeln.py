@@ -71,8 +71,9 @@ def swing(power_w: float, sensor: bool, minutes: int = 120):
         for a in acts:
             if a.kind == "battery_release":
                 st["releases"].append(now)
-                if h.recharging and st.get("room_start") is not None:   # released during our recharge: needs more room
-                    st["seen"] = max(st["seen"], st["room_start"] + 0.1)
+                if h.recharging and st.get("room_start") is not None and not sensor:   # released during our recharge:
+                    # needs more room - since review B2 one step over what it asked for (forecast.recharge_guess)
+                    st["seen"] = max(st["seen"], forecast.recharge_guess(st["room_start"], st["need_start"], power_w / 1000.0))
                 h.recharging, st["follow"] = False, False
             elif a.kind == "battery_restore":
                 st["back"], st["follow"] = now.isoformat(), True
@@ -80,7 +81,7 @@ def swing(power_w: float, sensor: bool, minutes: int = 120):
             need = max(power_w / 1000.0, st["seen"])
             others = [i for i in g.interventions if i != "bat"]
             if f(now, st["back"], g.values.get("room_kw"), need, held=bool(others), idle=g.state == "idle") is None:
-                h.recharging, st["room_start"] = True, g.values.get("room_kw")
+                h.recharging, st["room_start"], st["need_start"] = True, g.values.get("room_kw"), need
                 st["starts"].append(now)
 
     sim.run(h, g, minutes, limit=5.0, margin=0.5, after=after)

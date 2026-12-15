@@ -65,7 +65,7 @@ class B1RechargeDoneTests(unittest.TestCase):
     def test_slow_charge_with_a_whole_percent_sensor_does_not_end(self):
         # the reviewer's case: 10.2 kWh, 0.5 kW, whole percent - before the fix it ended at 37 % after 59 minutes
         end = walk_seconds(battery(10.2, 0.5, 33.0))
-        self.assertIsNone(end, f"ended after {end and end / 60:.1f} min")
+        self.assertIsNone(end, f"ended after {end} s")
 
     def test_slow_charge_starting_near_with_a_power_sensor_does_not_end(self):
         # starts at 37 % (the first step needs 12 minutes): only the power sensor can tell it charges
@@ -100,9 +100,10 @@ class B1RechargeDoneTests(unittest.TestCase):
         self.assertEqual(walk_seconds(pts), 600)
 
     def test_stopped_after_rising_ends_within_thirty_minutes(self):
-        # rose 37 -> 38 -> 39 every 12 minutes (whole percent), then the Victron stops (hysteresis), no power sensor
-        pts = [(s, 37.0) for s in range(0, 720, 30)] + [(s, 38.0) for s in range(720, 1440, 30)] + \
-              [(s, 39.0) for s in range(1440, 6000, 30)]
+        # rose 35 -> 36 -> 37 every 12 minutes (whole percent), then the Victron stops (hysteresis), no power sensor
+        # (starting at 37 % without any rise for 12 minutes is the Victron case itself: 10 minutes, see above)
+        pts = [(s, 35.0) for s in range(0, 720, 30)] + [(s, 36.0) for s in range(720, 1440, 30)] + \
+              [(s, 37.0) for s in range(1440, 6000, 30)]
         end = walk_seconds(pts)
         self.assertIsNotNone(end)
         self.assertGreaterEqual(end - 1440, 600)                 # never earlier than 10 minutes

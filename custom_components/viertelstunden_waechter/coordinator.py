@@ -45,7 +45,8 @@ from .explain import build_instructions, extract_text, plain_summary
 from .messages import Messages, is_note_text, limit_note, mark_old_notes, log_line, notify_hint, notify_targets
 from .export import days_csv, quarters_csv
 from .forecast import (
-    UNPLUGGED_HOUSE_ONLY_QUARTERS, max_kw_for, LoadModel, WeatherCurve, add_running_charge, apply_car_plan, combine, quiet_until, running_charge_hours, splice, wallbox_total_w, fit_curve, parse_plan_windows, hourly, reserve_kw, reserve_window, risk_windows, weekly_profile, frozen_value, is_freeze, recharge_due, recharge_stalled, recharge_wait,
+    UNPLUGGED_HOUSE_ONLY_QUARTERS, max_kw_for, LoadModel, WeatherCurve, add_running_charge, apply_car_plan, combine, quiet_until, running_charge_hours, splice, wallbox_total_w, fit_curve, parse_plan_windows, hourly, reserve_kw, reserve_window, risk_windows, weekly_profile, frozen_value, is_freeze, recharge_due, recharge_done, recharge_guess, recharge_measured_kw, recharge_wait,
+    RECHARGE_CHARGING_KW, RECHARGE_LEARN_HOURS,
     PlanCache, reserve_plan, reserve_plan_attributes,
 )
 from .corrections import correct_quarter as _correct_quarter, remove_quarter as _remove_quarter
@@ -76,6 +77,14 @@ def _same_value(state: str, wanted: str) -> bool:
 
 
 LAG_CYCLES = 6   # a battery setting may take this many cycles (20 s each) to report a new value before it counts as changed
+RECHARGE_SETTLE_S = 120   # review B3: a recharge started this recently counts as load (the 2-minute average of the room)
+
+
+def _iso_time(v: Any) -> datetime | None:
+    try:
+        return datetime.fromisoformat(str(v)) if v else None
+    except ValueError:
+        return None
 
 
 def _num(x: Any) -> float | None:
@@ -2453,11 +2462,13 @@ class Waechter:
             soc_st = self._state(d.get(D_SOC)) if d.get(D_SOC) else None
             soc = _num(soc_st.state) if soc_st is not None else None
             if r.get("recharge") is not None:                  # charging from the grid: wait until the old value is reached
-                self._recharge_measure(dev_id, d)
-                # 0.16.3 (field case 15.12.2026, Victron ESS hysteresis): close below the old value and no longer rising
-                # counts as reached - otherwise the reduced recharge current stays until someone steps in
-                r["soc_best"], r["soc_since"], near = recharge_stalled(now, soc, target, r.get("soc_best"), r.get("soc_since"))
+                self._recharge_measure(dev_id, d, r, now)
+                # 0.16.3 (field case 15.12.2026, Victron ESS hysteresis): close below the old value and no longer charging
+                # counts as reached - otherwise the reduced recharge current stays until someone steps in. Review B1: a slow
+                # charge (whole percent) or a charging power on the battery power sensor still counts as charging.
+                near = recharge_done(now, soc, target, r.setdefault("soc_mark", {}), charging=self._recharge_charging(d))
                 if soc is not None and (soc >= target or near):
+                    self._recharge_finished(dev_id, r, now)
                     await self._recharge_back(dev_id, r)
                     self._ratchet.pop(dev_id, None)
                     if soc >= target:
@@ -2470,7 +2481,7 @@ class Waechter:
                 wait = self._recharge_wait(dev_id, d, r, now)
                 r["recharge_wait"] = wait                      # shown in the diagnostics; meanwhile it follows the charge
                 if wait is None:
-                    await self._recharge_start(dev_id, d, r, name, target)
+                    await self._recharge_start(dev_id, d, r, name, target, now)
                     continue
             value = self._freeze_value(d, ent, st, current=_num(r["last"]), cap=target)
             if value is None:
@@ -2490,43 +2501,99 @@ class Waechter:
         """0.16.3 (field case 15.12.2026, the battery swung between release and recharge every 12-18 minutes): the recharge
         from the grid starts only from the next quarter hour after the take-back, while the guard holds no other device and with
         room for the expected charging power + 0.2 kW (forecast.recharge_wait). The expected charging power: the relief
-        entered for the battery, or more if its battery power sensor measured more during an earlier recharge."""
+        entered for the battery, or more if it learned more (see _recharge_learned).
+        Review B3 (15.12.2026): the start of a recharge is no action of the guard and its room is not used up - a recharge of
+        another battery that started in this cycle or less than RECHARGE_SETTLE_S ago (the average does not show it yet)
+        counts as load, so two batteries do not start against the same room."""
         g = self.guard
         values = getattr(g, "values", None) or {}
         room = values.get("room_kw")
-        need = max(float(d.get(D_POWER_W) or 800) / 1000.0, self._recharge_seen().get(dev_id, 0.0))
+        need = max(float(d.get(D_POWER_W) or 800) / 1000.0, self._recharge_learned(dev_id, now))
         held = any(i != dev_id for i in g.interventions)
-        room = room if isinstance(room, (int, float)) else None
+        room = float(room) if isinstance(room, (int, float)) else None
+        if room is not None:
+            for oid, o in self._ratchet.items():
+                at = _iso_time(o.get("recharge_started_at"))
+                try:
+                    recent = at is not None and timedelta(0) <= now - at < timedelta(seconds=RECHARGE_SETTLE_S)
+                except TypeError:   # naive and aware mixed (old stored value): not recent
+                    recent = False
+                if oid != dev_id and o.get("recharge") is not None and recent:
+                    room -= float(o.get("recharge_need_kw") or 0.0)
         wait = recharge_wait(now, r.get("back"), room, need, held=held, idle=getattr(g, "state", None) == "idle")
         if wait is None:
-            r["room_start"] = room   # released during this recharge: it needed more than this (see _recharge_interrupted)
+            r["room_start"], r["recharge_need_kw"] = room, need   # released during this recharge: see _recharge_interrupted
         return wait
 
-    def _recharge_seen(self) -> dict[str, float]:
-        """Expected charging power (kW) learned per battery from our recharges from the grid: the highest battery power measured
-        while recharging, or the room plus 0.1 kW a recharge started with that was released again (kept until a restart)."""
-        return self.__dict__.setdefault("_recharge_kw", {})
+    def _recharge_learned(self, dev_id: str, now: datetime) -> float:
+        """Expected charging power (kW) learned for a battery from our recharges from the grid (0 = nothing learned). Kept in
+        memory only and, since review B2 (15.12.2026), only for RECHARGE_LEARN_HOURS: nothing stays until a restart."""
+        e = self.__dict__.setdefault("_recharge_kw", {}).get(dev_id)
+        if not e:
+            return 0.0
+        try:
+            old = now - e["at"] > timedelta(hours=RECHARGE_LEARN_HOURS)
+        except TypeError:   # naive and aware times mixed: treat as expired rather than keep for ever
+            old = True
+        if old:
+            self._recharge_kw.pop(dev_id, None)
+            return 0.0
+        return float(e["kw"])
+
+    def _recharge_learn(self, dev_id: str, kw: float, at: datetime | None, replace: bool = False) -> None:
+        if at is None:
+            return
+        store = self.__dict__.setdefault("_recharge_kw", {})
+        if replace or kw >= self._recharge_learned(dev_id, at):
+            store[dev_id] = {"kw": float(kw), "at": at}
 
     def _recharge_interrupted(self, dev_id: str, stepping: dict[str, Any] | None) -> None:
-        """Released again during our recharge from the grid: the recharge needed more than the room it started with (+0.1 kW,
-        the guard intervenes from 0.1 kW over). Asked for next time, also without a battery power sensor."""
-        if not stepping or stepping.get("recharge") is None or not isinstance(stepping.get("room_start"), (int, float)):
+        """Released again during our recharge from the grid. With a measurement of the battery power during this recharge it
+        is learned already (_recharge_measure). Without one the recharge needed more than the room it started with - but the
+        release may have had another reason (car, oven), so only one step more than it asked for (forecast.recharge_guess,
+        review B2: before, the whole room at the start + 0.1 kW was learned, 8.5 kW at night, and the recharge never started
+        again until a restart)."""
+        if not stepping or stepping.get("recharge") is None or stepping.get("recharge_peak_kw") is not None:
             return
-        seen = self._recharge_seen()
-        seen[dev_id] = max(seen.get(dev_id, 0.0), float(stepping["room_start"]) + 0.1)
+        room, need = stepping.get("room_start"), stepping.get("recharge_need_kw")
+        if not isinstance(room, (int, float)) or not isinstance(need, (int, float)):
+            return
+        power_kw = float((self.raw_devices.get(dev_id) or {}).get(D_POWER_W) or 800) / 1000.0
+        self._recharge_learn(dev_id, recharge_guess(float(room), float(need), power_kw),
+                             _iso_time(stepping.get("recharge_started_at")))
 
-    def _recharge_measure(self, dev_id: str, d: dict[str, Any]) -> None:
+    def _recharge_finished(self, dev_id: str, r: dict[str, Any], now: datetime) -> None:
+        """A recharge ended without a release: what it measured replaces the learned value (review B2)."""
+        if isinstance(r.get("recharge_peak_kw"), (int, float)):
+            self._recharge_learn(dev_id, float(r["recharge_peak_kw"]), now, replace=True)
+
+    def _battery_kw(self, d: dict[str, Any]) -> float | None:
         if not d.get(D_BATTERY_POWER):
-            return
+            return None
         try:
-            kw = self._power_kw(d[D_BATTERY_POWER])
+            return self._power_kw(d[D_BATTERY_POWER])
         except Exception:  # noqa: BLE001 - only a better estimate, never stops the recharge
-            kw = None
-        if kw is not None:
-            seen = self._recharge_seen()
-            seen[dev_id] = max(seen.get(dev_id, 0.0), abs(kw))
+            return None
 
-    async def _recharge_start(self, dev_id: str, d: dict[str, Any], r: dict[str, Any], name: str, target: float) -> None:
+    def _recharge_charging(self, d: dict[str, Any]) -> bool | None:
+        """Review B1: the battery power sensor says the battery charges (either sign, at least RECHARGE_CHARGING_KW); None =
+        no sensor or no value (then the state of charge alone decides)."""
+        kw = self._battery_kw(d)
+        return None if kw is None else abs(kw) >= RECHARGE_CHARGING_KW
+
+    def _recharge_measure(self, dev_id: str, d: dict[str, Any], r: dict[str, Any], now: datetime) -> None:
+        """The charging power of this recharge from the battery power sensor, only the part from the grid (review B2: the
+        recharge runs until the old value is reached, also into the morning, and a PV charge needs no room)."""
+        values = getattr(self.guard, "values", None) or {}
+        grid = values.get("grid_kw")
+        kw = recharge_measured_kw(self._battery_kw(d), float(grid) if isinstance(grid, (int, float)) else None)
+        if kw is None:
+            return
+        r["recharge_peak_kw"] = max(float(r.get("recharge_peak_kw") or 0.0), kw)
+        self._recharge_learn(dev_id, kw, now)
+
+    async def _recharge_start(self, dev_id: str, d: dict[str, Any], r: dict[str, Any], name: str, target: float,
+                              now: datetime | None = None) -> None:
         """The recharge setting first (so the charging starts slowly), then the old minimum SOC."""
         rc: dict[str, Any] = {"entity": None, "value": None, "orig": None}
         ent2, val2 = d.get(D_RECHARGE_ENTITY), d.get(D_RECHARGE_VALUE)
@@ -2542,6 +2609,9 @@ class Waechter:
             self._log(Action(dev_id, "log", None, self.t("step_fail", name=name, err=self._err(err)), False), False)
             return
         r["prev"], r["last"], r["lag"] = r["last"], str(r["target"]), 0
+        r["recharge_started_at"] = (now or dt_util.now()).isoformat()   # review B3: load until the average shows it (stored)
+        r.pop("recharge_peak_kw", None)
+        r.pop("soc_mark", None)
         self._log(Action(dev_id, "log", None, self.t("recharge_start", name=name, target=f"{target:g}"), False), False, switched=True)
 
     async def _recharge_back(self, dev_id: str, r: dict[str, Any] | None) -> None:

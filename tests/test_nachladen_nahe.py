@@ -6,8 +6,9 @@ that small (its own hysteresis): the state of charge stayed at 37 %, the guard w
 stayed until someone stepped in.
 
 Since 0.16.3 the recharge counts as done (forecast.recharge_stalled) when the state of charge is at most
-RECHARGE_NEAR_PCT (3) percentage points below the old minimum and has not risen (by RECHARGE_RISE_PCT, 0.5) for
-RECHARGE_STILL_MIN (10) minutes. The coordinator side is in tests/install/coord_step_test.py (RechargeNearTests).
+RECHARGE_NEAR_PCT (3) percentage points below the old minimum and has not charged for RECHARGE_STILL_MIN (10) minutes.
+Since review B1 (15.12.2026, forecast.recharge_done) every new highest value counts as charging (before: at least 0.5 points
+more), see tests/test_nachladen_review.py. The coordinator side is in tests/install/coord_step_test.py (RechargeNearTests).
 """
 
 from __future__ import annotations
@@ -23,24 +24,28 @@ T = datetime(2026, 12, 15, 22, 15, tzinfo=TZ)
 
 
 def rule():
-    """The rule of the coordinator; before 0.16.3 there was none (the recharge waited for the old minimum, no end)."""
-    return getattr(forecast, "recharge_stalled", None) or (lambda now, soc, target, best, since: (best, since, False))
+    """The rule of the coordinator (forecast.recharge_done, review B1) as (best, since, done) like before."""
+    def f(now, soc, target, best, since):
+        mark = {} if best is None else {"best": best, "since": since, "rises": 0}
+        done = forecast.recharge_done(now, soc, target, mark)
+        return mark.get("best", best), mark.get("since", since), done
+    return f
 
 
 def walk(points, target=40.0):
     """Feed (minute, soc) pairs; the result of the last call."""
-    best = since = None
+    mark: dict = {}
     done = False
     for minute, soc in points:
-        best, since, done = rule()(T + timedelta(minutes=minute), soc, target, best, since)
-    return best, since, done
+        done = forecast.recharge_done(T + timedelta(minutes=minute), soc, target, mark)
+    return mark.get("best"), mark.get("since"), done
 
 
 class RechargeStalledTests(unittest.TestCase):
     def test_constants(self):
         self.assertEqual(getattr(forecast, "RECHARGE_NEAR_PCT", None), 3.0)
         self.assertEqual(getattr(forecast, "RECHARGE_STILL_MIN", None), 10)
-        self.assertEqual(getattr(forecast, "RECHARGE_RISE_PCT", None), 0.5)
+        self.assertIsNone(getattr(forecast, "RECHARGE_RISE_PCT", None))   # review B1: every new highest value counts
 
     def test_near_and_still_for_ten_minutes_ends(self):
         self.assertFalse(walk([(0, 37.0), (9, 37.0)])[2])
@@ -52,9 +57,12 @@ class RechargeStalledTests(unittest.TestCase):
         # then 10 minutes at 39: ends
         self.assertTrue(walk([(0, 37.0), (6, 38.0), (12, 39.0), (22, 39.0)])[2])
 
-    def test_small_noise_is_not_rising(self):
-        # 37.0 -> 37.2 -> 36.9 -> 37.3: no real charging (less than 0.5 above the best value)
-        self.assertTrue(walk([(0, 37.0), (3, 37.2), (6, 36.9), (10, 37.3)])[2])
+    def test_small_steps_count_as_rising(self):
+        # review B1: 37.0 -> 37.2 -> 36.9 -> 37.3 - a new highest value is charging (a slow charge looks like this); a
+        # sensor that only jitters ends at the latest after 30 minutes without a new highest value
+        self.assertFalse(walk([(0, 37.0), (3, 37.2), (6, 36.9), (10, 37.3)])[2])
+        self.assertFalse(walk([(0, 37.0), (3, 37.2), (6, 36.9), (10, 37.3), (20, 37.1)])[2])
+        self.assertTrue(walk([(0, 37.0), (3, 37.2), (6, 36.9), (10, 37.3), (40, 37.1)])[2])
 
     def test_too_far_below_does_not_end(self):
         # 30 % at 40 %: a real problem, not the hysteresis - the recharge goes on

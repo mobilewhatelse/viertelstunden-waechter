@@ -485,25 +485,78 @@ def recharge_wait(now: datetime, back: Any, room_kw: float | None, need_kw: floa
 # 0.16.3 (field case 15.12.2026, Victron ESS): 37 % after a release, old minimum SOC 40 %. The Victron does not charge for a
 # difference that small (its own hysteresis), the state of charge never reached 40 % and the reduced recharge current stayed.
 RECHARGE_NEAR_PCT = 3.0   # the recharge counts as done this close below the old minimum SOC (percentage points) ...
-RECHARGE_STILL_MIN = 10   # ... when the state of charge has not risen for this many minutes ...
-RECHARGE_RISE_PCT = 0.5   # ... (rising = at least this much above the highest value so far; less is noise of the sensor)
+RECHARGE_STILL_MIN = 10   # ... when the battery has not charged for this many minutes
+# Review B1 (15.12.2026): "rising" was at least 0.5 points within 10 minutes - a 10.2 kWh battery recharging with 0.5 kW and a
+# sensor in whole percent shows a new value only every ~12 minutes, so the recharge "ended" while it still charged.
+RECHARGE_CHARGING_KW = 0.05   # a battery power sensor showing at least this (either sign) = charging
+RECHARGE_STILL_MAX_MIN = 30   # without one: after a seen rise, 1.5 times the time between its steps, 10 to 30 minutes
+RECHARGE_STILL_FACTOR = 1.5
 
 
-def recharge_stalled(now: datetime, soc: float | None, target: float, best: float | None,
-                     since: Any) -> tuple[float | None, str | None, bool]:
-    """While recharging from the grid: (highest state of charge so far, ISO time it was reached, done). Done: the state of
-    charge is below `target` by at most RECHARGE_NEAR_PCT and has not risen by RECHARGE_RISE_PCT for RECHARGE_STILL_MIN
-    minutes. A missing state of charge keeps the mark and never ends the recharge."""
-    if soc is None:
-        return best, since, False
+def _iso(v: Any) -> datetime | None:
     try:
-        s = datetime.fromisoformat(str(since)) if since else None
+        return datetime.fromisoformat(str(v)) if v else None
     except ValueError:
-        s = None
-    if best is None or s is None or soc >= best + RECHARGE_RISE_PCT:
-        return soc, now.isoformat(), False
+        return None
+
+
+def recharge_done(now: datetime, soc: float | None, target: float, mark: dict[str, Any],
+                  charging: bool | None = None) -> bool:
+    """While recharging from the grid: True = done although the old minimum `target` is not reached (0.16.3, field case
+    15.12.2026: a Victron ESS does not charge for a small difference). Done: the state of charge is below `target` by at most
+    RECHARGE_NEAR_PCT and the battery has not charged for the still time. `mark` keeps the state between the cycles (highest
+    state of charge `best`, ISO time `since` the battery last charged, number of `rises`, time of the last rise `rise_at`,
+    minutes between the last two rises `gap`).
+    Charged: every new highest state of charge; with a battery power sensor (`charging` not None) also a charging power of
+    at least RECHARGE_CHARGING_KW while the state of charge did not fall (a stuck sensor or whole percent at a slow charge).
+    The still time: RECHARGE_STILL_MIN with a power sensor or when nothing rose (the Victron case); without a power value
+    after a seen rise RECHARGE_STILL_FACTOR times the time between the rises (one rise: unknown, RECHARGE_STILL_MAX_MIN), at
+    least RECHARGE_STILL_MIN, at most RECHARGE_STILL_MAX_MIN. A missing state of charge keeps the mark and ends nothing."""
+    if soc is None:
+        return False
+    best, since = mark.get("best"), _iso(mark.get("since"))
+    if best is None or since is None:
+        mark.update(best=soc, since=now.isoformat(), rises=0, rise_at=None, gap=None)
+        return False
+    if soc > best:
+        last = _iso(mark.get("rise_at"))
+        rises = int(mark.get("rises") or 0) + 1
+        mark.update(best=soc, since=now.isoformat(), rises=rises, rise_at=now.isoformat(),
+                    gap=(now - last).total_seconds() / 60.0 if last is not None else None)
+        return False
+    if charging and soc >= best:
+        mark["since"] = now.isoformat()
+        return False
+    still = float(RECHARGE_STILL_MIN)
+    if charging is None and int(mark.get("rises") or 0) > 0:
+        gap = mark.get("gap")
+        still = RECHARGE_STILL_MAX_MIN if gap is None else min(RECHARGE_STILL_MAX_MIN, RECHARGE_STILL_FACTOR * float(gap))
+        still = max(float(RECHARGE_STILL_MIN), still)
     near = 0 <= target - soc <= RECHARGE_NEAR_PCT
-    return best, since, near and now - s >= timedelta(minutes=RECHARGE_STILL_MIN)
+    return near and now - since >= timedelta(minutes=still)
+
+
+# Review B2 (15.12.2026): a release during the recharge for another reason (car, oven) learned the whole room at the start
+# + 0.1 kW as charging power (8.5 kW at night); the next recharge never found that much room again until a restart.
+RECHARGE_LEARN_STEP_KW = 0.5   # a release without a measurement: at most this much more than asked for ...
+RECHARGE_LEARN_MAX_KW = 1.0    # ... and never more than this over the relief entered for the battery
+RECHARGE_LEARN_HOURS = 24      # a learned charging power expires after this
+
+
+def recharge_guess(room_start: float, need_start: float, power_kw: float) -> float:
+    """Expected charging power after a release during our recharge without a measurement of the battery power: it needed
+    more than the room it started with (+0.1 kW, the guard intervenes from 0.1 kW over) - but the release may have had
+    another reason, so at most one step over what it asked for and at most RECHARGE_LEARN_MAX_KW over the relief."""
+    return min(room_start + 0.1, need_start + RECHARGE_LEARN_STEP_KW, power_kw + RECHARGE_LEARN_MAX_KW)
+
+
+def recharge_measured_kw(battery_kw: float | None, grid_kw: float | None) -> float | None:
+    """The charging power of a recharge from the grid as measured: the battery power (either sign), but only the part the
+    grid delivers (a PV charge in the morning needs no room). None: grid import not known - no measurement rather than a
+    wrong one."""
+    if battery_kw is None or grid_kw is None:
+        return None
+    return max(0.0, min(abs(battery_kw), grid_kw))
 
 
 def risk_windows(series: list[dict[str, Any]], target_kw: float, min_samples: int = MIN_SAMPLES) -> list[dict[str, Any]]:

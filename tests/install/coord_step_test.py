@@ -487,7 +487,11 @@ class RechargeNearTests(unittest.TestCase):
             run(w._battery_step(self.at(m), True))
         self.assertEqual(w.states[CUR], "30")
         self.assertIn("bat", w._ratchet)
-        run(w._battery_step(self.at(33), True))                                  # 10 minutes since 39 %
+        run(w._battery_step(self.at(33), True))                                  # review B1: 39.4 is a new highest
+        self.assertEqual(w.states[CUR], "30")                                    # value (before: less than 0.5 = noise)
+        run(w._battery_step(self.at(38), True))
+        self.assertEqual(w.states[CUR], "30")
+        run(w._battery_step(self.at(39), True))                                  # 10 minutes since 39.4 %
         self.assertEqual((w.states[CUR], w._ratchet), ("100", {}))
 
     def test_too_far_below_goes_on(self):
