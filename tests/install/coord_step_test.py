@@ -18,7 +18,7 @@ from custom_components.viertelstunden_waechter import coordinator as co  # noqa:
 from custom_components.viertelstunden_waechter.engine import Action  # noqa: E402
 from custom_components.viertelstunden_waechter.messages import Messages  # noqa: E402
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 MIN = "number.victron_minimum_soc"
 CUR = "number.ess_max_charge_current"
@@ -30,6 +30,8 @@ SOC = "sensor.victron_soc"
 class FakeGuard:
     def __init__(self) -> None:
         self.interventions: dict = {}
+        self.values: dict = {"room_kw": 99.0}   # 0.16.3: the recharge asks for room (plenty here, see RechargeRoomTests)
+        self.state = "ready"
 
 
 def make(stepwise: bool = True, soc: float = 20.0, minimum: str = "15", attrs: dict | None = None):
@@ -291,6 +293,84 @@ class RechargeTests(unittest.TestCase):
         run(w._battery_restore("bat", w.raw_devices["bat"]))
         run(w._battery_step(NIGHT, True))
         self.assertEqual((w.states[MIN], w.states[CUR]), ("30", "100"))
+
+
+class RechargeRoomTests(unittest.TestCase):
+    """Field case 15.12.2026: released, taken back, and in the same cycle charged from the grid again (house + car 3.2 kW +
+    recharge 1.8 kW over the target 4.5 kW) - a new release every 12-18 minutes. Since 0.16.3 the recharge from the grid
+    waits for the next quarter hour, for room (expected charging power + 0.2 kW) and while the guard holds another device."""
+
+    def setUp(self):
+        self.w = make(soc=20.0)
+        self.w.raw_devices["bat"].update({"recharge_at": "22:00:00", "recharge_entity": CUR, "recharge_value": "40",
+                                          "power_w": 1800})
+        self.w._battery_orig["bat"] = {MIN: "30"}
+        run(self.w._battery_restore("bat", self.w.raw_devices["bat"], NIGHT))     # taken back 22:05
+
+    def at(self, minutes):
+        return NIGHT + timedelta(minutes=minutes)
+
+    def test_not_in_the_quarter_hour_of_the_take_back(self):
+        w = self.w
+        w.states[SOC] = "21"
+        run(w._battery_step(self.at(5), True))                                     # 22:10
+        self.assertEqual((w.states[CUR], w.states[MIN]), ("100", "21"))            # only follows the charge
+        self.assertNotIn("recharge", w._ratchet["bat"])
+        run(w._battery_step(self.at(10), True))                                    # 22:15: next quarter hour
+        self.assertEqual((w.states[CUR], w.states[MIN]), ("40", "30"))
+        self.assertIn("Nachladezeit", w.lines[-1])
+
+    def test_only_with_room_for_the_charging_power(self):
+        w = self.w
+        w.guard.values = {"room_kw": 1.99}                                         # 1.8 kW + 0.2 kW needed
+        run(w._battery_step(self.at(15), True))
+        self.assertEqual((w.states[CUR], w.states[MIN]), ("100", "20"))
+        self.assertEqual(w._ratchet["bat"].get("recharge_wait"), "room")
+        w.guard.values = {"room_kw": 2.0}
+        run(w._battery_step(self.at(16), True))
+        self.assertEqual((w.states[CUR], w.states[MIN]), ("40", "30"))
+
+    def test_room_unknown_waits(self):
+        w = self.w
+        w.guard.values = {}                                                        # grid value missing: no room known
+        run(w._battery_step(self.at(15), True))
+        self.assertEqual(w.states[CUR], "100")
+
+    def test_guard_not_needed_recharges(self):
+        w = self.w
+        w.guard.values, w.guard.state = {}, "idle"                                 # condition says the guard is not needed
+        run(w._battery_step(self.at(15), True))
+        self.assertEqual((w.states[CUR], w.states[MIN]), ("40", "30"))
+
+    def test_not_while_another_device_is_held(self):
+        w = self.w
+        w.guard.interventions["wb"] = {"since": NIGHT.isoformat()}
+        run(w._battery_step(self.at(15), True))
+        self.assertEqual(w.states[CUR], "100")
+        self.assertEqual(w._ratchet["bat"].get("recharge_wait"), "held")
+        del w.guard.interventions["wb"]
+        run(w._battery_step(self.at(16), True))
+        self.assertEqual(w.states[CUR], "40")
+
+    def test_measured_charging_power_counts_next_time(self):
+        # relief 800 W, but the battery power sensor shows 1.8 kW while recharging: that is asked for the next time
+        w = self.w
+        PWR = "sensor.victron_battery_power"
+        w.raw_devices["bat"].update({"power_w": 800, "battery_power_entity": PWR})
+        w._power_kw = lambda eid, invert=False: float(w.states[eid]) / 1000.0 if eid in w.states else None
+        w.guard.values = {"room_kw": 1.5}
+        run(w._battery_step(self.at(15), True))                                    # 1.5 >= 0.8 + 0.2: starts
+        self.assertEqual(w.states[CUR], "40")
+        w.states[PWR] = "-1800"                                                    # any sign
+        run(w._battery_step(self.at(16), True))
+        run(release(w))                                                            # over the target: released again
+        run(w._battery_restore("bat", w.raw_devices["bat"], self.at(20)))         # taken back 22:25
+        run(w._battery_step(self.at(26), True))                                    # 22:31, room 1.5 < 1.8 + 0.2
+        self.assertEqual(w.states[CUR], "100")
+        self.assertEqual(w._ratchet["bat"].get("recharge_wait"), "room")
+        w.guard.values = {"room_kw": 2.0}
+        run(w._battery_step(self.at(27), True))
+        self.assertEqual(w.states[CUR], "40")
 
 
 async def release(w):

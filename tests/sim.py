@@ -42,6 +42,9 @@ class House:
         self.has_battery = battery
         self.soc = soc
         self.bat_released = False  # released battery feeds the house with 0.8 kW
+        self.bat_kw = 0.8          # ... or with this
+        self.recharging = False    # the battery charges from the grid (recharge time of the coordinator) ...
+        self.recharge_kw = 0.0     # ... with this power
         self.has_throttle = throttle  # a heat pump with a power limit in percent: 3 kW at 100 %
         self.thr_value = 100.0
         self.comfort = comfort
@@ -74,7 +77,9 @@ class House:
         self._t_s = t_min * 60.0
         if self.wb_report_s and self._t_s - self._wb_reported[0] >= self.wb_report_s:
             self._wb_reported = (self._t_s, self.car_kw)
-        grid = max(0.0, load - self.pv_kw - (0.8 if self.bat_released else 0.0))
+        if self.recharging and not self.bat_released:
+            load += self.recharge_kw
+        grid = max(0.0, load - self.pv_kw - (self.bat_kw if self.bat_released else 0.0))
         self.counter_kwh += grid * STEP_S / 3600.0
         return grid
 
@@ -129,11 +134,12 @@ def devices(prio_wb=1, prio_pool=2, prio_heater=3, pool_max_off=0.0, battery=Fal
 
 
 def run(house: House, guard, minutes: int, limit=10.0, margin=0.5, grid_gap=None, verbose=False, unguarded=None,
-        finished=None, reserve=None):
+        finished=None, reserve=None, after=None):
     """Returns (quarter averages in kW, log of action texts).
 
     `unguarded` collects the guard's estimate without intervention per quarter, `finished` the guard's own measured
-    quarter averages (they differ slightly from the simulation because the guard integrates 20 s samples)."""
+    quarter averages (they differ slightly from the simulation because the guard integrates 20 s samples). `after(now, acts)`
+    runs after the actions of each step (e.g. the battery part of the coordinator)."""
     quarters, log = [], []
     q_energy, q_start = 0.0, START
     for i in range(int(minutes * 60 / STEP_S)):
@@ -157,6 +163,8 @@ def run(house: House, guard, minutes: int, limit=10.0, margin=0.5, grid_gap=None
                 log.append(f"{now:%H:%M:%S} {a.text}")
                 if verbose:
                     print(log[-1])
+        if after is not None:
+            after(now, acts)
     quarters.append(q_energy / 0.25)
     return quarters, log
 
