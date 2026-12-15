@@ -45,7 +45,7 @@ from .explain import build_instructions, extract_text, plain_summary
 from .messages import Messages, is_note_text, limit_note, mark_old_notes, log_line, notify_hint, notify_targets
 from .export import days_csv, quarters_csv
 from .forecast import (
-    UNPLUGGED_HOUSE_ONLY_QUARTERS, max_kw_for, LoadModel, WeatherCurve, add_running_charge, apply_car_plan, combine, quiet_until, running_charge_hours, splice, wallbox_total_w, fit_curve, parse_plan_windows, hourly, reserve_kw, reserve_window, risk_windows, weekly_profile, frozen_value, is_freeze, recharge_due, recharge_wait,
+    UNPLUGGED_HOUSE_ONLY_QUARTERS, max_kw_for, LoadModel, WeatherCurve, add_running_charge, apply_car_plan, combine, quiet_until, running_charge_hours, splice, wallbox_total_w, fit_curve, parse_plan_windows, hourly, reserve_kw, reserve_window, risk_windows, weekly_profile, frozen_value, is_freeze, recharge_due, recharge_stalled, recharge_wait,
     PlanCache, reserve_plan, reserve_plan_attributes,
 )
 from .corrections import correct_quarter as _correct_quarter, remove_quarter as _remove_quarter
@@ -2454,10 +2454,17 @@ class Waechter:
             soc = _num(soc_st.state) if soc_st is not None else None
             if r.get("recharge") is not None:                  # charging from the grid: wait until the old value is reached
                 self._recharge_measure(dev_id, d)
-                if soc is not None and soc >= target:
+                # 0.16.3 (field case 15.12.2026, Victron ESS hysteresis): close below the old value and no longer rising
+                # counts as reached - otherwise the reduced recharge current stays until someone steps in
+                r["soc_best"], r["soc_since"], near = recharge_stalled(now, soc, target, r.get("soc_best"), r.get("soc_since"))
+                if soc is not None and (soc >= target or near):
                     await self._recharge_back(dev_id, r)
                     self._ratchet.pop(dev_id, None)
-                    self._log(Action(dev_id, "log", None, self.t("step_done", name=name, target=f"{target:g}"), False), False, switched=True)
+                    if soc >= target:
+                        self._log(Action(dev_id, "log", None, self.t("step_done", name=name, target=f"{target:g}"), False), False, switched=True)
+                    else:
+                        self._log(Action(dev_id, "log", None, self.t("recharge_near", name=name, soc=soc, target=f"{target:g}"),
+                                         False), False, switched=True)
                 continue
             if d.get(D_RECHARGE_AT) and recharge_due(now, d[D_RECHARGE_AT]):
                 wait = self._recharge_wait(dev_id, d, r, now)

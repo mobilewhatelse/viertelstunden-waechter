@@ -482,6 +482,30 @@ def recharge_wait(now: datetime, back: Any, room_kw: float | None, need_kw: floa
     return None
 
 
+# 0.16.3 (field case 15.12.2026, Victron ESS): 37 % after a release, old minimum SOC 40 %. The Victron does not charge for a
+# difference that small (its own hysteresis), the state of charge never reached 40 % and the reduced recharge current stayed.
+RECHARGE_NEAR_PCT = 3.0   # the recharge counts as done this close below the old minimum SOC (percentage points) ...
+RECHARGE_STILL_MIN = 10   # ... when the state of charge has not risen for this many minutes ...
+RECHARGE_RISE_PCT = 0.5   # ... (rising = at least this much above the highest value so far; less is noise of the sensor)
+
+
+def recharge_stalled(now: datetime, soc: float | None, target: float, best: float | None,
+                     since: Any) -> tuple[float | None, str | None, bool]:
+    """While recharging from the grid: (highest state of charge so far, ISO time it was reached, done). Done: the state of
+    charge is below `target` by at most RECHARGE_NEAR_PCT and has not risen by RECHARGE_RISE_PCT for RECHARGE_STILL_MIN
+    minutes. A missing state of charge keeps the mark and never ends the recharge."""
+    if soc is None:
+        return best, since, False
+    try:
+        s = datetime.fromisoformat(str(since)) if since else None
+    except ValueError:
+        s = None
+    if best is None or s is None or soc >= best + RECHARGE_RISE_PCT:
+        return soc, now.isoformat(), False
+    near = 0 <= target - soc <= RECHARGE_NEAR_PCT
+    return best, since, near and now - s >= timedelta(minutes=RECHARGE_STILL_MIN)
+
+
 def risk_windows(series: list[dict[str, Any]], target_kw: float, min_samples: int = MIN_SAMPLES) -> list[dict[str, Any]]:
     """Merge consecutive risk quarter hours into windows (start, end, highest `high`, highest typical)."""
     windows: list[dict[str, Any]] = []
