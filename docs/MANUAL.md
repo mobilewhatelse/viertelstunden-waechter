@@ -658,7 +658,10 @@ slowly, and puts it back as soon as the old value is reached. If a release ends 
 meanwhile, it is left as it is. **From 0.16.3** the recharge from the grid starts only from the quarter hour after the take-back,
 only while the guard holds no other device, and only with room for the expected charging power (*Expected relief*, or more if
 *Power of the battery* measured more while recharging) plus 0.2 kW; until then the minimum SOC keeps following the charge. With
-little room and no PV the battery is then recharged from the grid later or not at all.
+little room and no PV the battery is then recharged from the grid later or not at all. Also **from 0.16.3** the recharge counts as
+done (setting put back as when the old value is reached) when the state of charge is at most 3 percentage points below the old
+value and has not risen for 10 minutes (some batteries, e.g. a Victron ESS, do not charge for a difference that small because of
+their own hysteresis); the minimum SOC stays at the old value.
 
 **CSV export** (service `viertelstunden_waechter.export_csv`). Writes the quarter-hour load profile (kept 120 days:
 start, end, import kW and kWh, estimate without the guard, wallbox kW) or the daily peaks (400 days) to

@@ -236,6 +236,12 @@ below are examples and differ by integration (look them up under *Settings > Dev
   for the expected charging power plus 0.2 kW. Enter at least the charging power of the recharge in *Expected relief* (e.g. 40 A at about 52 V,
   roughly 2000 W) or choose *Power of the battery*; then it does not swing even the first time. Effect: with little room and no PV the battery is
   recharged from the grid later or not at all.
+- **Battery does not charge up to the target, the recharge current stays reduced** (e.g. 37 % with an old minimum SOC of 40 %, the *Setting while
+  recharging* stays at its small value): some batteries (e.g. a Victron ESS) do not charge for a difference that small because of their own
+  hysteresis. Up to 0.16.2 the guard then waited for the old value without end. From 0.16.3 the recharge counts as done when the state of charge is
+  at most 3 percentage points below and has not risen for 10 minutes: the setting comes back, the minimum SOC stays at the old value, the log says
+  "recharge ended, state of charge … is close enough to …". If the state of charge is further below, the guard keeps recharging (then the battery
+  does not charge for another reason, e.g. a charge current too small or the battery blocked).
 - **The limit does not take effect:** Check *Use peak already reached as limit* (see the question about it): if the month peak is above your limit, the guard
   works with that.
 

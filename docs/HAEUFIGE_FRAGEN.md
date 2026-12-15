@@ -244,6 +244,12 @@ Skript einmal mit *Ausführen*.
   auf Spielraum für die erwartete Ladeleistung plus 0,2 kW. Trag bei *Erwartete Entlastung* mindestens die Ladeleistung beim Nachladen ein (z. B. 40 A
   bei etwa 52 V, grob 2000 W) oder wähle *Leistung des Akkus*; dann pendelt er auch beim ersten Mal nicht. Folge: Mit wenig Spielraum und ohne PV wird
   später oder gar nicht aus dem Netz nachgeladen.
+- **Speicher lädt nicht bis zum Soll, Nachladestrom bleibt reduziert** (z. B. 37 % bei altem Mindest-Ladestand 40 %, die *Einstellung beim
+  Nachladen* bleibt auf dem kleinen Wert): Manche Speicher (z. B. Victron ESS) laden bei so kleinem Abstand wegen ihrer eigenen Hysterese nicht nach.
+  Bis 0.16.2 wartete der Wächter dann ohne Ende auf den alten Wert. Ab 0.16.3 gilt das Nachladen als beendet, wenn der Ladestand höchstens
+  3 Prozentpunkte darunter liegt und 10 Minuten nicht weiter gestiegen ist: Die Einstellung kommt zurück, der Mindest-Ladestand bleibt auf dem alten
+  Wert, im Protokoll steht „Nachladen beendet, Ladestand … reicht nahe genug an …“. Liegt der Ladestand weiter darunter, lädt der Wächter weiter
+  nach (dann lädt der Speicher aus einem anderen Grund nicht, z. B. Ladestrom zu klein oder Speicher gesperrt).
 - **Die Grenze greift nicht:** Prüfe *Bereits erreichte Spitze als Grenze nutzen* (siehe die Frage dazu): Liegt die Monatsspitze über deiner Grenze, rechnet der
   Wächter damit.
 
