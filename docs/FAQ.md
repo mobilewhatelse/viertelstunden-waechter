@@ -230,16 +230,20 @@ below are examples and differ by integration (look them up under *Settings > Dev
 - **Leftover values in unused fields:** A *Value that keeps the charge* without a chosen *Setting that keeps the charge* is not used (best delete it); for
   "stays at the current charge level" enter `soc` there, and the switch *Battery reserve before a peak* is needed.
 - **Battery power** (optional) is for the device check (how much the battery stores) and, from 0.16.3 with *Recharge from*, to learn the
-  charging power of the recharge.
+  charging power of the recharge (only the part from the grid, expires after 24 hours) and to see that the battery still charges (at least 50 W).
 - **Battery swings, recharges at once** (release, take-back, recharge from the grid right away, a new release every 10-20 minutes): up to 0.16.2
   the recharge started in the same cycle as the take-back, without looking at the room. From 0.16.3 it waits for the next quarter hour and for room
   for the expected charging power plus 0.2 kW. Enter at least the charging power of the recharge in *Expected relief* (e.g. 40 A at about 52 V,
   roughly 2000 W) or choose *Power of the battery*; then it does not swing even the first time. Effect: with little room and no PV the battery is
-  recharged from the grid later or not at all.
+  recharged from the grid later or not at all. Exception: while the guard is not needed (*Only needed while* off or a pause) no room is asked for.
+  A release during the recharge without *Power of the battery* raises the expected charging power by at most 0.5 kW (expires after 24 hours);
+  a recharge of another battery that has just started counts as load for 2 minutes.
 - **Battery does not charge up to the target, the recharge current stays reduced** (e.g. 37 % with an old minimum SOC of 40 %, the *Setting while
   recharging* stays at its small value): some batteries (e.g. a Victron ESS) do not charge for a difference that small because of their own
   hysteresis. Up to 0.16.2 the guard then waited for the old value without end. From 0.16.3 the recharge counts as done when the state of charge is
-  at most 3 percentage points below and has not risen for 10 minutes: the setting comes back, the minimum SOC stays at the old value, the log says
+  at most 3 percentage points below and has not charged for 10 minutes (charged: a new highest value, or *Power of the battery* at least 50 W;
+  without that sensor and after a rise seen up to 30 minutes, so a slow charge does not end too early): the setting comes back, the minimum SOC
+  stays at the old value, the log says
   "recharge ended, state of charge … is close enough to …". If the state of charge is further below, the guard keeps recharging (then the battery
   does not charge for another reason, e.g. a charge current too small or the battery blocked).
 - **The limit does not take effect:** Check *Use peak already reached as limit* (see the question about it): if the month peak is above your limit, the guard

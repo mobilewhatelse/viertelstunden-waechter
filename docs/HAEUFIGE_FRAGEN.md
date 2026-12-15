@@ -238,16 +238,20 @@ Skript einmal mit *Ausführen*.
 - **Restwerte in nicht benutzten Feldern:** Ein *Wert, der die Ladung hält* ohne gewählte *Einstellung, die die Ladung hält* wird nicht benutzt (am besten
   löschen); für „bleibt beim aktuellen Ladestand“ gehört dort `soc` hinein, und es braucht den Schalter *Akku-Reserve vor einer Spitze*.
 - **Leistung des Akkus** (optional) dient dem Geräte-Check (wie viel der Akku speichert) und ab 0.16.3 mit *Nachladen ab* dazu, die
-  Ladeleistung beim Nachladen zu lernen.
+  Ladeleistung beim Nachladen zu lernen (nur der Teil aus dem Netz, verfällt nach 24 Stunden) und zu sehen, dass der Akku noch lädt (ab 50 W).
 - **Speicher pendelt, lädt sofort nach** (Freigabe, Zurücknehmen, gleich wieder Nachladen aus dem Netz, neue Freigabe alle 10-20 Minuten): Bis 0.16.2
   begann das Nachladen im selben Durchlauf wie das Zurücknehmen, ohne Blick auf den Spielraum. Ab 0.16.3 wartet es auf die nächste Viertelstunde und
   auf Spielraum für die erwartete Ladeleistung plus 0,2 kW. Trag bei *Erwartete Entlastung* mindestens die Ladeleistung beim Nachladen ein (z. B. 40 A
   bei etwa 52 V, grob 2000 W) oder wähle *Leistung des Akkus*; dann pendelt er auch beim ersten Mal nicht. Folge: Mit wenig Spielraum und ohne PV wird
-  später oder gar nicht aus dem Netz nachgeladen.
+  später oder gar nicht aus dem Netz nachgeladen. Ausnahme: Ist der Wächter gerade nicht nötig (*Nur nötig, solange* aus oder Pause), wird kein
+  Spielraum verlangt. Eine Freigabe während des Nachladens ohne *Leistung des Akkus* hebt die erwartete Ladeleistung um höchstens 0,5 kW (verfällt
+  nach 24 Stunden); ein gerade gestartetes Nachladen eines anderen Speichers zählt 2 Minuten lang als Last.
 - **Speicher lädt nicht bis zum Soll, Nachladestrom bleibt reduziert** (z. B. 37 % bei altem Mindest-Ladestand 40 %, die *Einstellung beim
   Nachladen* bleibt auf dem kleinen Wert): Manche Speicher (z. B. Victron ESS) laden bei so kleinem Abstand wegen ihrer eigenen Hysterese nicht nach.
   Bis 0.16.2 wartete der Wächter dann ohne Ende auf den alten Wert. Ab 0.16.3 gilt das Nachladen als beendet, wenn der Ladestand höchstens
-  3 Prozentpunkte darunter liegt und 10 Minuten nicht weiter gestiegen ist: Die Einstellung kommt zurück, der Mindest-Ladestand bleibt auf dem alten
+  3 Prozentpunkte darunter liegt und 10 Minuten nicht weiter geladen hat (geladen: ein neuer Höchstwert, oder *Leistung des Akkus* mindestens 50 W;
+  ohne diesen Sensor und nach einem gesehenen Anstieg bis zu 30 Minuten, damit ein langsames Laden nicht zu früh endet): Die Einstellung kommt
+  zurück, der Mindest-Ladestand bleibt auf dem alten
   Wert, im Protokoll steht „Nachladen beendet, Ladestand … reicht nahe genug an …“. Liegt der Ladestand weiter darunter, lädt der Wächter weiter
   nach (dann lädt der Speicher aus einem anderen Grund nicht, z. B. Ladestrom zu klein oder Speicher gesperrt).
 - **Die Grenze greift nicht:** Prüfe *Bereits erreichte Spitze als Grenze nutzen* (siehe die Frage dazu): Liegt die Monatsspitze über deiner Grenze, rechnet der

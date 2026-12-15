@@ -770,9 +770,20 @@ sofort zurück. Hat jemand anderer sie inzwischen geändert, lässt er sie so. *
 ab der Viertelstunde nach dem Zurücknehmen, nur solange der Wächter kein anderes Gerät hält, und nur, wenn der Spielraum für die
 erwartete Ladeleistung (*Erwartete Entlastung*, oder mehr, wenn *Leistung des Akkus* beim Nachladen mehr gemessen hat) plus 0,2 kW
 reicht; bis dahin folgt der Mindest-Ladestand weiter dem Ladestand. Mit wenig Spielraum und ohne PV wird dann später oder gar nicht
-aus dem Netz nachgeladen. Ebenfalls **ab 0.16.3** gilt das Nachladen als beendet (Einstellung zurück wie beim Erreichen), wenn der
-Ladestand höchstens 3 Prozentpunkte unter dem alten Wert liegt und 10 Minuten nicht weiter gestiegen ist (manche Speicher, z. B.
-Victron ESS, laden bei so kleinem Abstand wegen ihrer eigenen Hysterese nicht nach); der Mindest-Ladestand bleibt auf dem alten Wert.
+aus dem Netz nachgeladen. **Ausnahme:** Ist der Wächter gerade nicht nötig (*Nur nötig, solange* ist aus oder eine Pause läuft), wird
+kein Spielraum verlangt; die Viertelstunde nach dem Zurücknehmen gilt trotzdem. Ebenfalls **ab 0.16.3** gilt das Nachladen als
+beendet (Einstellung zurück wie beim Erreichen), wenn der Ladestand höchstens 3 Prozentpunkte unter dem alten Wert liegt und
+10 Minuten nicht weiter geladen hat (manche Speicher, z. B. Victron ESS, laden bei so kleinem Abstand wegen ihrer eigenen Hysterese
+nicht nach); der Mindest-Ladestand bleibt auf dem alten Wert. Nach dem Review vom 15.12.2026 gilt dabei:
+- **Geladen** hat er bei jedem neuen Höchstwert des Ladestands und, mit *Leistung des Akkus*, solange dieser Sensor mindestens 50 W
+  zeigt (Vorzeichen egal) und der Ladestand nicht sinkt. Ohne diesen Sensor wartet der Wächter nach einem schon gesehenen Anstieg
+  das 1,5-Fache des Abstands zwischen zwei Stufen (10 bis 30 Minuten), damit ein langsam ladender Speicher mit ganzzahligem
+  Ladestand nicht zu früh als „fertig“ gilt.
+- **Erwartete Ladeleistung:** Gelernt wird nur der Teil, der aus dem Netz kommt (PV-Ladung am Morgen zählt nicht). Wird ein
+  Nachladen ohne Messung wieder freigegeben, steigt sie um höchstens 0,5 kW (nie mehr als *Erwartete Entlastung* plus 1 kW). Der
+  gelernte Wert verfällt nach 24 Stunden und wird durch die Messung eines ungestört beendeten Nachladens ersetzt.
+- **Mehrere Speicher:** Ein gerade gestartetes Nachladen eines anderen Speichers zählt 2 Minuten lang als Last, bis der Mittelwert
+  es zeigt; zwei Speicher starten nicht gegen denselben Spielraum.
 
 **CSV-Export** (Dienst `viertelstunden_waechter.export_csv`). Schreibt das Viertelstunden-Lastprofil (120 Tage aufbewahrt: Beginn, Ende,
 Bezug in kW und kWh, Schätzung ohne Wächter, Wallbox in kW) oder die Tagesspitzen (400 Tage) nach `config/viertelstunden_waechter/export/`

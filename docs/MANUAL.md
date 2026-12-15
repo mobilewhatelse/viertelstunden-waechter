@@ -658,10 +658,21 @@ slowly, and puts it back as soon as the old value is reached. If a release ends 
 meanwhile, it is left as it is. **From 0.16.3** the recharge from the grid starts only from the quarter hour after the take-back,
 only while the guard holds no other device, and only with room for the expected charging power (*Expected relief*, or more if
 *Power of the battery* measured more while recharging) plus 0.2 kW; until then the minimum SOC keeps following the charge. With
-little room and no PV the battery is then recharged from the grid later or not at all. Also **from 0.16.3** the recharge counts as
-done (setting put back as when the old value is reached) when the state of charge is at most 3 percentage points below the old
-value and has not risen for 10 minutes (some batteries, e.g. a Victron ESS, do not charge for a difference that small because of
-their own hysteresis); the minimum SOC stays at the old value.
+little room and no PV the battery is then recharged from the grid later or not at all. **Exception:** while the guard is not
+needed (*Only needed while* is off or a pause runs) no room is asked for; the quarter hour after the take-back still holds. Also
+**from 0.16.3** the recharge counts as done (setting put back as when the old value is reached) when the state of charge is at
+most 3 percentage points below the old value and has not charged for 10 minutes (some batteries, e.g. a Victron ESS, do not
+charge for a difference that small because of their own hysteresis); the minimum SOC stays at the old value. Since the review
+of 15.12.2026:
+- **Charged** means every new highest state of charge and, with *Power of the battery*, as long as that sensor shows at least
+  50 W (either sign) and the state of charge does not fall. Without that sensor, after a rise was seen, the guard waits 1.5 times
+  the time between two steps (10 to 30 minutes), so a slowly charging battery with a whole-percent state of charge does not count
+  as "done" too early.
+- **Expected charging power:** only the part from the grid is learned (a PV charge in the morning does not count). A recharge
+  without a measurement that is released again raises it by at most 0.5 kW (never more than *Expected relief* plus 1 kW). The
+  learned value expires after 24 hours and is replaced by the measurement of a recharge that ended undisturbed.
+- **Several batteries:** a recharge of another battery that has just started counts as load for 2 minutes, until the average
+  shows it; two batteries do not start against the same room.
 
 **CSV export** (service `viertelstunden_waechter.export_csv`). Writes the quarter-hour load profile (kept 120 days:
 start, end, import kW and kWh, estimate without the guard, wallbox kW) or the daily peaks (400 days) to
