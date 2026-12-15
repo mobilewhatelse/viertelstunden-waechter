@@ -229,7 +229,13 @@ below are examples and differ by integration (look them up under *Settings > Dev
   import and counts for the limit. For a safe limit choose a smaller value (e.g. 20 A) or a later time.
 - **Leftover values in unused fields:** A *Value that keeps the charge* without a chosen *Setting that keeps the charge* is not used (best delete it); for
   "stays at the current charge level" enter `soc` there, and the switch *Battery reserve before a peak* is needed.
-- **Battery power** (optional) is only for the device check (how much the battery stores), not for control.
+- **Battery power** (optional) is for the device check (how much the battery stores) and, from 0.16.3 with *Recharge from*, to learn the
+  charging power of the recharge.
+- **Battery swings, recharges at once** (release, take-back, recharge from the grid right away, a new release every 10-20 minutes): up to 0.16.2
+  the recharge started in the same cycle as the take-back, without looking at the room. From 0.16.3 it waits for the next quarter hour and for room
+  for the expected charging power plus 0.2 kW. Enter at least the charging power of the recharge in *Expected relief* (e.g. 40 A at about 52 V,
+  roughly 2000 W) or choose *Power of the battery*; then it does not swing even the first time. Effect: with little room and no PV the battery is
+  recharged from the grid later or not at all.
 - **The limit does not take effect:** Check *Use peak already reached as limit* (see the question about it): if the month peak is above your limit, the guard
   works with that.
 

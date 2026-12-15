@@ -372,6 +372,32 @@ class RechargeRoomTests(unittest.TestCase):
         run(w._battery_step(self.at(27), True))
         self.assertEqual(w.states[CUR], "40")
 
+    def test_released_during_the_recharge_asks_for_more_room_next_time(self):
+        # no battery power sensor, relief 800 W: the recharge started with 1.5 kW room and was released again - so it needs
+        # more than 1.5 kW; next time 1.5 + 0.1 + 0.2 kW room are asked for
+        w = self.w
+        w.raw_devices["bat"]["power_w"] = 800
+        w.guard.values = {"room_kw": 1.5}
+        run(w._battery_step(self.at(15), True))
+        self.assertEqual(w.states[CUR], "40")
+        run(release(w))
+        self.assertEqual(w.states[CUR], "100")                                     # the slow current back (as before)
+        run(w._battery_restore("bat", w.raw_devices["bat"], self.at(20)))
+        run(w._battery_step(self.at(26), True))
+        self.assertEqual(w.states[CUR], "100")
+        w.guard.values = {"room_kw": 1.8}
+        run(w._battery_step(self.at(27), True))
+        self.assertEqual(w.states[CUR], "40")
+
+    def test_released_while_only_following_learns_nothing(self):
+        w = self.w
+        w.raw_devices["bat"]["power_w"] = 800
+        run(release(w))                                                            # no recharge running
+        run(w._battery_restore("bat", w.raw_devices["bat"], self.at(5)))
+        w.guard.values = {"room_kw": 1.0}
+        run(w._battery_step(self.at(15), True))
+        self.assertEqual(w.states[CUR], "40")
+
 
 async def release(w):
     """The battery_release branch of the coordinator, with the same fake."""

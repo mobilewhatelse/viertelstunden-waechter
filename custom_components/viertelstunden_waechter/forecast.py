@@ -457,6 +457,31 @@ def recharge_due(now: datetime, at: Any, hours: float = 12.0) -> bool:
     return since < hours * 60
 
 
+RECHARGE_MARGIN_KW = 0.2   # the recharge from the grid starts only with this much more room than its charging power
+
+
+def recharge_wait(now: datetime, back: Any, room_kw: float | None, need_kw: float, held: bool = False,
+                  idle: bool = False) -> str | None:
+    """Why the recharge from the grid must not start now; None = it may (0.16.3, field case 15.12.2026: released, taken back
+    and in the same cycle charged from the grid again, a new release every 12-18 minutes).
+    "quarter": the battery was taken back (`back`, ISO time) in this quarter hour; "held": the guard holds another device
+    (its room comes first); "room": the room of the guard (`room_kw`, None = not known) is below the expected charging power
+    plus RECHARGE_MARGIN_KW. `idle`: the guard is not needed now (its condition): no room is asked."""
+    try:
+        b = datetime.fromisoformat(str(back)) if back else None
+    except ValueError:
+        b = None
+    if b is not None and floor_quarter(b) == floor_quarter(now):
+        return "quarter"
+    if idle:
+        return None
+    if held:
+        return "held"
+    if room_kw is None or room_kw < need_kw + RECHARGE_MARGIN_KW:
+        return "room"
+    return None
+
+
 def risk_windows(series: list[dict[str, Any]], target_kw: float, min_samples: int = MIN_SAMPLES) -> list[dict[str, Any]]:
     """Merge consecutive risk quarter hours into windows (start, end, highest `high`, highest typical)."""
     windows: list[dict[str, Any]] = []

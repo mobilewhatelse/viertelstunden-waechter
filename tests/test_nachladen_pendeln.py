@@ -66,19 +66,21 @@ def swing(power_w: float, sensor: bool, minutes: int = 120):
     f = rule()
 
     def after(now, acts):
+        if h.recharging and sensor:   # measured in every cycle while the recharge runs (before this cycle's release)
+            st["seen"] = max(st["seen"], h.recharge_kw)
         for a in acts:
             if a.kind == "battery_release":
                 st["releases"].append(now)
+                if h.recharging and st.get("room_start") is not None:   # released during our recharge: needs more room
+                    st["seen"] = max(st["seen"], st["room_start"] + 0.1)
                 h.recharging, st["follow"] = False, False
             elif a.kind == "battery_restore":
                 st["back"], st["follow"] = now.isoformat(), True
-        if h.recharging and sensor:
-            st["seen"] = max(st["seen"], h.recharge_kw)
         if st["follow"] and not h.recharging and not h.bat_released:
             need = max(power_w / 1000.0, st["seen"])
             others = [i for i in g.interventions if i != "bat"]
             if f(now, st["back"], g.values.get("room_kw"), need, held=bool(others), idle=g.state == "idle") is None:
-                h.recharging = True
+                h.recharging, st["room_start"] = True, g.values.get("room_kw")
                 st["starts"].append(now)
 
     sim.run(h, g, minutes, limit=5.0, margin=0.5, after=after)
@@ -86,31 +88,28 @@ def swing(power_w: float, sensor: bool, minutes: int = 120):
 
 
 class SwingTests(unittest.TestCase):
-    def check(self, st):
+    def check(self, st, most: int):
+        """At most one release per quarter hour, at most `most` in 2 hours (before 0.16.3: 8, one every 15 minutes), and the
+        last hour without any (no swing every 10-15 minutes)."""
         rel = st["releases"]
-        per_q = {}
+        shown = [t.strftime("%H:%M:%S") for t in rel]
+        per_q: dict = {}
         for t in rel:
-            q = forecast.floor_quarter(t)
-            per_q[q] = per_q.get(q, 0) + 1
-        self.assertTrue(all(n <= 1 for n in per_q.values()), [t.strftime("%H:%M:%S") for t in rel])
-        gaps = [(b - a).total_seconds() / 60 for a, b in zip(rel, rel[1:])]
-        self.assertFalse([x for x in gaps if x <= 20], [t.strftime("%H:%M:%S") for t in rel])   # no swing every 10-15 min
-        self.assertLessEqual(len(rel), 2, [t.strftime("%H:%M:%S") for t in rel])
+            per_q[forecast.floor_quarter(t)] = per_q.get(forecast.floor_quarter(t), 0) + 1
+        self.assertTrue(all(n <= 1 for n in per_q.values()), shown)
+        self.assertLessEqual(len(rel), most, shown)
+        self.assertFalse([t for t in rel if t >= sim.START + timedelta(hours=1)], shown)
 
     def test_relief_set_to_the_charging_power(self):
-        self.check(swing(1800.0, sensor=False))
+        self.check(swing(1800.0, sensor=False), 1)
 
     def test_relief_lower_but_battery_power_sensor_measures_the_charge(self):
-        self.check(swing(800.0, sensor=True))
+        self.check(swing(800.0, sensor=True), 1)
 
-    def test_relief_lower_without_sensor_at_most_one_release_per_quarter_hour(self):
-        # without a better number the guard cannot know the 1.8 kW: the recharge may start in a later quarter hour and be
-        # released again, but never twice in one quarter hour
-        st = swing(800.0, sensor=False)
-        per_q = {}
-        for t in st["releases"]:
-            per_q[forecast.floor_quarter(t)] = per_q.get(forecast.floor_quarter(t), 0) + 1
-        self.assertTrue(all(n <= 1 for n in per_q.values()))
+    def test_relief_lower_without_sensor(self):
+        # the default relief of 800 W and no battery power sensor: the guard cannot know the 1.8 kW beforehand. The first
+        # recharge in a later quarter hour may be released once more; then it asks for more room than it started with.
+        self.check(swing(800.0, sensor=False), 2)
 
 
 if __name__ == "__main__":

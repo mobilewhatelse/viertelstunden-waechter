@@ -766,7 +766,11 @@ Uhrzeit *Nachladen ab* (z. B. 22:00) nicht erreicht, stellt der Wächter ihn zur
 *Einstellung beim Nachladen* und ihrem Wert (z. B. der maximale Ladestrom eines ESS auf 40 A) setzt er diese **zuerst**, damit
 langsam geladen wird, und stellt sie zurück, sobald der alte Wert erreicht ist. Endet eine Freigabe erst nach der Uhrzeit, beginnt
 das Nachladen trotzdem (bis 12 Stunden nach der Uhrzeit). Wird der Akku währenddessen wieder freigegeben, kommt die Einstellung
-sofort zurück. Hat jemand anderer sie inzwischen geändert, lässt er sie so.
+sofort zurück. Hat jemand anderer sie inzwischen geändert, lässt er sie so. **Ab 0.16.3** beginnt das Nachladen aus dem Netz erst
+ab der Viertelstunde nach dem Zurücknehmen, nur solange der Wächter kein anderes Gerät hält, und nur, wenn der Spielraum für die
+erwartete Ladeleistung (*Erwartete Entlastung*, oder mehr, wenn *Leistung des Akkus* beim Nachladen mehr gemessen hat) plus 0,2 kW
+reicht; bis dahin folgt der Mindest-Ladestand weiter dem Ladestand. Mit wenig Spielraum und ohne PV wird dann später oder gar nicht
+aus dem Netz nachgeladen.
 
 **CSV-Export** (Dienst `viertelstunden_waechter.export_csv`). Schreibt das Viertelstunden-Lastprofil (120 Tage aufbewahrt: Beginn, Ende,
 Bezug in kW und kWh, Schätzung ohne Wächter, Wallbox in kW) oder die Tagesspitzen (400 Tage) nach `config/viertelstunden_waechter/export/`

@@ -237,7 +237,13 @@ Skript einmal mit *Ausführen*.
   für die Grenze mit. Für eine sichere Grenze einen kleineren Wert (z. B. 20 A) oder eine spätere Uhrzeit wählen.
 - **Restwerte in nicht benutzten Feldern:** Ein *Wert, der die Ladung hält* ohne gewählte *Einstellung, die die Ladung hält* wird nicht benutzt (am besten
   löschen); für „bleibt beim aktuellen Ladestand“ gehört dort `soc` hinein, und es braucht den Schalter *Akku-Reserve vor einer Spitze*.
-- **Leistung des Akkus** (optional) dient nur dem Geräte-Check (wie viel der Akku speichert), nicht der Steuerung.
+- **Leistung des Akkus** (optional) dient dem Geräte-Check (wie viel der Akku speichert) und ab 0.16.3 mit *Nachladen ab* dazu, die
+  Ladeleistung beim Nachladen zu lernen.
+- **Speicher pendelt, lädt sofort nach** (Freigabe, Zurücknehmen, gleich wieder Nachladen aus dem Netz, neue Freigabe alle 10-20 Minuten): Bis 0.16.2
+  begann das Nachladen im selben Durchlauf wie das Zurücknehmen, ohne Blick auf den Spielraum. Ab 0.16.3 wartet es auf die nächste Viertelstunde und
+  auf Spielraum für die erwartete Ladeleistung plus 0,2 kW. Trag bei *Erwartete Entlastung* mindestens die Ladeleistung beim Nachladen ein (z. B. 40 A
+  bei etwa 52 V, grob 2000 W) oder wähle *Leistung des Akkus*; dann pendelt er auch beim ersten Mal nicht. Folge: Mit wenig Spielraum und ohne PV wird
+  später oder gar nicht aus dem Netz nachgeladen.
 - **Die Grenze greift nicht:** Prüfe *Bereits erreichte Spitze als Grenze nutzen* (siehe die Frage dazu): Liegt die Monatsspitze über deiner Grenze, rechnet der
   Wächter damit.
 

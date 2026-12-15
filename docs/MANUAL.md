@@ -655,7 +655,10 @@ by the time *Recharge from* (e.g. 22:00), the guard sets it back and the battery
 recharging* and its value (e.g. the maximum charge current of an ESS at 40 A) it sets that **first**, so the battery charges
 slowly, and puts it back as soon as the old value is reached. If a release ends after that time, recharging still starts (up to
 12 hours after the time). If the battery is released again meanwhile, the setting comes back at once. If someone else changed it
-meanwhile, it is left as it is.
+meanwhile, it is left as it is. **From 0.16.3** the recharge from the grid starts only from the quarter hour after the take-back,
+only while the guard holds no other device, and only with room for the expected charging power (*Expected relief*, or more if
+*Power of the battery* measured more while recharging) plus 0.2 kW; until then the minimum SOC keeps following the charge. With
+little room and no PV the battery is then recharged from the grid later or not at all.
 
 **CSV export** (service `viertelstunden_waechter.export_csv`). Writes the quarter-hour load profile (kept 120 days:
 start, end, import kW and kWh, estimate without the guard, wallbox kW) or the daily peaks (400 days) to

@@ -860,7 +860,7 @@
             "release_value_1": "Die Zahl, der Optionstext (z. B. on) oder on/off, der die Batterie freigibt.",
             "release_entity_2": "Optional, z. B. der Modus, wenn die erste Einstellung die Ausgangsleistung ist.",
             "release_script": "Optionales Skript, das der Wächter startet, wenn er die Batterie freigibt, zusätzlich zu den Einstellungen oben oder allein (z. B. Modus, Timer und Leistung auf einmal setzen). Wird je Freigabe einmal gestartet, nur bei einer echten Freigabe (nie im Beobachten-Modus); der Wächter gibt ihm keine Variablen mit. Allein braucht es ein Skript nach dem Zurücknehmen.",
-            "power_w": "Um wie viele Watt die Freigabe den Netzbezug senkt (für die Planung und die Ersparnis-Schätzung).",
+            "power_w": "Um wie viele Watt die Freigabe den Netzbezug senkt (für die Planung und die Ersparnis-Schätzung). Mit *Nachladen ab* auch die Ladeleistung, die der Wächter mindestens erwartet: Das Nachladen aus dem Netz beginnt erst mit so viel Spielraum plus 0,2 kW.",
             "max_off_min": "0 = ohne Grenze. Danach wird die Batterie auf jeden Fall zurückgenommen.",
             "restore_original": "An: Die Werte von vor der Freigabe werden wiederhergestellt – aber nur die, die noch den Freigabewert haben. Aus: das Skript verwenden.",
             "restore_stepwise": "Für eine Mindest-Ladestand-Einstellung (z. B. Victron ESS): Nach der Freigabe wird sie nicht auf einmal zurückgestellt, sondern folgt dem Ladestand bis zum alten Wert, damit der Akku nicht auf einmal aus dem Netz lädt. Braucht den Ladestand. Für Leistungs- oder Modus-Einstellungen aus lassen.",
@@ -874,7 +874,7 @@
             "reserve_value": "Die Zahl, Auswahl oder an/aus, mit der der Akku seine Ladung hält. Bei einer Mindest-SOC-Einstellung: soc = er bleibt beim aktuellen Ladestand (abgerundet). Danach wird der vorherige Wert zurückgestellt.",
             "reserve_lead_min": "So viele Minuten vor einem Risikofenster laut Prognose wird der Akku gehalten. Braucht den Schalter Akku-Reserve vor einer Spitze.",
             "observe_only": "Der Wächter schreibt nur ins Protokoll, was er mit diesem Gerät tun würde, und schaltet es nicht. Gut zum Ausprobieren.",
-            "battery_power_entity": "Leistung in den oder aus dem Akku (W oder kW, Vorzeichen egal). Nur für den Geräte-Check: Daraus misst der Wächter, wie viel der Akku noch speichert."
+            "battery_power_entity": "Leistung in den oder aus dem Akku (W oder kW, Vorzeichen egal). Für den Geräte-Check (daraus misst der Wächter, wie viel der Akku noch speichert) und mit *Nachladen ab*, um die Ladeleistung beim Nachladen zu lernen."
           }
         },
         "reconfigure": {
@@ -914,7 +914,7 @@
             "release_value_1": "Die Zahl, der Optionstext (z. B. on) oder on/off, der die Batterie freigibt.",
             "release_entity_2": "Optional, z. B. der Modus, wenn die erste Einstellung die Ausgangsleistung ist.",
             "release_script": "Optionales Skript, das der Wächter startet, wenn er die Batterie freigibt, zusätzlich zu den Einstellungen oben oder allein (z. B. Modus, Timer und Leistung auf einmal setzen). Wird je Freigabe einmal gestartet, nur bei einer echten Freigabe (nie im Beobachten-Modus); der Wächter gibt ihm keine Variablen mit. Allein braucht es ein Skript nach dem Zurücknehmen.",
-            "power_w": "Um wie viele Watt die Freigabe den Netzbezug senkt (für die Planung und die Ersparnis-Schätzung).",
+            "power_w": "Um wie viele Watt die Freigabe den Netzbezug senkt (für die Planung und die Ersparnis-Schätzung). Mit *Nachladen ab* auch die Ladeleistung, die der Wächter mindestens erwartet: Das Nachladen aus dem Netz beginnt erst mit so viel Spielraum plus 0,2 kW.",
             "max_off_min": "0 = ohne Grenze. Danach wird die Batterie auf jeden Fall zurückgenommen.",
             "restore_original": "An: Die Werte von vor der Freigabe werden wiederhergestellt – aber nur die, die noch den Freigabewert haben. Aus: das Skript verwenden.",
             "restore_stepwise": "Für eine Mindest-Ladestand-Einstellung (z. B. Victron ESS): Nach der Freigabe wird sie nicht auf einmal zurückgestellt, sondern folgt dem Ladestand bis zum alten Wert, damit der Akku nicht auf einmal aus dem Netz lädt. Braucht den Ladestand. Für Leistungs- oder Modus-Einstellungen aus lassen.",
@@ -928,7 +928,7 @@
             "reserve_value": "Die Zahl, Auswahl oder an/aus, mit der der Akku seine Ladung hält. Bei einer Mindest-SOC-Einstellung: soc = er bleibt beim aktuellen Ladestand (abgerundet). Danach wird der vorherige Wert zurückgestellt.",
             "reserve_lead_min": "So viele Minuten vor einem Risikofenster laut Prognose wird der Akku gehalten. Braucht den Schalter Akku-Reserve vor einer Spitze.",
             "observe_only": "Der Wächter schreibt nur ins Protokoll, was er mit diesem Gerät tun würde, und schaltet es nicht. Gut zum Ausprobieren.",
-            "battery_power_entity": "Leistung in den oder aus dem Akku (W oder kW, Vorzeichen egal). Nur für den Geräte-Check: Daraus misst der Wächter, wie viel der Akku noch speichert."
+            "battery_power_entity": "Leistung in den oder aus dem Akku (W oder kW, Vorzeichen egal). Für den Geräte-Check (daraus misst der Wächter, wie viel der Akku noch speichert) und mit *Nachladen ab*, um die Ladeleistung beim Nachladen zu lernen."
           }
         }
       },

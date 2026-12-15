@@ -860,7 +860,7 @@
             "release_value_1": "The number, the option text (e.g. on) or on/off that releases the battery.",
             "release_entity_2": "Optional, e.g. the mode when the first setting is the output power.",
             "release_script": "Optional script that the guard starts when it releases the battery, in addition to the settings above or alone (e.g. set the mode, a timer and the power at once). Started once per release, only in a real release (never in observe mode); the guard passes no variables to it. Alone it needs Script after taking back.",
-            "power_w": "How many watts the release lowers the grid import (used for planning and the savings estimate).",
+            "power_w": "How many watts the release lowers the grid import (used for planning and the savings estimate). With *Recharge from* also the charging power the guard expects at least: the recharge from the grid starts only with that much room plus 0.2 kW.",
             "max_off_min": "0 = no limit. After this time the battery is taken back in any case.",
             "restore_original": "On: the values from before the release are put back - but only those still holding the release value. Off: use the script instead.",
             "restore_stepwise": "For a minimum-SOC setting (e.g. Victron ESS): after the release it is not set back at once but follows the state of charge up to its old value, so the battery does not charge from the grid all at once. Needs the state of charge. Leave off for power or mode settings.",
@@ -874,7 +874,7 @@
             "reserve_value": "The number, option or on/off that keeps the battery charged. With a minimum-SOC setting: soc = it stays at its state of charge now (rounded down). The previous value is put back afterwards.",
             "reserve_lead_min": "How many minutes before a forecast risk window the battery is held. Needs the switch Battery reserve before a peak.",
             "observe_only": "The guard only logs what it would do with this device and does not switch it. Good for trying it out.",
-            "battery_power_entity": "Power into or out of the battery (W or kW, either sign). Only for the device check: from it the guard measures how much the battery still stores."
+            "battery_power_entity": "Power into or out of the battery (W or kW, either sign). For the device check (from it the guard measures how much the battery still stores) and, with *Recharge from*, to learn the charging power of the recharge."
           }
         },
         "reconfigure": {
@@ -914,7 +914,7 @@
             "release_value_1": "The number, the option text (e.g. on) or on/off that releases the battery.",
             "release_entity_2": "Optional, e.g. the mode when the first setting is the output power.",
             "release_script": "Optional script that the guard starts when it releases the battery, in addition to the settings above or alone (e.g. set the mode, a timer and the power at once). Started once per release, only in a real release (never in observe mode); the guard passes no variables to it. Alone it needs Script after taking back.",
-            "power_w": "How many watts the release lowers the grid import (used for planning and the savings estimate).",
+            "power_w": "How many watts the release lowers the grid import (used for planning and the savings estimate). With *Recharge from* also the charging power the guard expects at least: the recharge from the grid starts only with that much room plus 0.2 kW.",
             "max_off_min": "0 = no limit. After this time the battery is taken back in any case.",
             "restore_original": "On: the values from before the release are put back - but only those still holding the release value. Off: use the script instead.",
             "restore_stepwise": "For a minimum-SOC setting (e.g. Victron ESS): after the release it is not set back at once but follows the state of charge up to its old value, so the battery does not charge from the grid all at once. Needs the state of charge. Leave off for power or mode settings.",
@@ -928,7 +928,7 @@
             "reserve_value": "The number, option or on/off that keeps the battery charged. With a minimum-SOC setting: soc = it stays at its state of charge now (rounded down). The previous value is put back afterwards.",
             "reserve_lead_min": "How many minutes before a forecast risk window the battery is held. Needs the switch Battery reserve before a peak.",
             "observe_only": "The guard only logs what it would do with this device and does not switch it. Good for trying it out.",
-            "battery_power_entity": "Power into or out of the battery (W or kW, either sign). Only for the device check: from it the guard measures how much the battery still stores."
+            "battery_power_entity": "Power into or out of the battery (W or kW, either sign). For the device check (from it the guard measures how much the battery still stores) and, with *Recharge from*, to learn the charging power of the recharge."
           }
         }
       },

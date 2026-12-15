@@ -26,7 +26,7 @@ from .const import (
     CONF_AI_TASK, CONF_CHARGE_PLAN, CONF_MAX_AGE, CONF_OUTDOOR_TEMP, CONF_PLANNER, CONF_WEATHER, DEFAULT_MAX_AGE_S, D_RESERVE_ENTITY, D_RESERVE_LEAD, D_RESERVE_VALUE,
 )
 from .const import CONF_EVCC_BACKUP, CONF_EVCC_PASSWORD, CONF_EVCC_URL, D_EVCC_LOADPOINT, D_EVCC_ONE_PHASE, D_EVCC_PASSWORD, D_EVCC_URL
-from .const import D_ART, D_BATTERY_POWER, D_MAX_CURRENT
+from .const import D_ART, D_BATTERY_POWER, D_MAX_CURRENT, D_POWER_W
 from .const import D_RUNNING, D_START_KW, D_START_MAX, PRECAUTION_ENTITIES
 from .const import D_MAY_PAUSE, D_WB_PAUSE, D_WB_PAUSE_VALUE, D_WB_RESUME, D_WB_RESUME_VALUE
 from .const import D_RELEASE_SCRIPT
@@ -45,7 +45,7 @@ from .explain import build_instructions, extract_text, plain_summary
 from .messages import Messages, is_note_text, limit_note, mark_old_notes, log_line, notify_hint, notify_targets
 from .export import days_csv, quarters_csv
 from .forecast import (
-    UNPLUGGED_HOUSE_ONLY_QUARTERS, max_kw_for, LoadModel, WeatherCurve, add_running_charge, apply_car_plan, combine, quiet_until, running_charge_hours, splice, wallbox_total_w, fit_curve, parse_plan_windows, hourly, reserve_kw, reserve_window, risk_windows, weekly_profile, frozen_value, is_freeze, recharge_due,
+    UNPLUGGED_HOUSE_ONLY_QUARTERS, max_kw_for, LoadModel, WeatherCurve, add_running_charge, apply_car_plan, combine, quiet_until, running_charge_hours, splice, wallbox_total_w, fit_curve, parse_plan_windows, hourly, reserve_kw, reserve_window, risk_windows, weekly_profile, frozen_value, is_freeze, recharge_due, recharge_wait,
     PlanCache, reserve_plan, reserve_plan_attributes,
 )
 from .corrections import correct_quarter as _correct_quarter, remove_quarter as _remove_quarter
@@ -2394,7 +2394,8 @@ class Waechter:
 
     # ---------- after a release: the minimum SOC follows the state of charge back up (0.15) ----------
 
-    async def _step_start(self, dev_id: str, d: dict[str, Any], ent: str, before: str, st: Any) -> bool:
+    async def _step_start(self, dev_id: str, d: dict[str, Any], ent: str, before: str, st: Any,
+                          now: datetime | None = None) -> bool:
         """Instead of jumping back to the old minimum (e.g. 15 -> 30 with the battery at 20 %, which makes a Victron ESS
         charge from the grid at once), set the minimum to the state of charge now and raise it with the charge.
         False: not for this setting, put the old value back as usual."""
@@ -2410,7 +2411,8 @@ class Waechter:
         if value is not None:
             await self._set_entity(ent, value)
         last = value if value is not None else st.state
-        self._ratchet[dev_id] = {"entity": ent, "target": before, "last": last, "prev": st.state, "lag": 0}
+        self._ratchet[dev_id] = {"entity": ent, "target": before, "last": last, "prev": st.state, "lag": 0,
+                                 "back": (now or dt_util.now()).isoformat()}   # 0.16.3: no recharge in this quarter hour
         self._log(Action(dev_id, "log", None, self.t("step_start", name=d.get(D_NAME, dev_id), value=f"{_num(last):g}",
                                                      target=f"{target:g}"), False), False, switched=True)
         return True
@@ -2451,14 +2453,18 @@ class Waechter:
             soc_st = self._state(d.get(D_SOC)) if d.get(D_SOC) else None
             soc = _num(soc_st.state) if soc_st is not None else None
             if r.get("recharge") is not None:                  # charging from the grid: wait until the old value is reached
+                self._recharge_measure(dev_id, d)
                 if soc is not None and soc >= target:
                     await self._recharge_back(dev_id, r)
                     self._ratchet.pop(dev_id, None)
                     self._log(Action(dev_id, "log", None, self.t("step_done", name=name, target=f"{target:g}"), False), False, switched=True)
                 continue
             if d.get(D_RECHARGE_AT) and recharge_due(now, d[D_RECHARGE_AT]):
-                await self._recharge_start(dev_id, d, r, name, target)
-                continue
+                wait = self._recharge_wait(dev_id, d, r, now)
+                r["recharge_wait"] = wait                      # shown in the diagnostics; meanwhile it follows the charge
+                if wait is None:
+                    await self._recharge_start(dev_id, d, r, name, target)
+                    continue
             value = self._freeze_value(d, ent, st, current=_num(r["last"]), cap=target)
             if value is None:
                 continue
@@ -2472,6 +2478,46 @@ class Waechter:
                 self._log(Action(dev_id, "log", None, self.t("step_done", name=name, target=f"{target:g}"), False), False, switched=True)
             else:
                 r["prev"], r["last"], r["lag"] = r["last"], value, 0
+
+    def _recharge_wait(self, dev_id: str, d: dict[str, Any], r: dict[str, Any], now: datetime) -> str | None:
+        """0.16.3 (field case 15.12.2026, the battery swung between release and recharge every 12-18 minutes): the recharge
+        from the grid starts only from the next quarter hour after the take-back, while the guard holds no other device and with
+        room for the expected charging power + 0.2 kW (forecast.recharge_wait). The expected charging power: the relief
+        entered for the battery, or more if its battery power sensor measured more during an earlier recharge."""
+        g = self.guard
+        values = getattr(g, "values", None) or {}
+        room = values.get("room_kw")
+        need = max(float(d.get(D_POWER_W) or 800) / 1000.0, self._recharge_seen().get(dev_id, 0.0))
+        held = any(i != dev_id for i in g.interventions)
+        room = room if isinstance(room, (int, float)) else None
+        wait = recharge_wait(now, r.get("back"), room, need, held=held, idle=getattr(g, "state", None) == "idle")
+        if wait is None:
+            r["room_start"] = room   # released during this recharge: it needed more than this (see _recharge_interrupted)
+        return wait
+
+    def _recharge_seen(self) -> dict[str, float]:
+        """Expected charging power (kW) learned per battery from our recharges from the grid: the highest battery power measured
+        while recharging, or the room plus 0.1 kW a recharge started with that was released again (kept until a restart)."""
+        return self.__dict__.setdefault("_recharge_kw", {})
+
+    def _recharge_interrupted(self, dev_id: str, stepping: dict[str, Any] | None) -> None:
+        """Released again during our recharge from the grid: the recharge needed more than the room it started with (+0.1 kW,
+        the guard intervenes from 0.1 kW over). Asked for next time, also without a battery power sensor."""
+        if not stepping or stepping.get("recharge") is None or not isinstance(stepping.get("room_start"), (int, float)):
+            return
+        seen = self._recharge_seen()
+        seen[dev_id] = max(seen.get(dev_id, 0.0), float(stepping["room_start"]) + 0.1)
+
+    def _recharge_measure(self, dev_id: str, d: dict[str, Any]) -> None:
+        if not d.get(D_BATTERY_POWER):
+            return
+        try:
+            kw = self._power_kw(d[D_BATTERY_POWER])
+        except Exception:  # noqa: BLE001 - only a better estimate, never stops the recharge
+            kw = None
+        if kw is not None:
+            seen = self._recharge_seen()
+            seen[dev_id] = max(seen.get(dev_id, 0.0), abs(kw))
 
     async def _recharge_start(self, dev_id: str, d: dict[str, Any], r: dict[str, Any], name: str, target: float) -> None:
         """The recharge setting first (so the charging starts slowly), then the old minimum SOC."""
@@ -3126,6 +3172,7 @@ class Waechter:
                 return   # 0.16.2: the script did not start, the release did not happen (nothing else is changed)
             orig: dict[str, str] = {}
             stepping = self._ratchet.pop(a.device_id, None)   # released again while following the charge back up
+            self._recharge_interrupted(a.device_id, stepping)   # 0.16.3: during our recharge: it needs more room next time
             await self._recharge_back(a.device_id, stepping)   # a slow charging setting back first
             due = self._restore_due.get(a.device_id) or {}     # 0.16.2: a restore still owed from the release before
             for ent, val in self._battery_pairs(d):
@@ -3372,7 +3419,7 @@ class Waechter:
                 if not _same_value(st.state, val):
                     continue                         # changed meanwhile (by hand, the utility): theirs
                 try:
-                    if await self._step_start(dev_id, d, ent, before, st):
+                    if await self._step_start(dev_id, d, ent, before, st, now):
                         continue
                     await self._set_entity(ent, before)
                 except SlowCall:                     # still on its way: checked in the next cycles
