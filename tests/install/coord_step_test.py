@@ -399,6 +399,63 @@ class RechargeRoomTests(unittest.TestCase):
         self.assertEqual(w.states[CUR], "40")
 
 
+class RechargeNearTests(unittest.TestCase):
+    """Field case 15.12.2026 (Victron ESS): 37 % after a release, old minimum 40 %. The Victron does not charge for a
+    difference that small (hysteresis); the guard waited for 40 % and the reduced recharge current stayed. Since 0.16.3 the
+    recharge ends when the state of charge is at most 3 points below and has not risen for 10 minutes."""
+
+    def start(self, soc):
+        w = make(soc=soc)
+        w.raw_devices["bat"].update({"recharge_at": "22:00:00", "recharge_entity": CUR, "recharge_value": "30"})
+        w._battery_orig["bat"] = {MIN: "40"}
+        run(w._battery_restore("bat", w.raw_devices["bat"], NIGHT))              # taken back 22:05
+        run(w._battery_step(self.at(10), True))                                  # 22:15: the recharge starts
+        self.assertEqual((w.states[CUR], w.states[MIN]), ("30", "40"))
+        return w
+
+    def at(self, minutes):
+        return NIGHT + timedelta(minutes=minutes)
+
+    def test_near_and_still_ends_and_gives_the_current_back(self):
+        w = self.start(37.0)
+        for m in (11, 15, 20):
+            run(w._battery_step(self.at(m), True))
+        self.assertEqual(w.states[CUR], "30")                                     # 9 minutes still: not yet
+        run(w._battery_step(self.at(21), True))                                  # 10 minutes at 37 %
+        self.assertEqual((w.states[CUR], w.states[MIN], w._ratchet), ("100", "40", {}))
+        self.assertIn("nahe genug", w.lines[-1])
+        self.assertIn("37", w.lines[-1])
+        # no new recharge afterwards (no swinging): nothing is set again in the same quarter hour or later
+        calls = len(w.calls)
+        for m in (22, 25, 40):
+            run(w._battery_step(self.at(m), True))
+        self.assertEqual((len(w.calls), w.states[CUR], w._ratchet), (calls, "100", {}))
+
+    def test_still_rising_goes_on(self):
+        w = self.start(37.0)
+        for m, soc in ((11, 37.0), (17, 38.0), (23, 39.0), (29, 39.4)):
+            w.states[SOC] = str(soc)
+            run(w._battery_step(self.at(m), True))
+        self.assertEqual(w.states[CUR], "30")
+        self.assertIn("bat", w._ratchet)
+        run(w._battery_step(self.at(33), True))                                  # 10 minutes since 39 %
+        self.assertEqual((w.states[CUR], w._ratchet), ("100", {}))
+
+    def test_too_far_below_goes_on(self):
+        w = self.start(30.0)
+        for m in (11, 30, 60, 120):
+            run(w._battery_step(self.at(m), True))
+        self.assertEqual((w.states[CUR], w.states[MIN]), ("30", "40"))
+        self.assertIn("bat", w._ratchet)
+
+    def test_reached_ends_as_before(self):
+        w = self.start(37.0)
+        w.states[SOC] = "40"
+        run(w._battery_step(self.at(11), True))
+        self.assertEqual((w.states[CUR], w._ratchet), ("100", {}))
+        self.assertIn("wieder 40 %", w.lines[-1])
+
+
 async def release(w):
     """The battery_release branch of the coordinator, with the same fake."""
     await w._exec(Action("bat", "battery_release", None, "x", True))

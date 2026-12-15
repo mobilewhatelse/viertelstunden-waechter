@@ -22,7 +22,7 @@ from test_pause_koordinator import T0, _fn, _node, _src
 
 # log keys of the coordinator that are written right after a real write of a device setting (battery step-wise raise and return,
 # battery reserve): they must stay "switched", not "notice"
-SWITCH_KEYS = ("step_start", "step_done", "step_changed", "recharge_start", "step_end", "res_end")
+SWITCH_KEYS = ("step_start", "step_done", "step_changed", "recharge_start", "recharge_near", "step_end", "res_end")
 # messages that switch nothing: they stay notices
 NOTE_KEYS = ("grid_backup_on", "grid_backup_off", "grid_differ", "wb_twice", "res_end_changed", "step_fail", "pause_end")
 
