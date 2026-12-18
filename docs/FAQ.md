@@ -243,8 +243,8 @@ below are examples and differ by integration (look them up under *Settings > Dev
   hysteresis. Up to 0.16.2 the guard then waited for the old value without end. From 0.16.3 the recharge counts as done when the state of charge is
   at most 3 percentage points below and has not charged for 10 minutes (charged: a new highest value, or *Power of the battery* at least 50 W;
   without that sensor and after a rise seen up to 30 minutes, so a slow charge does not end too early): the setting comes back, the minimum SOC
-  stays at the old value, the log says
-  "recharge ended, state of charge … is close enough to …". If the state of charge is further below, the guard keeps recharging (then the battery
+  goes down to the state of charge and follows it back up (no second recharge that night), the log says
+  "recharge ended, state of charge … is close enough to …, minimum state of charge now …". If the state of charge is further below, the guard keeps recharging (then the battery
   does not charge for another reason, e.g. a charge current too small or the battery blocked).
 - **The limit does not take effect:** Check *Use peak already reached as limit* (see the question about it): if the month peak is above your limit, the guard
   works with that.

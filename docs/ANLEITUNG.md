@@ -774,7 +774,9 @@ aus dem Netz nachgeladen. **Ausnahme:** Ist der Wächter gerade nicht nötig (*N
 kein Spielraum verlangt; die Viertelstunde nach dem Zurücknehmen gilt trotzdem. Ebenfalls **ab 0.16.3** gilt das Nachladen als
 beendet (Einstellung zurück wie beim Erreichen), wenn der Ladestand höchstens 3 Prozentpunkte unter dem alten Wert liegt und
 10 Minuten nicht weiter geladen hat (manche Speicher, z. B. Victron ESS, laden bei so kleinem Abstand wegen ihrer eigenen Hysterese
-nicht nach); der Mindest-Ladestand bleibt auf dem alten Wert. Nach dem Review vom 15.12.2026 gilt dabei:
+nicht nach); der Mindest-Ladestand geht dann auf den Ladestand (abgerundet) und folgt ihm wieder nach oben wie nach einer Freigabe,
+im selben Nachladefenster startet kein zweites Nachladen (in der nächsten Nacht ein neuer Versuch; Review 18.12.2026). Nimmt die
+Einstellung so einen kleinen Wert nicht an, bleibt der alte Wert. Nach dem Review vom 15.12.2026 gilt dabei:
 - **Geladen** hat er bei jedem neuen Höchstwert des Ladestands und, mit *Leistung des Akkus*, solange dieser Sensor mindestens 50 W
   zeigt (Vorzeichen egal) und der Ladestand nicht sinkt. Ohne diesen Sensor wartet der Wächter nach einem schon gesehenen Anstieg
   das 1,5-Fache des Abstands zwischen zwei Stufen (10 bis 30 Minuten), damit ein langsam ladender Speicher mit ganzzahligem

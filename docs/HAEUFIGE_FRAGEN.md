@@ -251,8 +251,8 @@ Skript einmal mit *Ausführen*.
   Bis 0.16.2 wartete der Wächter dann ohne Ende auf den alten Wert. Ab 0.16.3 gilt das Nachladen als beendet, wenn der Ladestand höchstens
   3 Prozentpunkte darunter liegt und 10 Minuten nicht weiter geladen hat (geladen: ein neuer Höchstwert, oder *Leistung des Akkus* mindestens 50 W;
   ohne diesen Sensor und nach einem gesehenen Anstieg bis zu 30 Minuten, damit ein langsames Laden nicht zu früh endet): Die Einstellung kommt
-  zurück, der Mindest-Ladestand bleibt auf dem alten
-  Wert, im Protokoll steht „Nachladen beendet, Ladestand … reicht nahe genug an …“. Liegt der Ladestand weiter darunter, lädt der Wächter weiter
+  zurück, der Mindest-Ladestand geht auf den Ladestand und folgt ihm wieder nach oben (in dieser Nacht kein zweites
+  Nachladen), im Protokoll steht „Nachladen beendet, Ladestand … reicht nahe genug an …, Mindest-Ladestand jetzt …“. Liegt der Ladestand weiter darunter, lädt der Wächter weiter
   nach (dann lädt der Speicher aus einem anderen Grund nicht, z. B. Ladestrom zu klein oder Speicher gesperrt).
 - **Die Grenze greift nicht:** Prüfe *Bereits erreichte Spitze als Grenze nutzen* (siehe die Frage dazu): Liegt die Monatsspitze über deiner Grenze, rechnet der
   Wächter damit.

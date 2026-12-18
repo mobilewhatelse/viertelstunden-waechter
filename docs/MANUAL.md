@@ -662,7 +662,9 @@ little room and no PV the battery is then recharged from the grid later or not a
 needed (*Only needed while* is off or a pause runs) no room is asked for; the quarter hour after the take-back still holds. Also
 **from 0.16.3** the recharge counts as done (setting put back as when the old value is reached) when the state of charge is at
 most 3 percentage points below the old value and has not charged for 10 minutes (some batteries, e.g. a Victron ESS, do not
-charge for a difference that small because of their own hysteresis); the minimum SOC stays at the old value. Since the review
+charge for a difference that small because of their own hysteresis); the minimum SOC then goes down to the state of charge
+(rounded down) and follows it back up as after a release, and no second recharge starts in the same recharge window (the next
+night it tries once more; review 18.12.2026). If the setting does not take that low a value, the old value stays. Since the review
 of 15.12.2026:
 - **Charged** means every new highest state of charge and, with *Power of the battery*, as long as that sensor shows at least
   50 W (either sign) and the state of charge does not fall. Without that sensor, after a rise was seen, the guard waits 1.5 times
