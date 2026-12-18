@@ -45,7 +45,7 @@ from .explain import build_instructions, extract_text, plain_summary
 from .messages import Messages, is_note_text, limit_note, mark_old_notes, log_line, notify_hint, notify_targets
 from .export import days_csv, quarters_csv
 from .forecast import (
-    UNPLUGGED_HOUSE_ONLY_QUARTERS, max_kw_for, LoadModel, WeatherCurve, add_running_charge, apply_car_plan, combine, quiet_until, running_charge_hours, splice, wallbox_total_w, fit_curve, parse_plan_windows, hourly, reserve_kw, reserve_window, risk_windows, weekly_profile, frozen_value, is_freeze, recharge_due, recharge_done, recharge_guess, recharge_measured_kw, recharge_wait,
+    UNPLUGGED_HOUSE_ONLY_QUARTERS, max_kw_for, LoadModel, WeatherCurve, add_running_charge, apply_car_plan, combine, quiet_until, running_charge_hours, splice, wallbox_total_w, fit_curve, parse_plan_windows, hourly, reserve_kw, reserve_window, risk_windows, weekly_profile, frozen_value, is_freeze, recharge_due, recharge_done, recharge_ended_near, recharge_guess, recharge_measured_kw, recharge_wait,
     RECHARGE_CHARGING_KW, RECHARGE_LEARN_HOURS,
     PlanCache, reserve_plan, reserve_plan_attributes,
 )
@@ -2467,6 +2467,9 @@ class Waechter:
                 # counts as reached - otherwise the reduced recharge current stays until someone steps in. Review B1: a slow
                 # charge (whole percent) or a charging power on the battery power sensor still counts as charging.
                 near = recharge_done(now, soc, target, r.setdefault("soc_mark", {}), charging=self._recharge_charging(d))
+                if soc is not None and soc < target and near and await self._recharge_near_follow(dev_id, d, r, st, name,
+                                                                                                   soc, target, now):
+                    continue
                 if soc is not None and (soc >= target or near):
                     self._recharge_finished(dev_id, r, now)
                     await self._recharge_back(dev_id, r)
@@ -2474,10 +2477,11 @@ class Waechter:
                     if soc >= target:
                         self._log(Action(dev_id, "log", None, self.t("step_done", name=name, target=f"{target:g}"), False), False, switched=True)
                     else:
-                        self._log(Action(dev_id, "log", None, self.t("recharge_near", name=name, soc=soc, target=f"{target:g}"),
-                                         False), False, switched=True)
+                        self._log(Action(dev_id, "log", None, self.t("recharge_near", name=name, soc=soc, target=f"{target:g}",
+                                                                     value=f"{target:g}"), False), False, switched=True)
                 continue
-            if d.get(D_RECHARGE_AT) and recharge_due(now, d[D_RECHARGE_AT]):
+            if (d.get(D_RECHARGE_AT) and recharge_due(now, d[D_RECHARGE_AT])
+                    and not recharge_ended_near(now, d[D_RECHARGE_AT], r.get("recharge_near_at"))):
                 wait = self._recharge_wait(dev_id, d, r, now)
                 r["recharge_wait"] = wait                      # shown in the diagnostics; meanwhile it follows the charge
                 if wait is None:
@@ -2496,6 +2500,32 @@ class Waechter:
                 self._log(Action(dev_id, "log", None, self.t("step_done", name=name, target=f"{target:g}"), False), False, switched=True)
             else:
                 r["prev"], r["last"], r["lag"] = r["last"], value, 0
+
+    async def _recharge_near_follow(self, dev_id: str, d: dict[str, Any], r: dict[str, Any], st: Any, name: str, soc: float,
+                                    target: float, now: datetime) -> bool:
+        """Review 18.12.2026 (W1): the recharge ended close below the old minimum (forecast.recharge_done). Before, the recharge
+        setting went back but the minimum SOC stayed at the old value above the state of charge and the following ended: when
+        the charge fell further (or a slow charge had only paused), the inverter charged from the grid again with the full
+        current, unwatched. Now: the minimum SOC first down to the state of charge (rounded down, as when following), then the
+        recharge setting back, and the minimum follows the charge back up as after a release. No second recharge in this
+        recharge window (recharge_ended_near); the next one tries once more. False: the setting does not take that value (or
+        writing failed) - end as before."""
+        value = self._freeze_value(d, r["entity"], st, current=-1.0, cap=target)
+        if value is None or _num(value) >= target:
+            return False
+        try:
+            await self._set_entity(r["entity"], value)
+        except Exception as err:  # noqa: BLE001
+            self._log(Action(dev_id, "log", None, self.t("step_fail", name=name, err=self._err(err)), False), False)
+            return False
+        self._recharge_finished(dev_id, r, now)
+        await self._recharge_back(dev_id, r)
+        r["prev"], r["last"], r["lag"] = r["last"], value, 0
+        r["recharge_near_at"] = now.isoformat()
+        r.pop("soc_mark", None)
+        self._log(Action(dev_id, "log", None, self.t("recharge_near", name=name, soc=soc, target=f"{target:g}",
+                                                     value=f"{_num(value):g}"), False), False, switched=True)
+        return True
 
     def _recharge_wait(self, dev_id: str, d: dict[str, Any], r: dict[str, Any], now: datetime) -> str | None:
         """0.16.3 (field case 15.12.2026, the battery swung between release and recharge every 12-18 minutes): the recharge

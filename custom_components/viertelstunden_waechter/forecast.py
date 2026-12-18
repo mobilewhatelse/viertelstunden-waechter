@@ -536,6 +536,22 @@ def recharge_done(now: datetime, soc: float | None, target: float, mark: dict[st
     return near and now - since >= timedelta(minutes=still)
 
 
+def recharge_ended_near(now: datetime, at: Any, near_at: Any, hours: float = 12.0) -> bool:
+    """Review 18.12.2026 (W1): True = a recharge already ended close below the old minimum (`near_at`, ISO time) in the
+    recharge window that is running now (from `at` for `hours` hours): no second recharge in this window (it would stop
+    close below again, every quarter hour). The next window tries once more. Bad or mixed values block nothing."""
+    near = _iso(near_at)
+    if near is None or not recharge_due(now, at, hours):
+        return False
+    h, m = (int(x) for x in str(at).split(":")[:2])
+    since = (now.hour * 60 + now.minute - (h * 60 + m)) % 1440
+    start = now.replace(second=0, microsecond=0) - timedelta(minutes=since)
+    try:
+        return near >= start
+    except TypeError:   # naive and aware mixed (old stored value)
+        return False
+
+
 # Review B2 (15.12.2026): a release during the recharge for another reason (car, oven) learned the whole room at the start
 # + 0.1 kW as charging power (8.5 kW at night); the next recharge never found that much room again until a restart.
 RECHARGE_LEARN_STEP_KW = 0.5   # a release without a measurement: at most this much more than asked for ...
