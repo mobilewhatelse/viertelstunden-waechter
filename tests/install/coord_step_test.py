@@ -471,14 +471,18 @@ class RechargeNearTests(unittest.TestCase):
             run(w._battery_step(self.at(m), True))
         self.assertEqual(w.states[CUR], "30")                                     # 9 minutes still: not yet
         run(w._battery_step(self.at(21), True))                                  # 10 minutes at 37 %
-        self.assertEqual((w.states[CUR], w.states[MIN], w._ratchet), ("100", "40", {}))
+        # review 18.12. W1: the minimum SOC goes down to the state of charge (not left at 40 % above it) and the guard
+        # keeps following the charge back up; the recharge current is back
+        self.assertEqual((w.states[CUR], w.states[MIN]), ("100", "37"))
+        self.assertIn("bat", w._ratchet)
+        self.assertIsNone(w._ratchet["bat"].get("recharge"))
         self.assertIn("nahe genug", w.lines[-1])
         self.assertIn("37", w.lines[-1])
         # no new recharge afterwards (no swinging): nothing is set again in the same quarter hour or later
         calls = len(w.calls)
-        for m in (22, 25, 40):
+        for m in (22, 25, 40, 120, 700):
             run(w._battery_step(self.at(m), True))
-        self.assertEqual((len(w.calls), w.states[CUR], w._ratchet), (calls, "100", {}))
+        self.assertEqual((len(w.calls), w.states[CUR], w.states[MIN]), (calls, "100", "37"))
 
     def test_still_rising_goes_on(self):
         w = self.start(37.0)
@@ -492,7 +496,8 @@ class RechargeNearTests(unittest.TestCase):
         run(w._battery_step(self.at(38), True))
         self.assertEqual(w.states[CUR], "30")
         run(w._battery_step(self.at(39), True))                                  # 10 minutes since 39.4 %
-        self.assertEqual((w.states[CUR], w._ratchet), ("100", {}))
+        self.assertEqual((w.states[CUR], w.states[MIN]), ("100", "39"))           # W1: the minimum down to 39 %
+        self.assertIsNone(w._ratchet["bat"].get("recharge"))
 
     def test_too_far_below_goes_on(self):
         w = self.start(30.0)
@@ -526,14 +531,14 @@ class RechargeNearTests(unittest.TestCase):
         run(w._battery_step(self.at(20), True))
         self.assertEqual(w.states[CUR], "30")
         run(w._battery_step(self.at(21), True))
-        self.assertEqual((w.states[CUR], w._ratchet), ("100", {}))
+        self.assertEqual((w.states[CUR], w.states[MIN]), ("100", "37"))
 
     def test_power_sensor_unavailable_ends_as_without_one(self):
         w = self.start(37.0)
         self.power(w, "unavailable")
         run(w._battery_step(self.at(11), True))
         run(w._battery_step(self.at(21), True))
-        self.assertEqual((w.states[CUR], w._ratchet), ("100", {}))
+        self.assertEqual((w.states[CUR], w.states[MIN]), ("100", "37"))
 
     def test_slow_whole_percent_charge_without_sensor_goes_on(self):
         # review B1: 10.2 kWh, 0.5 kW, whole percent: a new value every ~12 minutes; before the fix it ended at 37 %
@@ -554,6 +559,102 @@ class RechargeNearTests(unittest.TestCase):
         run(w._battery_step(self.at(11), True))
         self.assertEqual((w.states[CUR], w._ratchet), ("100", {}))
         self.assertIn("wieder 40 %", w.lines[-1])
+
+
+class RechargeNearFollowTests(unittest.TestCase):
+    """Review 18.12.2026 W1: the recharge ended "close enough" (37 % at an old minimum of 40 %), the recharge current went back -
+    but the minimum SOC stayed at 40 %, above the state of charge, and the guard no longer followed the battery.
+    Scenario 1: the state of charge falls further, the inverter charges from the grid again - now with the full current and
+    unwatched (a new peak in the quarter hour). Scenario 2: a slow charge without a battery power sensor (0.5 kW at 10.2 kWh,
+    whole percent: the first step after ~12 minutes) counts as done after 10 minutes, the rest charged with the full current.
+    Since the fix: the minimum SOC goes down to the state of charge (rounded down, never above the old value), the minimum
+    follows the charge back up as after a release, and no second recharge starts in the same recharge window."""
+
+    def start(self, soc, attrs=None):
+        w = make(soc=soc, attrs=attrs)
+        w.raw_devices["bat"].update({"recharge_at": "22:00:00", "recharge_entity": CUR, "recharge_value": "30"})
+        w._battery_orig["bat"] = {MIN: "40"}
+        run(w._battery_restore("bat", w.raw_devices["bat"], NIGHT))
+        run(w._battery_step(self.at(10), True))                                  # 22:15: the recharge starts
+        self.assertEqual((w.states[CUR], w.states[MIN]), ("30", "40"))
+        return w
+
+    def at(self, minutes):
+        return NIGHT + timedelta(minutes=minutes)
+
+    def near(self, w, soc=37.0):
+        for m in (11, 15, 20, 21):
+            w.states[SOC] = str(soc)
+            run(w._battery_step(self.at(m), True))
+
+    def never_above(self, w):
+        self.assertLessEqual(float(w.states[MIN]), float(w.states[SOC]) + 1e-9, (w.states[MIN], w.states[SOC]))
+
+    def test_scenario_1_falling_further_no_minimum_above_the_charge(self):
+        w = self.start(37.0)
+        self.near(w)
+        self.assertEqual((w.states[CUR], w.states[MIN]), ("100", "37"))
+        self.assertIn("bat", w._ratchet)                                          # the guard still follows the battery
+        for m, soc in ((30, 36.0), (60, 35.0), (180, 34.0)):                     # it falls further during the night
+            w.states[SOC] = str(soc)
+            run(w._battery_step(self.at(m), True))
+            self.assertEqual((w.states[CUR], w.states[MIN]), ("100", "37"))       # never back to 40 % (charge from the grid),
+            self.assertIn("bat", w._ratchet)                                      # never below what it set (no release)
+        # morning, PV: the minimum follows the charge back up to the old value as after a release
+        for soc, want in ((37.6, "37"), (38.4, "38"), (39.9, "39")):
+            w.states[SOC] = str(soc)
+            run(w._battery_step(self.at(720), True))
+            self.assertEqual(w.states[MIN], want, soc)
+        w.states[SOC] = "40.3"
+        run(w._battery_step(self.at(725), True))
+        self.assertEqual((w.states[MIN], w._ratchet), ("40", {}))
+        self.assertIn("wieder 40 %", w.lines[-1])
+
+    def test_scenario_2_slow_charge_without_power_sensor(self):
+        w = self.start(37.0)
+        self.near(w)                                                             # 10 minutes at 37 %: counts as done
+        self.assertEqual((w.states[CUR], w.states[MIN]), ("100", "37"))
+        self.never_above(w)                                                      # no difference left to charge from the grid
+        soc = 37.0
+        for m in range(22, 120):
+            if m in (33, 45):                                                    # the slow charge still shows a step or two
+                soc += 1.0
+                w.states[SOC] = str(soc)
+            run(w._battery_step(self.at(m), True))
+            self.assertEqual(w.states[CUR], "100", m)                            # the full current, but ...
+            self.never_above(w)                                                  # ... never a minimum above the charge
+        self.assertEqual(w.states[MIN], "39")
+        self.assertIn("bat", w._ratchet)
+
+    def test_no_swinging_one_recharge_per_night(self):
+        w = self.start(37.0)
+        self.near(w)
+        for m in range(22, 715, 5):                                              # the rest of the window (until 10:00)
+            run(w._battery_step(self.at(m), True))
+        self.assertEqual(sum("Nachladezeit" in x for x in w.lines), 1)
+        self.assertEqual(sum("nahe genug" in x for x in w.lines), 1)
+        self.assertEqual((w.states[CUR], w.states[MIN]), ("100", "37"))
+
+    def test_next_night_it_tries_again(self):
+        w = self.start(37.0)
+        self.near(w)
+        run(w._battery_step(self.at(780), True))                                 # 11:05: outside the window
+        self.assertEqual((w.states[CUR], w.states[MIN]), ("100", "37"))
+        run(w._battery_step(self.at(24 * 60 + 10), True))                        # next night 22:15: once more
+        self.assertEqual((w.states[CUR], w.states[MIN]), ("30", "40"))
+
+    def test_minimum_cannot_go_that_low_ends_as_before(self):
+        # the setting does not take the state of charge (its own minimum 38 %): as before the fix - the current back, the
+        # minimum SOC stays at the old value, the following ends (nothing the guard could hold)
+        w = self.start(37.0, attrs={"min": 38, "max": 100, "step": 1})
+        self.near(w)
+        self.assertEqual((w.states[CUR], w.states[MIN], w._ratchet), ("100", "40", {}))
+
+    def test_reached_ends_as_before(self):
+        w = self.start(37.0)
+        w.states[SOC] = "40"
+        run(w._battery_step(self.at(11), True))
+        self.assertEqual((w.states[CUR], w.states[MIN], w._ratchet), ("100", "40", {}))
 
 
 class RechargeTwoBatteriesTests(unittest.TestCase):
